@@ -4,6 +4,14 @@ A cozy browser adventure where you can befriend a unicorn, grow a cottage garden
 
 **[🌈 Play Now](https://kztp47.github.io/rainbow-roam/)**
 
+## PS5 DualSense controls
+
+Connect a DualSense by USB or Bluetooth, open the game in Chrome or Edge, and press **Cross (×)** to start or continue. Use the **left stick** to move, the **right stick** to look, **Square** to interact, **Triangle** for tools, and **Options** for settings. In menus, use the **D-pad** or left stick to move the highlight, **Cross** to select, and **Circle** to go back.
+
+Switch controls any time during play. Press a controller button or move a stick to switch to DualSense prompts. Press a key, click, or tap the game to return to keyboard, mouse, or touch. The prompts update and play continues from the same spot.
+
+Open **Settings → DualSense controller controls** for flight, combat, and building. Underground, press **Options** for dungeon controls. In the isometric cottage or garden, use the **left stick** to walk and the **D-pad** for menu actions.
+
 ![A teddy bear and Pearlyspark beneath a rainbow in Petalwick](docs/gameplay/petalwick.webp)
 
 ## A few places to wander

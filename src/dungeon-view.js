@@ -2,6 +2,7 @@ import {items,species} from './content.js';
 import {regionalMonster} from './dungeon-fauna.js';
 import {movableHotbar} from './hotbar-layout.js';
 import * as T from 'three';
+import {padButton} from './gamepad.js';
 import {animate,branch,creature,part} from './models.js';
 import {defaultLook,normalizeLook} from './wardrobe.js';
 import {traveler} from './traveler.js';
@@ -24,6 +25,7 @@ const hotbar=[
   {id:'ward',key:'3',name:'Ward',symbol:'lock',cooldown:2.35},
   {id:'potion',key:'4',name:'HP potion',symbol:'heart',cooldown:.50}
 ];
+const padSlots={blade:'R2',bolt:'R1',ward:'L2',potion:'↓'};
 const lampTints=['#ffdd9a','#9be8cf','#bdaaff','#90d2ff'];
 const tint=(value)=>new T.Color(value);
 const glow=(color)=>new T.MeshBasicMaterial({color});
@@ -36,7 +38,7 @@ function zoneName(layout,area){
 function markup(layout){
   const buttons=hotbar.map(({id,key,name,symbol})=>
     '<button type="button" data-underground="'+id+'" aria-label="'+name+'">'+icon(symbol,21)+
-    '<span>'+name+'</span><kbd>'+key+'</kbd><i data-slot-count hidden></i></button>').join('');
+    '<span>'+name+'</span><kbd class="keyboard-label">'+key+'</kbd><kbd class="controller-label">'+padSlots[id]+'</kbd><i data-slot-count hidden></i></button>').join('');
   const touch=[
     ['w','chevron-up','Walk forward'],['a','chevron-left','Move left'],
     ['s','chevron-down','Walk backward'],['d','chevron-right','Move right']
@@ -45,11 +47,11 @@ function markup(layout){
     '<div class="underground-stage"></div><div class="underground-edge" aria-hidden="true"></div>'+
     '<header class="underground-head"><div class="underground-title">'+icon('mountain',27)+
     '<div><h1>'+layout.name+'</h1><p data-underground-zone>'+zoneName(layout,layout.chambers[0])+'</p></div></div>'+
-    '<div class="underground-tools"><button type="button" data-underground="view" aria-label="First-person view" title="First-person view (V)">'+icon('eye',20)+'<span>First person</span><kbd>V</kbd></button>'+
+    '<div class="underground-tools"><button type="button" data-underground="view" aria-label="First-person view" title="First-person view (V)">'+icon('eye',20)+'<span>First person</span><kbd class="keyboard-label">V</kbd><kbd class="controller-label">→</kbd></button>'+
     '<button type="button" data-underground="jewelry" aria-label="Open Jewel Box" title="Jewel Box">'+icon('gem',20)+'</button>'+
-    '<button type="button" data-underground="help" aria-label="Dungeon controls">'+icon('compass',20)+'</button></div></header>'+
+    '<button type="button" data-underground="help" aria-label="Dungeon controls">'+icon('compass',20)+'<kbd class="controller-label">Options</kbd></button></div></header>'+
     '<button class="underground-minimap" data-underground="map" type="button" aria-label="Open dungeon map" title="Open dungeon map (M)">'+
-    '<canvas width="240" height="240" aria-hidden="true"></canvas><span>N</span><kbd>M</kbd></button>'+
+    '<canvas width="240" height="240" aria-hidden="true"></canvas><span>N</span><kbd class="keyboard-label">M</kbd><kbd class="controller-label">←</kbd></button>'+
     '<div class="underground-reticle" hidden aria-hidden="true"></div>'+
     '<div class="underground-health"><div>'+icon('heart',18)+'<strong data-underground-hp>100 / 100</strong></div>'+
     '<progress max="100" value="100" aria-label="Dungeon health"></progress></div>'+
@@ -57,7 +59,7 @@ function markup(layout){
     '<div class="underground-toast" role="status" hidden></div>'+
     '<div class="jewel-reveal-host" role="status" aria-live="polite"></div>'+
     '<div class="underground-touch" aria-label="Dungeon movement">'+touch+'</div>'+
-    '<button class="underground-interact" type="button" data-underground="interact" hidden><kbd>E</kbd><span></span></button>'+
+    '<button class="underground-interact" type="button" data-underground="interact" hidden><kbd class="keyboard-label">E</kbd><kbd class="controller-label">□</kbd><span></span></button>'+
     '<div class="underground-hotbar" aria-label="Dungeon hotbar">'+buttons+'</div>'+
     '<section class="underground-overlay" hidden></section></section>';
 }
@@ -657,13 +659,16 @@ function showPanel(overlay,title,body){
 }
 
 export function mountDungeon(host,state,callbacks={}){
-  let cleanup;
+  let layer;
   function mountLayer(){
-    cleanup?.();
-    cleanup=mountDungeonLayer(host,state,callbacks,mountLayer);
+    layer?.destroy();
+    layer=mountDungeonLayer(host,state,callbacks,mountLayer);
   }
   mountLayer();
-  return ()=>cleanup?.();
+  return Object.assign(()=>layer?.destroy(),{
+    panel:()=>layer.panel(), closePanel:()=>layer.closePanel(), tools:()=>layer.tools(),
+    drive:(input,blocked)=>layer.drive(input,blocked)
+  });
 }
 
 function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{},onBefriend},remount){
@@ -701,7 +706,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   let cell=null,field=dungeonDistanceField(layout,null),area=layout.chambers[0],activePanel=null;
   let grabbed=null,orbitPitch=0,eyePitch=-.12,eyeHeight=null,actorYaw=start.yaw,strikeYaw=start.yaw,flashUntil=0;
   player.group.rotation.y=actorYaw;
-  let prompt=null,dead=false,closed=false,runeSequence=[];
+  let prompt=null,dead=false,closed=false,runeSequence=[],gamepad=null,controllerBlocked=false;
 
   let chartDirty=true,lastMiniX,lastMiniZ,lastMiniYaw;
   const rooms=new Map();
@@ -801,6 +806,9 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       (layout.diveMouth||diving?'<div><dt>E</dt><dd>Mermaids dive and surface at rising bubbles. Bring petals and sunberries for reef friends.</dd></div>':'')+
       (diving?'':'<div><dt>1–4</dt><dd>Use your blade, arc bolt, ward or HP potion.</dd></div>')+
       '<div><dt>M</dt><dd>See the passages you have explored.</dd></div></dl>'+
+      '<h3>DualSense controller</h3><dl><div><dt>Sticks</dt><dd>Left moves, right looks.</dd></div>'+
+      '<div><dt>□ / △</dt><dd>Interact / open tools.</dd></div><div><dt>D-pad ← / →</dt><dd>Map / switch camera.</dd></div>'+
+      (diving?'':'<div><dt>R2 / R1 / L2 / ↓</dt><dd>Blade / arc bolt / ward / potion.</dd></div>')+'</dl>'+
       '<button class="underground-primary" type="button" data-underground="close">Keep exploring</button>');
   }
 
@@ -1064,10 +1072,17 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     const turn=Number(keys.has('turn:arrowright'))-Number(keys.has('turn:arrowleft'));
     if(turn) p.yaw=(p.yaw-dt*turn*1.85)%(Math.PI*2);
     const held=(key,arrow)=>Number(keys.has(key)||keys.has('touch:'+key)||arrow);
-    const forward=held('w',keys.has('arrowup'))-held('s',keys.has('arrowdown'));
-    const side=held('d',keys.has('arrowright'))-held('a',keys.has('arrowleft'));
-    const d=Math.hypot(forward,side);
-    if(!d) return false;
+    let forward=held('w',keys.has('arrowup'))-held('s',keys.has('arrowdown'));
+    let side=held('d',keys.has('arrowright'))-held('a',keys.has('arrowleft'));
+    if(gamepad){
+      const {move,look}=gamepad;
+      if(move[0]||move[1]) {side=move[0];forward=-move[1];}
+      p.yaw=(p.yaw-look[0]*2.05*dt)%(Math.PI*2);
+      if(progress.firstPerson) eyePitch=T.MathUtils.clamp(eyePitch-look[1]*1.18*dt,-1.12,1.12);
+      else orbitPitch=T.MathUtils.clamp(orbitPitch-look[1]*.70*dt,-.42,.33);
+    }
+    if(!forward&&!side) return false;
+    const d=Math.max(1,Math.hypot(forward,side));
     const lx=(Math.sin(p.yaw)*forward-Math.cos(p.yaw)*side)/d;
     const lz=(Math.cos(p.yaw)*forward+Math.sin(p.yaw)*side)/d;
     const flooded=dungeonCellAt(layout,p.x,p.z)?.flooded;
@@ -1086,6 +1101,22 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     }));
     if(moving) actorYaw=Math.atan2(p.x-fromX,p.z-fromZ);
     return moving;
+  }
+
+  function drive(input,blocked=false) {
+    controllerBlocked=blocked;
+    gamepad=input;
+    if(!input||blocked||activePanel||dead) return;
+    const {pressed}=input;
+    if(pressed(padButton.left)) {showMap();return;}
+    if(pressed(padButton.right)) togglePerspective();
+    if(pressed(padButton.options)) {showHelp();return;}
+    if(pressed(padButton.square)) interact();
+    if(closed||activePanel) return;
+    if(pressed(padButton.r2)) useSlot('blade');
+    if(pressed(padButton.r1)) useSlot('bolt');
+    if(pressed(padButton.l2)) useSlot('ward');
+    if(pressed(padButton.down)) useSlot('potion');
   }
 
   function discover(){
@@ -1219,8 +1250,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     if(closed) return;
     const dt=T.MathUtils.clamp((now-last)/1000,0,.075);
     last=now;
-    const moving=!activePanel&&!dead&&walk(dt);
-    if(!activePanel&&!dead){
+    const moving=!activePanel&&!dead&&!controllerBlocked&&walk(dt);
+    if(!activePanel&&!dead&&!controllerBlocked){
       elapsed+=dt;discover();fight(dt);renderPrompt();drawTarget();
       if(!toast.hidden&&elapsed>=toastUntil) toast.hidden=true;
       shell.classList.toggle('underground-hit',elapsed<flashUntil);
@@ -1280,9 +1311,14 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   if(progress.health<=0) collapse();
   else shell.focus({preventScroll:true});
   frame=requestAnimationFrame(tick);
-  return ()=>{
-    if(closed) return;
-    closed=true;options.abort();cancelAnimationFrame(frame);jewelReveal.clear();
-    releaseBar();world.cleanup();shell.remove();
+  return {
+    panel:()=>activePanel?overlay:null,
+    closePanel,drive,
+    tools:()=>[['Dungeon map',showMap],['Switch camera',togglePerspective],['Jewel Box',openJewelry],['Dungeon controls',showHelp]],
+    destroy(){
+      if(closed) return;
+      closed=true;options.abort();cancelAnimationFrame(frame);jewelReveal.clear();
+      releaseBar();world.cleanup();shell.remove();
+    }
   };
 }

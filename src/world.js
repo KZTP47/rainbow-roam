@@ -199,7 +199,7 @@ export function createWorld(container,state,callback) {
   let buddy=null,buddyId=null,buddyStage=0,followTarget=null;
   let building=false,selected=null,rotation=0,preview=null,previewType=null;
   let elapsed=0,lastFrame=0,prevUi=0,prevSun=0,freeLookUntil=0;
-  let keys=new Set(),gesture=null, mouseAim=false,wildClick=false;
+  let keys=new Set(),gesture=null, mouseAim=false,wildClick=false,gamepad=null;
   const target=new T.Vector3(),ideal=new T.Vector3();
   const ray=new T.Raycaster(),screen=new T.Vector2(0,0),pointer=new T.Vector2(0,0);
   const wildRay=new T.Raycaster();
@@ -722,13 +722,14 @@ export function createWorld(container,state,callback) {
     const flight=state.transit?.mode==='fly',swim=state.transit?.mode==='swim';
     let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
     let z=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);
+    if(gamepad&&(gamepad.move[0]||gamepad.move[1])) [x,z]=gamepad.move;
     const moving=Boolean(x||z);
     const yaw=p.yaw;
     const cx=Math.cos(yaw),sx=Math.sin(yaw);
     combat.direction(moving?Math.atan2(x*cx+z*sx,-x*sx+z*cx):null);
     if(moving) {
-      const length=Math.hypot(x,z);
-      const boost=keys.has('shift');
+      const length=Math.max(1,Math.hypot(x,z));
+      const boost=keys.has('shift')||gamepad?.sprint;
       const speed=(flight?(state.transit.mount?(boost?29:20):(boost?24:16)):swim?(boost?7:5):insideRoom()?3.55:boost?8.1:5.2)*dt*(state.transit?1:combat.moveMultiplier());
       x=x/length*speed;z=z/length*speed;
       const dx=x*cx+z*sx,dz=-x*sx+z*cx;
@@ -755,7 +756,7 @@ export function createWorld(container,state,callback) {
     let arrived=null;
     if(flight){
       const before=y;
-      const up=keys.has(' '),down=keys.has('x')||landing;
+      const up=keys.has(' ')||gamepad?.climb,down=keys.has('x')||gamepad?.descend||landing;
       if(up) landing=false;
       y+=((up?10.8:0)-(down?9.2:0))*dt;
       const base=surface===null?f:Math.max(surface,f);
@@ -1324,6 +1325,18 @@ export function createWorld(container,state,callback) {
     if(!paused){
       elapsed+=dt;updateRelay();
       state.time=(state.time+dt*.038)%24;
+      if(gamepad){
+        const [lookX,lookY]=gamepad.look;
+        if(lookX||lookY){
+          state.player.yaw=(state.player.yaw-lookX*2.35*dt)%TAU;
+          pitch=T.MathUtils.clamp(pitch+lookY*1.35*dt,-.54,1.09);
+          freeLookUntil=elapsed+.72;
+        }
+        if(gamepad.zoom){
+          if(cameraRoom) zoomRoom(gamepad.zoom*.78*dt);
+          else distance=T.MathUtils.clamp(distance+gamepad.zoom*6*dt,5.8,17);
+        }
+      }
       if(movePlayer(dt,elapsed)) return;
       if(!building&&!state.transit&&grounded&&!combat.isFighting()){
         callback.inspectProperty?.(state.player,realm);
@@ -1487,10 +1500,11 @@ export function createWorld(container,state,callback) {
       renderer.forceContextLoss();
       canvas.remove();
     },
-    setActive(value) {active=value;combat.setActive(value);if(value) resetCamera();else keys.clear();},
-    setPaused(value) {paused=value;combat.setPaused(value);needsRender=true;keys.clear();gesture=null;wildClick=false;},
+    setActive(value) {active=value;combat.setActive(value);if(value) resetCamera();else {keys.clear();gamepad=null;}},
+    setPaused(value) {paused=value;combat.setPaused(value);needsRender=true;keys.clear();gesture=null;wildClick=false;gamepad=null;},
     setLost(value) {contextLost=value;needsRender=true;},
     setKey(key,on){if(on) keys.add(key);else keys.delete(key);},
+    setGamepad(input){gamepad=input;if(input){mouseAim=false;combat.aim(null);}},
     clearKeys(){keys.clear();},
     jump(){if(active&&!paused&&grounded){grounded=false;speedY=7.0;}},
     resetCamera,interaction,placeBlock,removeBlock,updateOutfit,drawOutfit,sproutPicture,

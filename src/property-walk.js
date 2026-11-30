@@ -140,8 +140,9 @@ export function propertyWalk(state,{action}){
       </div></div>
       <aside class="walk-help">
         <h3>Roam the homestead</h3>
-        <p>Use <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrow keys to move, or select a floor spot. Step onto a doorway to change rooms. <kbd>E</kbd> opens the nearby furnishing spot or bed.</p>
-        <div class="walk-dpad" aria-label="Walking controls">${dpad.map(([key,label,symbol])=>
+        <p class="keyboard-label">Use <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or arrow keys to move, or select a floor spot. Step onto a doorway to change rooms. <kbd>E</kbd> opens the nearby furnishing spot or bed.</p>
+        <p class="controller-label">Move with the left stick and step onto a doorway to change rooms. Press <kbd>□</kbd> to edit or use the nearby spot. Use the D-pad and <kbd>×</kbd> for menu actions.</p>
+        <div class="walk-dpad keyboard-label" aria-label="Walking controls">${dpad.map(([key,label,symbol])=>
           `<button type="button" data-walk-key="${key}" aria-label="${label}">${icon(symbol,20)}</button>`).join('')}</div>
         <div class="walk-interaction"><button class="small-action" type="button" data-walk-edit>${icon('armchair',17)} <span>Edit this area</span></button>
           <button class="small-action" type="button" data-walk-service hidden></button></div>
@@ -167,7 +168,7 @@ export function mountPropertyWalk(host,state,{start='house',edit,renderer}={}){
   const ctx=canvas.getContext('2d');
   const avatar=createPropertyAvatar(state.look,renderer);
   const controller=new AbortController(),settings={signal:controller.signal};
-  let path=[],aim=null,frame,last=0,step=0,facing=-1,delay=0,doors=[],dirty=true,wasMoving=false;
+  let path=[],aim=null,frame,last=0,step=0,facing=-1,delay=0,doors=[],dirty=true,wasMoving=false,gamepad=null;
   function label(){
     const {view,point}=session,slots=propertySpots(view);
     const distances=slots.map(([x,y])=>gap(point,[x+.6,y+.52]));
@@ -239,6 +240,10 @@ export function mountPropertyWalk(host,state,{start='house',edit,renderer}={}){
     for(const key of keys){
       dx+=keyDirection[key][0];dy+=keyDirection[key][1];
     }
+    if(gamepad&&(gamepad[0]||gamepad[1])) {
+      dx=(gamepad[0]+gamepad[1])*Math.SQRT1_2;
+      dy=(gamepad[1]-gamepad[0])*Math.SQRT1_2;
+    }
     let target=null;
     if(dx||dy){path=[];aim=null;}
     else if(path.length){
@@ -246,7 +251,7 @@ export function mountPropertyWalk(host,state,{start='house',edit,renderer}={}){
       dx=target[0]-session.point[0];dy=target[1]-session.point[1];
     }
     const distance=Math.hypot(dx,dy);
-    const stride=Math.min(target?distance:Infinity,dt*3.32);
+    const stride=Math.min(target?distance:Infinity,dt*3.32*(gamepad&&!target?Math.min(1,distance):1));
     const moving=distance>.004&&stride>0&&move(dx/distance*stride,dy/distance*stride);
     if(moving){
       step+=dt*16;
@@ -320,6 +325,9 @@ export function mountPropertyWalk(host,state,{start='house',edit,renderer}={}){
   }
   updateRoom();draw(false);
   frame=requestAnimationFrame(tick);
-  return ()=>{cancelAnimationFrame(frame);controller.abort();avatar.destroy();};
+  return Object.assign(()=>{cancelAnimationFrame(frame);controller.abort();avatar.destroy();},{
+    drive(input){gamepad=input;},
+    interact(){(service.hidden||service.disabled?inspect:service).click();}
+  });
 }
 

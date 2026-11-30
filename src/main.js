@@ -9,7 +9,10 @@ import './fieldbook.css';
 import './festival-visual.css';
 import './combat.css';
 import './jewelry.css';
+import './controller.css';
 import {awardJewel} from './jewelry.js';
+import {padButton,watchGamepad} from './gamepad.js';
+import {createControllerUI} from './controller-ui.js';
 import {createUI} from './ui.js';
 import {makeAudio} from './audio.js';
 import {items,recipes,species,regions,villagers,restTimes,newGame,canAfford,questReady,regionAt} from './content.js';
@@ -47,12 +50,13 @@ const motionKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arr
 const travelPoints={village:[0,10],grove:[-24,-10],lake:[14,-6],ridge:[29,-41],fields:[-5,29]};
 const propertyView=()=>propertyArea(state.player,state.realm,state.homestead);
 let world,createWorld,active=false,building=false,starting=false,importing=false,propertyEntry=propertyView();
-let dungeonCleanup=null,dungeonLoading=false,physicalHome=false,autoPropertyView=null;
+let dungeonCleanup=null,dungeonInput=null,dungeonLoading=false,physicalHome=false,autoPropertyView=null;
 let saveMode,petBattle=null,wildEncounter=null,wildTurn=false;
 const ui=createUI(app,state,{start,action,mapHeight:(realm,x,z)=>world?.mapHeight(realm,x,z),
   drawOutfit:(canvas,framing)=>world?.drawOutfit(canvas,framing),sproutPicture:spec=>world?.sproutPicture(spec),
   walkRenderer:()=>world?.renderer,propertyPreview:view=>world?.propertyPreview(view),
   trackingJourney:()=>world?.trackingJourney(),activityContext,importFile},Boolean(loaded));
+const controller=createControllerUI(app);
 
 const trailGames=createTrailGames(state,{menu,persist,play:kind=>audio.play(kind),inside:()=>world?.insideRoom()});
 
@@ -121,7 +125,8 @@ async function openDungeon(id,{atTower=false,resume=false}={}){
       onTravel:target=>{if(target==='home') leaveDungeon(true);else if(state.dungeons.towers[target]) openDungeon(target,{atTower:true});}
     });
     dungeonCleanup?.();
-    dungeonCleanup=()=>{unmount();host.remove();};
+    dungeonInput=unmount;
+    dungeonCleanup=()=>{unmount();host.remove();dungeonInput=null;};
     app.classList.add('dungeon-mode');
     host.classList.remove('dungeon-loading');
     host.querySelector('[tabindex="-1"]')?.focus({preventScroll:true});
@@ -238,6 +243,7 @@ function travel(id,allowUndiscovered=false,arrival=null) {
 }
 
 function menu(id, detail) {
+  controller.close();controller.reset();
   if(id!=='homestead') autoPropertyView=null;
   if(id!=='wildEncounter'||!detail?.battle){
     world?.closeWildArena();
@@ -923,6 +929,119 @@ function action(type,id) {
     case 'travel':travel(id);return;
   }
 }
+
+let controllerMode=false,guardWorld=null;
+const controllerTools=[
+  ['Bag','bag'],['Friends','companions'],['Craft','craft'],['Journal','journal'],
+  ['World atlas','map'],['Voyage atlas','atlas'],['Build','build'],['Wardrobe','wardrobe'],
+  ['Companion care','care'],['Spellbook','spells'],['Change time','time'],['Market','market'],
+  ['Homestead','homestead'],['Bounties','bounties'],['Town life','activities'],['Settings','settings']
+];
+
+function padGuard(target) {
+  if(guardWorld===target) return;
+  guardWorld?.combat('guard-off');
+  guardWorld=target;
+  guardWorld?.combat('guard-on');
+}
+
+function useOtherInput() {
+  if(!controllerMode) return;
+  padGuard(null);
+  controller.close();controller.reset();
+  world?.setGamepad(null);dungeonInput?.drive(null);ui.driveProperty(null);
+  ui.setControllerMode(false);
+  controllerMode=false;
+}
+
+function openControllerTools() {
+  padGuard(null);
+  if(dungeonInput) {
+    const dungeon=dungeonInput;
+    dungeon.drive(null,true);
+    controller.openTools(dungeon.tools(),()=>dungeon.drive(null));
+    return;
+  }
+  const tools=controllerTools.filter(([,id])=>id!=='build'||!world.inCombat())
+    .map(([label,id])=>[label,()=>action(id)]);
+  for(const button of document.querySelectorAll('#item-trail-status button,#build-tip .item-track')) {
+    if(button.getClientRects().length) tools.push([button.getAttribute('aria-label')||button.textContent,()=>button.click()]);
+  }
+  if(!document.querySelector('#leave-tower').hidden) tools.push(['Leave tower',()=>action('leave-tower')]);
+  world.setPaused(true);
+  controller.openTools(tools,()=>world.setPaused(Boolean(ui.opened)));
+}
+
+watchGamepad(input=>{
+  if(!input) {useOtherInput();return;}
+  const {held,pressed,move,look,used}=input;
+  if(used&&!controllerMode) {
+    controllerMode=true;
+    ui.setControllerMode(true);
+  }
+  if(!controllerMode||starting||importing||dungeonLoading) return;
+
+  if(controller.layer) {
+    ui.driveProperty(null);
+    if(pressed(padButton.circle)||controller.toolsOpen&&pressed(padButton.triangle)) controller.close();
+    else controller.navigate(controller.layer,input);
+    return;
+  }
+  if(!active) {controller.navigate(document.querySelector('#welcome'),input);return;}
+
+  if(dungeonInput) {
+    const panel=dungeonInput.panel();
+    if(panel) {
+      if(pressed(padButton.circle)) dungeonInput.closePanel();
+      else controller.navigate(panel,input);
+    }else if(pressed(padButton.triangle)) openControllerTools();
+    else {controller.reset();dungeonInput.drive(input);}
+    return;
+  }
+
+  const flying=state.transit?.mode==='fly', fighting=world.inCombat()&&!building&&!flying;
+  if(pressed(padButton.options)) {padGuard(null);action('settings');return;}
+  if(ui.opened){
+    padGuard(null);
+    if(pressed(padButton.circle)) {action('close');return;}
+    const walking=ui.driveProperty(move,pressed(padButton.square));
+    controller.navigate(document.querySelector('#overlay'),input,!walking);
+    return;
+  }
+  controller.reset();
+  if(pressed(padButton.triangle)) {openControllerTools();return;}
+
+  padGuard(fighting&&held[padButton.l2]?world:null);
+  world.setGamepad({move,look,sprint:held[padButton.l3],climb:flying&&held[padButton.cross],descend:flying&&held[padButton.circle],
+    zoom:fighting||building?0:Number(Boolean(held[padButton.l1]))-Number(Boolean(held[padButton.r1]))});
+
+  if(building){
+    if(pressed(padButton.circle)) {toggleBuild();return;}
+    const step=Number(Boolean(pressed(padButton.right)))-Number(Boolean(pressed(padButton.left)));
+    if(step) selectPiece(buildTypes[(buildTypes.indexOf(state.selected)+step+buildTypes.length)%buildTypes.length]);
+    if(pressed(padButton.r1)) world.rotate();
+    if(pressed(padButton.r2)) world.tryBlock(false);
+    if(pressed(padButton.l2)) world.tryBlock(true);
+  }else if(fighting){
+    if(pressed(padButton.r2)) world.combat('attack');
+    if(pressed(padButton.r1)) world.combat('bow');
+    if(pressed(padButton.r3)) world.combat('lock');
+    if(pressed(padButton.circle)) world.combat('dodge');
+  }else{
+    if(pressed(padButton.up)) world.toggleFlight();
+    if(!flying&&pressed(padButton.square)) interact(Boolean(held[padButton.l1]));
+  }
+  if(!flying&&pressed(padButton.cross)) world.jump();
+  if(!building&&pressed(padButton.down)) action('quick-slot','potion');
+});
+
+window.addEventListener('pointerdown',event=>{
+  if(!event.target.closest('.controller-layer')) useOtherInput();
+},true);
+window.addEventListener('keydown',event=>{
+  if(!event.ctrlKey&&!event.altKey&&!event.metaKey) useOtherInput();
+},true);
+ui.view.addEventListener('pointermove',event=>{if(event.movementX||event.movementY) useOtherInput();});
 
 window.addEventListener('keydown',e=>{
   if(!active||dungeonCleanup||dungeonLoading||e.ctrlKey||e.altKey||e.metaKey) return;

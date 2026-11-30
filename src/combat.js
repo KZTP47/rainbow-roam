@@ -83,6 +83,7 @@ const actions=[
   ['dodge','Dodge','Dodge','X','M8 4 2 12l6 8m0-8h9m-4-5h7m-7 10h7'],
   ['lock','Lock on','Lock','Q','M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M12 10v4m-2-2h4']
 ];
+const combatPadButtons={attack:'R2',bow:'R1',guard:'L2',dodge:'○',lock:'R3'};
 const glyph=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>';
 const hostileGlyph=glyph('M12 2l8 4v11l-8 5-8-5V6l8-4zm-4 13 8-7m-8 0 8 7');
 const arrowGlyph=glyph('M12 4v15m-6-9 6-6 6 6');
@@ -154,7 +155,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   <div data-combat-clue></div>
   <div class="combat-controls" aria-label="Combat controls">${actions.map(([id,label,verb,key,path])=>
     '<button type="button" data-combat-button="'+id+'" aria-label="'+label+'" title="'+label+' · '+key+'">'+
-    glyph(path)+'<span>'+verb+'</span><kbd>'+key+'</kbd></button>').join('')}</div>`;
+    glyph(path)+'<span>'+verb+'</span><kbd class="keyboard-label">'+key+'</kbd><kbd class="controller-label">'+combatPadButtons[id]+'</kbd></button>').join('')}</div>`;
   const marker=document.createElement('div');
   marker.className='combat-marker';marker.hidden=true;
   marker.innerHTML=`<i>${hostileGlyph}</i><span><strong>Bandit</strong><small></small></span>`;

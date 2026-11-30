@@ -137,7 +137,7 @@ export function createUI(root, state, actions, hasSave) {
         <button class="start" id="start"><span>${hasSave?'Continue roaming':'Begin adventure'}</span>${icon('arrow-right',21)}</button>
         <div class="cover-save">${action('Import progress','import-save','cloud-check','','small-action')}
           <p id="title-import-status" role="status"></p></div>
-        <div class="cover-controls">${icon('mouse',15)} <span>Keyboard & mouse or touch</span></div>
+        <div class="cover-controls"><span class="keyboard-label">Keyboard, touch or PS5 controller</span><span class="controller-label"><kbd>×</kbd> Select <kbd>D-pad</kbd> Move selection</span></div>
       </div>
       <div class="cover-bottom"><span>${icon('pin',16)} BLOSSOM VALLEY</span><span class="cover-note">FAR HORIZONS ${icon('sparkles',12)}</span></div>
     </main>
@@ -151,7 +151,7 @@ export function createUI(root, state, actions, hasSave) {
         <button data-action="settings" class="round" aria-label="Settings">${icon('settings',21)}</button>
       </div>
       <button id="objective" data-action="journal" aria-label="Open quest journal"></button>
-      <div id="intro-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span>${icon('mouse',17)} Drag to look</span><span><kbd>E</kbd> Interact</span><span><kbd>M</kbd> World atlas</span></div>
+      <div id="intro-hint"><div class="keyboard-label"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span>${icon('mouse',17)} Drag to look</span><span><kbd>E</kbd> Interact</span><span><kbd>M</kbd> World atlas</span></div><div class="controller-label"><span><kbd>Left stick</kbd> Move</span><span><kbd>Right stick</kbd> Look</span><span><kbd>□</kbd> Interact</span></div></div>
       <nav id="field-links" aria-label="Frontier tools">
         ${[['market','Market','L','bag'],['homestead','Homestead','U','house'],['bounties','Bounties','Y','compass'],['activities','Town life','N','book']].map(([id,label,key,symbol])=>
           action(label,id,symbol,'title="'+label+' ('+key+')"','field-tool')).join('')}
@@ -161,7 +161,7 @@ export function createUI(root, state, actions, hasSave) {
       <button id="interact" data-action="interact" hidden></button>
       <div id="adventure-hotbar" role="group" aria-label="Adventure hotbar">
         ${quickSlots.map(([id,label,symbol],index)=>`<button type="button" data-action="quick-slot:${id}" data-quick="${id}"
-          aria-label="${label}" title="${label} (${index+1})"><kbd>${index+1}</kbd>${icon(symbol,17)}${id==='potion'?'<span data-quick-count></span>':''}</button>`).join('')}
+          aria-label="${label}" title="${label} (${index+1})"><kbd class="keyboard-label">${index+1}</kbd><kbd class="controller-label">${['R2','R1','○','↓'][index]}</kbd>${icon(symbol,17)}${id==='potion'?'<span data-quick-count></span>':''}</button>`).join('')}
       </div>
       <div id="flight-status" hidden></div>
       <div id="item-trail-status" hidden></div>
@@ -186,6 +186,7 @@ export function createUI(root, state, actions, hasSave) {
         </div>
       </div>
       <nav id="toolbar" aria-label="Game tools">
+        <span class="controller-label controller-toolbar"><kbd>△</kbd> Tools <kbd>Options</kbd> Settings</span>
         ${nav.map(([id,label,key])=>`<button data-action="${id}" class="tool" title="${label} (${key})">${icon(panels[id][0],22)}<span>${label}</span><kbd>${key}</kbd></button>`).join('')}
         <i></i><button data-action="build" class="tool build" title="Build (B)">${icon('hammer',22)}<span>Build</span><kbd>B</kbd></button>
       </nav>
@@ -205,19 +206,26 @@ export function createUI(root, state, actions, hasSave) {
   let saveMessage='',saveMessageKind='',propertyCleanup=null,entryPreviews={};
   const frontier=frontierPanels(state,{action,itemBadge,trackItem,propertyPreview:view=>entryPreviews[view]??=(actions.propertyPreview?.(view)??''),wantedBadge:id=>portrait(id,'wanted')});
   const town=createTownPanel(state,{action,itemBadge,trackItem,fieldBadge:id=>portrait(id,'field'),friendPortrait,activityContext:actions.activityContext});
-  let mini=null, prompt=null, dateText=null, regionKey=null, lastMap=0;
+  let mini=null, prompt=null, promptHint='', dateText=null, regionKey=null, lastMap=0;
   let trackedMapSource=null;
   let mapTab='world',mapRealm=state.realm,mapPlace=null,craftTab='all',wardrobeTab='appearance',portraitView='full';
   const outfitSections={appearance:['morph','skin','eyes','beard'],hair:['style','hair'],clothes:['outfit','coat','accessory']};
   movableHotbar(el('toolbar'),'tools');
   movableHotbar(el('adventure-hotbar'),'adventure');
   const controls=[['W A S D','Move'],['Drag mouse','Look around'],['Shift','Run'],['Space','Jump'],['E','Talk, gather or offer a treat'],['Left click / Tap','Challenge a nearby wild friend'],['Shift + E','Challenge the wild friend at the interaction prompt'],['B','Toggle build mode'],['Left click','Place in build mode or strike in combat'],['Right click','Retrieve a building piece or lock on in combat'],['R','Rotate a building piece'],['1–7','Select a building piece'],['I / C / K / J / M','Bag / Friends / Craft / Journal / Map'],['V / P / T','Voyage atlas / Companion care / Spellbook'],['L / U / Y / N','Market / Homestead / Bounties / Town life'],['Z / H / Q','Strike / Bow / Lock target'],['Hold G / X','Guard / Dodge on land'],['Esc','Close the current panel']];
+  const padControls=[['Left / right stick','Move / look'],['L3 (hold)','Run'],['× / □','Jump / interact'],['L1 + □','Challenge a wild friend at the prompt'],['△ / Options','Tools / Settings'],['D-pad / left stick','Move selection in menus'],['× / ○','Select / back'],['Right stick','Scroll a panel'],['D-pad ↑','Take off or land'],['× / ○ (hold)','Climb / descend in flight'],['R1 / L1','Zoom in / out while roaming'],['R2 / R1','Strike / bow in combat'],['L2 (hold) / ○ / R3','Guard / dodge / lock on in combat'],['D-pad ↓','Use HP potion'],['D-pad ← →','Choose a building piece'],['R2 / L2 / R1','Place / remove / rotate in Build mode']];
 
   function sound() {
     for(const id of ['sound','cover-audio']) {
       el(id).innerHTML=icon(state.sound?'volume':'mute',20);
       el(id).setAttribute('aria-pressed',String(!state.sound));
     }
+  }
+
+  function showPromptHint() {
+    const hint=el('interact').querySelector('small');
+    if(hint) hint.textContent=root.classList.contains('controller-mode')
+      ?promptHint.replace(/Click or tap to challenge$/,'L1 + □ to challenge') :promptHint;
   }
 
   function toast(title,body='',symbol='sparkles') {
@@ -739,6 +747,7 @@ export function createUI(root, state, actions, hasSave) {
       </div>
       <p id="settings-import-status" role="status" class="save-note"></p>
       <p class="muted">Importing replaces your current progress. Export a backup first to keep it.</p>
+      <details class="controls-fold"${root.classList.contains('controller-mode')?' open':''}><summary>DualSense controller controls</summary><dl class="controls-list">${padControls.map(([key,verb])=>`<div><dt>${verb}</dt><dd><kbd>${key}</kbd></dd></div>`).join('')}</dl></details>
       <details class="controls-fold"><summary>Keyboard and mouse controls</summary><dl class="controls-list">${controls.map(([key,verb])=>`<div><dt>${verb}</dt><dd><kbd>${key}</kbd></dd></div>`).join('')}</dl></details>
       <p class="muted">Progress is saved in this browser.</p>`;
   }
@@ -871,7 +880,8 @@ export function createUI(root, state, actions, hasSave) {
     tip.innerHTML=`<div class="build-status">${icon('hammer',17)} <strong>Build mode</strong><button data-action="build" title="Exit build mode" aria-label="Exit build mode">${icon('x',16)}</button></div>
       <div class="block-picker">${Object.keys(recipes).filter(id=>recipes[id].build).map((id,i)=>`<button class="${state.selected===id?'active':''}" data-action="piece:${id}" title="${items[id][0]}" aria-label="Select ${items[id][0]}">${i<9?`<kbd>${i+1}</kbd>`:''}${itemIcon(id)}<small>${state.inventory[id]??0}</small></button>`).join('')}</div>
       <p>${items[state.selected][0]} · ${stock?'Aim at the ground or a block':'Craft more at the bench'} ${trackItem(state.selected)}</p>
-      <div class="build-keys"><span>Click to place</span><span>Right-click to remove</span><span><kbd>R</kbd> Rotate</span></div>`;
+      <div class="build-keys keyboard-label"><span>Click to place</span><span>Right-click to remove</span><span><kbd>R</kbd> Rotate</span></div>
+      <div class="build-keys controller-label"><span><kbd>← →</kbd> Piece</span><span><kbd>R2</kbd> Place</span><span><kbd>L2</kbd> Remove</span><span><kbd>R1</kbd> Rotate</span><span><kbd>○</kbd> Exit</span></div>`;
     el('reticle').classList.toggle('valid',valid);
   }
 
@@ -980,11 +990,18 @@ export function createUI(root, state, actions, hasSave) {
   return {
     get opened(){return opened;},
     view:el('view'),
+    setControllerMode(value){root.classList.toggle('controller-mode',value);showPromptHint();},
     pickSaveFile(){saveMessage='';renderSaveMessage();filePicker.click();},
     setSaveAvailable(){el('start').firstElementChild.textContent='Continue roaming';},
     importStatus(message,kind){saveMessage=message;saveMessageKind=kind;renderSaveMessage();
       if(!hud.hidden) toast(kind?'Import failed':'Save imported',message,kind?'lock':'cloud-check');},
     showPanel,refresh,toast,renderBuild,updateWildBattle,marketPlace:frontier.marketPlace,
+    driveProperty(move,interact){
+      if(!propertyCleanup) return false;
+      propertyCleanup.drive?.(move);
+      if(interact) propertyCleanup.interact?.();
+      return true;
+    },
     jewelFound:jewelReveal.show,clearJewelReveal:jewelReveal.clear,
     trackingTrail(tracking,source,distance=0,needsFlight=false){
       trackedMapSource=source??null;
@@ -1056,7 +1073,7 @@ export function createUI(root, state, actions, hasSave) {
           (landing?'Descending':state.transit.mount?'Riding '+currentFriend(state,state.transit.mount).name:'Flying')+' · '+y+' m';
         if(cue.dataset.status!==text+'|'+island){
           cue.dataset.status=text+'|'+island;
-          cue.innerHTML=`<strong>${text}</strong>${flight?`<small>${island}</small><em>Space climb · X descend</em>`:''}`;
+          cue.innerHTML=`<strong>${text}</strong>${flight?`<small>${island}</small><em class="keyboard-label">Space climb · X descend</em><em class="controller-label">× Climb · ○ Descend · ↑ Land</em>`:''}`;
         }
       }
       document.querySelectorAll('[data-flight]').forEach(button=>button.hidden=!flight);
@@ -1086,7 +1103,11 @@ export function createUI(root, state, actions, hasSave) {
       const identity=candidate?candidate.label+'|'+candidate.hint:null;
       if(prompt!==identity){
         prompt=identity; target.hidden=!candidate;
-        if(candidate) target.innerHTML=`<kbd>E</kbd><span><strong>${candidate.label}</strong><small>${candidate.hint}</small></span>`;
+        if(candidate) {
+          promptHint=candidate.hint;
+          target.innerHTML=`<kbd class="keyboard-label">E</kbd><kbd class="controller-label">□</kbd><span><strong>${candidate.label}</strong><small></small></span>`;
+          showPromptHint();
+        }
       }
       if(mini && now-lastMap>.75){paintRegion(mini,mapRealm,mapPlace,state,actions.mapHeight);lastMap=now;}
     },
