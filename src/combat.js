@@ -3,6 +3,7 @@ import {animate,part,branch,creature} from './models.js';
 import {human,disposeHuman} from './human.js';
 import {geography} from './overworld.js';
 import {leaveBanditLoot} from './loot.js';
+import {currentFriend} from './evolutions.js';
 
 const wanted=[
   ['bramble','Dell Bramble','Apple Road Tollkeeper','valley',-19,34,'sabre',22,'Look for the old apple baskets where Sunseed Fields meets the western footpath.'],
@@ -82,6 +83,7 @@ const actions=[
   ['dodge','Dodge','Dodge','X','M8 4 2 12l6 8m0-8h9m-4-5h7m-7 10h7'],
   ['lock','Lock on','Lock','Q','M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M12 10v4m-2-2h4']
 ];
+const combatPadButtons={attack:'R2',bow:'R1',guard:'L2',dodge:'○',lock:'R3'};
 const glyph=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>';
 const hostileGlyph=glyph('M12 2l8 4v11l-8 5-8-5V6l8-4zm-4 13 8-7m-8 0 8 7');
 const arrowGlyph=glyph('M12 4v15m-6-9 6-6 6 6');
@@ -128,11 +130,12 @@ export function banditModel(data){
   return actor;
 }
 
-export function createCombat({scene,container,state,species,realm,terrainHeight,walkable,report}){
+export function createCombat({scene,container,state,realm,terrainHeight,walkable,report}){
   state.bounties=normalizeBounties(state.bounties);
   state.wallet??={coins:0,badges:0};
   const progress=state.bounties;
-  let active=true,paused=false,enemy=null,lock=false,guard=false,guardHeld=false,stamina=100,hearts=5;
+  let active=true,paused=false,enemy=null,lock=false,guard=false,guardHeld=false,stamina=100;
+  state.health??=5;
   let dodgeTime=0,blockTime=-5,relief=0,t=0,playerArrow=null,enemyArrow=null,regenAt=0;
   let currentMove=null,queued=null,hit=null,steer=null,dodgeHeading=null,aim=null,lastSwing=-5,swingCount=0;
   let tool=null,bow=null,shield=null,camp=null,rescueModel=null,noticeTimer=0,notice='',noticeTone='neutral';
@@ -152,7 +155,7 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
   <div data-combat-clue></div>
   <div class="combat-controls" aria-label="Combat controls">${actions.map(([id,label,verb,key,path])=>
     '<button type="button" data-combat-button="'+id+'" aria-label="'+label+'" title="'+label+' · '+key+'">'+
-    glyph(path)+'<span>'+verb+'</span><kbd>'+key+'</kbd></button>').join('')}</div>`;
+    glyph(path)+'<span>'+verb+'</span><kbd class="keyboard-label">'+key+'</kbd><kbd class="controller-label">'+combatPadButtons[id]+'</kbd></button>').join('')}</div>`;
   const marker=document.createElement('div');
   marker.className='combat-marker';marker.hidden=true;
   marker.innerHTML=`<i>${hostileGlyph}</i><span><strong>Bandit</strong><small></small></span>`;
@@ -217,7 +220,7 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
   const hints=()=>{
     const missing=progress.abducted;
     const tracked=lookup[progress.target];
-    if(missing) return 'Rescue '+(species[missing.pet]?.name??'your friend')+' · '+geography[missing.realm].title+
+    if(missing) return 'Rescue '+(currentFriend(state,missing.pet)?.name??'your friend')+' · '+geography[missing.realm].title+
       (missing.realm===realm?markDirection(missing):'');
     if(tracked) return 'Wanted · '+tracked.name+' · '+geography[tracked.realm].title+
       (tracked.realm===realm?markDirection(tracked):'');
@@ -248,9 +251,9 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
     wind.hidden=!warning;
     if(warning) windFill.style.transform='scaleX('+clamp(1-enemy.wind/enemy.windLength,0,1)+')';
     danger.max=enemy.profile.hearts;danger.value=enemy.hp;
-    const whole=Math.ceil(hearts);
+    const whole=Math.ceil(state.health);
     setText(life,'♥'.repeat(whole)+'♡'.repeat(5-whole));
-    life.setAttribute('aria-label',Math.round(hearts*10)/10+' of five hearts');
+    life.setAttribute('aria-label',Math.round(state.health*10)/10+' of five hearts');
     meter.value=stamina;
     guardButton.setAttribute('aria-pressed',String(guard));
     lockButton.setAttribute('aria-pressed',String(lock));
@@ -331,8 +334,9 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
       part(camp,'cube','#d6b68d',1.74,.31,.81,.44,.062,.45,0,-.19);
       scene.add(camp);
     }
-    if(mode==='rescue'&&species[progress.abducted?.pet]){
-      rescueModel=creature(species[progress.abducted.pet]);scene.add(rescueModel.group);
+    const rescuedFriend=mode==='rescue'?currentFriend(state,progress.abducted?.pet):null;
+    if(rescuedFriend){
+      rescueModel=creature(rescuedFriend);scene.add(rescueModel.group);
       rescueModel.group.scale.setScalar(.78);
       const x=where.x-1.85,z=where.z+.47;
       rescueModel.group.position.set(x,terrainHeight(x,z),z);
@@ -387,7 +391,7 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
     state.wallet.badges=(state.wallet.badges??0)+badges;
     progress.raidClock=0;
     clearEnemy();relief=15;
-    say(rescue?(species[missing.pet]?.name??'Your friend')+' is safe':bounty?'Bounty captured':'Thief chased off',
+    say(rescue?(currentFriend(state,missing.pet)?.name??'Your friend')+' is safe':bounty?'Bounty captured':'Thief chased off',
       'Pick up the sparkling spoils nearby'+(badges?' · +'+badges+' Ranger '+(badges===1?'badge':'badges'):''),rescue?'paw':'check');
   }
   function strike(damage,canGuard=true){
@@ -416,9 +420,9 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
     }
     if(guard)guard=guardHeld=false;
     currentMove=queued=null;
-    hearts=Math.max(0,hearts-damage);flash(byArrow?'Arrow hit':'Took a hit','danger');
-    if(hearts<=0){
-      clearEnemy();hearts=5;stamina=100;relief=24;progress.raidClock=0;
+    state.health=Math.max(0,state.health-damage);flash(byArrow?'Arrow hit':'Took a hit','danger');
+    if(state.health<=0){
+      clearEnemy();state.health=5;stamina=100;relief=24;progress.raidClock=0;
       say('You caught your breath','Your satchel is safe. You can return to the trail.','heart');
     }
   }
@@ -484,6 +488,12 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
     }
   }
   function action(verb,id){
+    if(verb==='potion'){
+      if(!active||paused||state.transit||state.health>=5||!(state.inventory.hpPotion>0)) return false;
+      state.inventory.hpPotion--;
+      state.health=Math.min(5,state.health+2.5);
+      say('Heartleaf potion','Restored up to two and a half hearts.','heart');hudUpdate();return true;
+    }
     if(verb==='track'){
       if(!isBandit(id)||progress.captured[id]) return false;
       if(enemy?.mode==='bounty'&&enemy.data.id!==id) clearEnemy();
@@ -580,7 +590,7 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
             const hideout=walkPoint(e.data.x,e.data.z)??{x:e.x,z:e.z};
             progress.abducted={pet:stolen,bandit:e.data.id,realm,x:hideout.x,z:hideout.z};
             clearEnemy();relief=13;
-            say((species[stolen]?.name??'Your friend')+' was taken','Follow the rescue trail shown on the bounty board.','paw');
+            say((currentFriend(state,stolen)?.name??'Your friend')+' was taken','Follow the rescue trail shown on the bounty board.','paw');
             return;
           }
           e.grab=false;
@@ -647,7 +657,7 @@ export function createCombat({scene,container,state,species,realm,terrainHeight,
     const previousDodge=dodgeTime;
     dodgeTime=Math.max(0,dodgeTime-dt);
     if(t>regenAt&&!guard&&!currentMove&&dodgeTime<=0)stamina=Math.min(100,stamina+dt*27);
-    if(!enemy)hearts=Math.min(5,hearts+dt*.65);
+    if(!enemy)state.health=Math.min(5,state.health+dt*.65);
     advance(dt,buddy,eligible);
     if(enemy){
       findTool(actor);

@@ -1,4 +1,5 @@
 import {items,recipes,species,regions,villagers,newGame,SAVE_KEY} from './content.js';
+import {evolutionIds} from './evolutions.js';
 import {atlas,homeland,houses,spells} from './horizons.js';
 import {normalizeLook} from './wardrobe.js';
 import {normalizeHomestead} from './homestead.js';
@@ -6,8 +7,15 @@ import {normalizeBounties} from './combat.js';
 import {normalizeLoot} from './loot.js';
 import {normalizeTownLife} from './town-life.js';
 import {inHold} from './marigold.js';
+import {dialFaces,starDials} from './spirehaven-rooms.js';
+import {trails} from './town-trails.js';
+import {normalizeRoomActivities} from './regional-interiors.js';
+import {normalizeDungeons} from './dungeons.js';
+import {normalizePetClub} from './pet-club.js';
+import {normalizeJewels} from './jewelry.js';
 
 const format='rainbow-roam-save';
+const checkpointKey='rainbowRoamCheckpoint';
 const maxFileSize=2_000_000;
 const isRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const known=(record,id)=>typeof id==='string'&&Object.hasOwn(record,id);
@@ -29,7 +37,10 @@ export function normalizeSave(saved){
   if(!isRecord(saved)||saved.version!==1||!Number.isFinite(saved.player?.x)||
     !Number.isFinite(saved.player?.z)||!isRecord(saved.inventory)) throw new Error('This file is not a Rainbow Roam save.');
   const fresh=newGame();
-  const companions=list(saved.companions,species);
+  const bonded=list(saved.companions,species);
+  const petClub=normalizePetClub(saved.petClub,species,bonded);
+  const offspring=Object.keys(petClub.offspring);
+  const companions=[...bonded,...offspring];
   const bounties=normalizeBounties(saved.bounties);
   if(bounties.abducted&&!companions.includes(bounties.abducted.pet)) bounties.abducted=null;
   const realm=known(atlas,saved.realm)?saved.realm:homeland;
@@ -58,15 +69,17 @@ export function normalizeSave(saved){
   const townLife=normalizeTownLife(saved.townLife,regions,species,companions);
   const active=companions.includes(saved.active)&&saved.active!==bounties.abducted?.pet&&saved.active!==townLife.trip?.pet?saved.active:null;
   return {
-    ...fresh,realm,companions,active,blocks,discoveries,bounties,townLife,loot:normalizeLoot(saved.loot),
+    ...fresh,realm,companions,petClub,jewelry:normalizeJewels(saved.jewelry),active,blocks,discoveries,bounties,townLife,loot:normalizeLoot(saved.loot),
     player:{x:number(saved.player.x,0,-480,480),z:number(saved.player.z,10,-480,480),yaw:number(saved.player.yaw,0,-1e6,1e6),
       ...(realm==='silvercoast'&&!mode&&saved.player.belowDeck===true&&inHold(saved.player.x,saved.player.z)?{belowDeck:true}:{})},
     transit:['fly','swim'].includes(mode)&&Number.isFinite(saved.transit.y)
       ? {mode,y:number(saved.transit.y,0,-100,110),mount:companions.includes(mount)&&mount!==bounties.abducted?.pet&&mount!==townLife.trip?.pet?mount:null}
       : null,
     look:normalizeLook(saved.look),time:number(saved.time,8,0,24)%24,sound:saved.sound!==false,
+    evolutions:filtered(saved.evolutions,companions.filter(id=>evolutionIds.includes(id)),
+      stage=>stage===1||stage===2?stage:undefined),
     stamp:filtered(saved.stamp,regionIds,v=>v===true||v===1?true:undefined),
-    care:filtered(saved.care,speciesIds,record=>isRecord(record)?{
+    care:filtered(saved.care,[...speciesIds,...offspring],record=>isRecord(record)?{
       affinity:Math.min(12,counter(record.affinity)),resting:record.resting===true,
       ...filtered(record,['petAt','feedAt','playAt'],v=>number(v,0,0,Date.now()))
     }:undefined),
@@ -82,7 +95,12 @@ export function normalizeSave(saved){
     selected:known(recipes,saved.selected)&&recipes[saved.selected].build?saved.selected:fresh.selected,
     trackingItem:known(items,saved.trackingItem)?saved.trackingItem:null,
     trackingQuest:!known(items,saved.trackingItem)&&questIds.includes(saved.trackingQuest)&&saved.quests?.[saved.trackingQuest]!=='done'?saved.trackingQuest:null,
-    homestead:normalizeHomestead(saved.homestead)
+    homestead:normalizeHomestead(saved.homestead),
+    dungeons:normalizeDungeons(saved.dungeons),health:number(saved.health,5,.1,5),
+    trails:filtered(saved.trails,Object.keys(trails),v=>Number.isInteger(v)&&v>0&&v<=5?v:undefined),
+    roomActivities:normalizeRoomActivities(saved.roomActivities),
+    spirehaven:{aligned:saved.spirehaven?.aligned===true,dials:filtered(saved.spirehaven?.dials,starDials,value=>
+      Number.isInteger(value)&&value>=0&&value<dialFaces.length?value:undefined)}
   };
 }
 
@@ -100,10 +118,46 @@ function filteredHarvests(raw){
   ).slice(0,3500).map(([id,value])=>[id,Math.min(value,latest)]));
 }
 
-export function loadGame(){
+function decodeCheckpoint(raw){
   try {
-    const raw=localStorage.getItem(SAVE_KEY);
-    return raw?normalizeSave(JSON.parse(raw)):null;
+    if(!raw) return null;
+    const saved=JSON.parse(raw);
+    return {progress:normalizeSave(saved),savedAt:Number.isFinite(saved.savedAt)?saved.savedAt:0};
+  } catch {return null;}
+}
+
+let lastSavedAt=0;
+
+export function loadGame(){
+  let shared,tab;
+  try {shared=decodeCheckpoint(localStorage.getItem(SAVE_KEY));} catch {}
+  try {tab=decodeCheckpoint(sessionStorage.getItem(SAVE_KEY));} catch {}
+  let latest=shared;
+  for(const checkpoint of [tab,decodeCheckpoint(history.state?.[checkpointKey])]){
+    if(checkpoint&&(!latest||checkpoint.savedAt>latest.savedAt)) latest=checkpoint;
+  }
+  lastSavedAt=latest?.savedAt??0;
+  return latest?.progress??null;
+}
+
+export function saveGame(progress){
+  const savedAt=Math.max(Date.now(),lastSavedAt+1);
+  const raw=JSON.stringify({...progress,savedAt});
+  try {
+    localStorage.setItem(SAVE_KEY,raw);
+    lastSavedAt=savedAt;
+    return 'browser';
+  } catch {}
+  try {
+    sessionStorage.setItem(SAVE_KEY,raw);
+    lastSavedAt=savedAt;
+    return 'tab';
+  } catch {}
+  try {
+    // A history entry keeps its state across reloads even when site storage is blocked.
+    history.replaceState({...history.state,[checkpointKey]:raw},'');
+    lastSavedAt=savedAt;
+    return 'tab';
   } catch {return null;}
 }
 

@@ -2,32 +2,40 @@ import * as T from 'three';
 import {animate,buildPiece,creature,person,part,material} from './models.js';
 import {populate,resourceModel,homes,batchStatic,terrainHeight as valleyHeight,walkable as valleyWalkable,lakeValue} from './landscape.js';
 import {horizonResource,horizonTerrain,populateHorizon,travelArch,voyageGate} from './horizon-land.js';
+import {wards,relayPosts} from './city-wards.js';
 import {atlas,homeland,horizonResources,realmRegions} from './horizons.js';
 import {skyLight,sunDirection} from './daylight.js';
 import {human,disposeHuman} from './human.js';
 import {dailyActivity,residentRoutine,workTools,workPose,playStyle,playPosition} from './residents.js';
-import {blackLake} from './castle.js';
+import {blackLake,campusSigns} from './castle.js';
 import {streamLandscape} from './world-stream.js';
 import {canFly,geography,worldPoint,regionPoint,groundRealmAt,nearestGround,worldBounds,oceanLevel} from './overworld.js';
 import {traveler} from './traveler.js';
 import {marketStalls} from './market.js';
 
-import {home as cloverCottage} from './homestead.js';
+import {home as cloverCottage,extensions,homesteadDoorHalfWidth,homesteadLayout,homesteadServicePoint,propertyArea,propertyDoors,towerDoorZ,wizardTowerPoint} from './homestead.js';
 import {createCombat} from './combat.js';
 import {nearbyLoot,pickUpLoot} from './loot.js';
+import {landmarkPoint,newRegions} from './new-regions.js';
 import {createLootArt} from './loot-art.js';
 import {findItemTarget,trackingDistance} from './item-tracking.js';
 import {findQuestTarget,trackingSelection} from './quest-tracking.js';
-import {createItemTrail,trailPath} from './item-trail.js';
-import {townServiceAt,townWater} from './town-data.js';
+import {connectTrail,createItemTrail,trailPath} from './item-trail.js';
+import {regionalRoomById,regionalRoomsFor,townServiceAt,townWater} from './town-data.js';
 import {populateTown} from './towns.js';
 import {icon} from './icons.js';
 import {items,species,wildlife,villagers,resourceSpots,regionAt} from './content.js';
-import {inRiver,riverLevel} from './silverrun.js';
+import {currentFriend,friendStage} from './evolutions.js';
+import {inRiver,riverLevel,silverrunWalls,spirehavenCitizens} from './silverrun.js';
 import {coastRiverY,inCoastRiver,pierAt,seaHeight} from './silvercoast.js';
-import {atStairs,canMoveOnShip,inHold,marigold,onMarigold,onShip,switchDeck} from './marigold.js';
+import {atStairs,canMoveOnShip,gangplank,inHold,marigold,onMarigold,onShip,stairs,switchDeck} from './marigold.js';
+import {dialFaces,inRoom,roomFloorOffset,roomPoint,rooms} from './spirehaven-rooms.js';
+import {caveObstructs,cavePoints,createDoorSignals,drawCave,roomDoorSignal} from './adventure-doors.js';
+import {dungeonEntrances} from './dungeons.js';
+import {createWildArena} from './wild-arena.js';
 
 const GRID=1.2;
+const wildEncounterRange=9;
 const TAU=Math.PI*2;
 const SCALE_MAX=1.5;
 const v=new T.Vector3();
@@ -41,6 +49,9 @@ export function createWorld(container,state,callback) {
   const land=valley?null:horizonTerrain(realm);
   const terrainHeight=land?.height??valleyHeight;
   const walkable=land?.walkable??valleyWalkable;
+  const walkInRooms=realm==='silverrun'?rooms:regionalRoomsFor(realm);
+  const roomAt=(x,z)=>walkInRooms.find(room=>inRoom(room,x,z))??null;
+  const insideRoom=()=>state.transit?null:roomAt(state.player.x,state.player.z);
   const events=new AbortController();
   const options={signal:events.signal};
   const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -73,13 +84,88 @@ export function createWorld(container,state,callback) {
   sun.castShadow=true;
   scene.add(sun,sun.target);
   const fill=new T.DirectionalLight('#d7e1ff',.55);fill.position.set(10,9,-18);scene.add(fill);
+  const roomBackdrop=new T.Color('#bcb0c1');
+  function indoorLayers(group){
+    if(walkInRooms.length||valley){
+      const count=valley?1+Object.keys(extensions).length:walkInRooms.length;
+      group.traverse(node=>{for(let layer=1;layer<=count;layer++) node.layers.enable(layer);});
+    }
+  }
+  if(walkInRooms.length||valley){
+    const ambientRoom=new T.HemisphereLight('#ffecd6','#ae98b8',2.95);
+    const windowLight=new T.DirectionalLight('#ffe4bb',1.55);
+    windowLight.position.set(-3,9,6);
+    for(const light of [ambientRoom,windowLight]){
+      light.layers.disable(0);indoorLayers(light);scene.add(light);
+    }
+  }
   const landscape=valley?populate(scene):populateHorizon(scene,realm,land,state);
+  const doorSignals=createDoorSignals(scene);
+  const ward=wards[realm];
+  let relayIndex=0,relayDeadline=0,lastRelayText='';
+  const relayNames=['Market lantern','Survey lane','North corner','East arcade'];
+  const course=realm==='cooperward'?[0,3,2,1,0]:realm==='starward'?[0,2,3,1,0]:[0,1,2,3,0];
+  const relayHud=ward?document.createElement('div'):null;
+  if(ward){
+    relayHud.className='lantern-race';relayHud.hidden=true;container.append(relayHud);
+    relayPosts.forEach(([x,z],i)=>doorSignals.add({x,z,y:terrainHeight(x,z)+3.14,radius:90,enabled:()=>course[relayIndex]===i}));
+  }
+  function lightLantern(){
+    if(!ward||state.transit)return;
+    const [x,z]=relayPosts[course[relayIndex]];
+    if(Math.hypot(state.player.x-x,state.player.z-z)>=3)return;
+    if(relayIndex===0)relayDeadline=elapsed+65;
+    relayIndex++;
+    if(relayIndex===course.length){
+      relayIndex=0;relayHud.hidden=true;
+      state.wallet.coins+=10;const food=ward.pet[5];state.inventory[food]=(state.inventory[food]??0)+2;
+      callback.combatReport({title:'Lantern circuit complete',detail:'10 Suncoins and 2 '+items[food][0],icon:'sparkles'});
+    }
+  }
+  function updateRelay(){
+    if(!relayIndex)return;
+    if(elapsed>=relayDeadline){
+      relayIndex=0;relayHud.hidden=true;callback.relayTimeout();return;
+    }
+    const target=course[relayIndex],[x,z]=relayPosts[target];
+    const meters=Math.round(Math.hypot(state.player.x-x,state.player.z-z));
+    const text=relayNames[target]+' · '+meters+' m · '+Math.ceil(relayDeadline-elapsed)+' s';
+    if(lastRelayText!==text){relayHud.textContent=text;lastRelayText=text;}
+    relayHud.hidden=false;
+  }
+  const caves=dungeonEntrances.filter(entry=>entry.realm===realm);
+  for(const cave of caves){
+    drawCave(scene,cave,terrainHeight);
+    const [x,z]=cavePoints(cave,0,1.42);
+    doorSignals.add({x,z,y:terrainHeight(cave.x,cave.z)+3.00});
+  }
+  for(const room of walkInRooms)doorSignals.add(roomDoorSignal(room,terrainHeight));
+  if(realm==='silverrun'){
+    doorSignals.add({x:12,z:7.15,y:terrainHeight(12,7.15)+2.65,radius:23});
+  }
+  if(realm==='hogwarts'){
+    for(const sign of campusSigns(terrainHeight)){
+      if(sign.door) doorSignals.add({x:sign.x+Math.sin(sign.yaw)*1.24,z:sign.z+Math.cos(sign.yaw)*1.24,y:sign.y+1.05,radius:21});
+    }
+  }
+  if(realm==='silvercoast'){
+    doorSignals.add({x:gangplank.to,z:gangplank.z,y:marigold.deck+2.17,enabled:()=>!state.player.belowDeck});
+    doorSignals.add({x:marigold.x,z:stairs.top+.44,y:marigold.deck+2.02,enabled:()=>!state.player.belowDeck});
+  }
+  if(valley){
+    for(const [id,x,z] of propertyDoors({owned:true,extensions})){
+      const side=homesteadLayout[id]?.door.side??'south';
+      const approach={east:[1,0],west:[-1,0],south:[0,1],north:[0,-1]}[side];
+      doorSignals.add({x:x+approach[0]*1.10,z:z+approach[1]*1.10,y:terrainHeight(x,z)+2.30,enabled:()=>state.homestead.owned&&
+        (id==='house'||Boolean(state.homestead.extensions[id]))});
+    }
+  }
   const town=valley?populateTown(scene,'village',terrainHeight):null;
   if(town){batchStatic(scene,town.root);town.root.removeFromParent();}
   const stream=streamLandscape(scene,realm,state);
   const homestead=callback.makeHomestead?.(scene,realm,terrainHeight);
   const altitude=geography[realm].altitude??0;
-  let flightMount=null,mountId=null,landing=false;
+  let flightMount=null,mountId=null,mountStage=0,landing=false;
   const kite=new T.Group();
   scene.add(kite);kite.visible=false;
   for(const side of [-1,1]){
@@ -98,19 +184,25 @@ export function createWorld(container,state,callback) {
 
   let player=traveler(state.look);
   player.group.scale.setScalar(1.13);
+  indoorLayers(player.group);
   scene.add(player.group);
   const shadowTexture=makeShadow();
   const playerShadow=addShadow(scene,shadowTexture,.84);
+  indoorLayers(playerShadow);
+  let cameraRoom=null,roomZoom=1;
   const coastal=realm==='silvercoast';
   let y=playerFloor(state.player.x,state.player.z),speedY=0,grounded=true;
-  let pitch=.24, distance=9.6;
+  const inSpirehaven=({x,z})=>realm==='silverrun'&&x>silverrunWalls.west&&x<silverrunWalls.east&&z>silverrunWalls.north&&z<silverrunWalls.south;
+  let pitch=inSpirehaven(state.player)?.08:.24, distance=9.6;
   let active=false, paused=false, contextLost=false, needsRender=true;
-  let buddy=null,buddyId=null,followTarget=null;
+  let wildArena=null;
+  let buddy=null,buddyId=null,buddyStage=0,followTarget=null;
   let building=false,selected=null,rotation=0,preview=null,previewType=null;
   let elapsed=0,lastFrame=0,prevUi=0,prevSun=0,freeLookUntil=0;
-  let keys=new Set(),gesture=null, mouseAim=false;
+  let keys=new Set(),gesture=null, mouseAim=false,wildClick=false,gamepad=null;
   const target=new T.Vector3(),ideal=new T.Vector3();
   const ray=new T.Raycaster(),screen=new T.Vector2(0,0),pointer=new T.Vector2(0,0);
+  const wildRay=new T.Raycaster();
   const blockMap=new Map();
   const parcelGeometry=new T.BoxGeometry(1.195,1.2,1.195);
   const proxyMat=new T.MeshBasicMaterial({visible:false});
@@ -119,12 +211,25 @@ export function createWorld(container,state,callback) {
   const edgeLines=new T.LineSegments(new T.EdgesGeometry(parcelGeometry),new T.LineBasicMaterial({color:'#fff2ca',transparent:true,opacity:.8,depthWrite:false}));
   edgeLines.visible=false;scene.add(edgeLines);
   const labels=document.querySelector('#world-labels');
-  const safeGround=(x,z)=>walkable(x,z)&&landscape.isClear(x,z)&&!town?.blocks(x,z);
-  const combat=createCombat({scene,container,state,species,realm,terrainHeight,
+  const safeGround=(x,z)=>walkable(x,z)&&landscape.isClear(x,z)&&!town?.blocks(x,z)&&!caves.some(cave=>caveObstructs(cave,x,z));
+  if(!state.transit&&((walkInRooms.length&&!landscape.isClear(state.player.x,state.player.z))||
+    caves.some(cave=>caveObstructs(cave,state.player.x,state.player.z))||
+    homestead?.blocks?.(state.player.x,state.player.z))){
+    const p=state.player,origin={x:p.x,z:p.z};
+    search: for(let radius=.6;radius<9;radius+=.6){
+      for(let i=0;i<16;i++){
+        const angle=i*Math.PI/8,x=origin.x+Math.cos(angle)*radius,z=origin.z+Math.sin(angle)*radius;
+        if(safeGround(x,z)&&!homestead?.blocks?.(x,z)){Object.assign(p,{x,z});break search;}
+      }
+    }
+    y=playerFloor(p.x,p.z);
+  }
+  const combat=createCombat({scene,container,state,realm,terrainHeight,
     walkable:(x,z)=>safeGround(x,z)&&!homestead?.blocks?.(x,z)&&(realm==='sky'||waterSurface(x,z)===null),
     report:callback.combatReport});
   combat.setActive(false);
   const residents=villagers.filter(v=>(v.realm??homeland)===realm);
+  if(realm==='silverrun') residents.push(...spirehavenCitizens);
   const agents=residents.map((data,i)=>{
     const look=data.portrait?human(data.colors,data.portrait):person(data.colors,false,i);
     const name=makeLabel(labels,data.name,i===0?'!':'·');
@@ -172,7 +277,7 @@ export function createWorld(container,state,callback) {
 
   const lootArt=createLootArt(scene,state,realm,terrainHeight,resources);
   const trail=createItemTrail(scene);
-  let tracking=null,trackedSource=null,trailOrigin=null,trailChecked=-1;
+  let tracking=null,trackedSource=null,trailRoute=null,trailChecked=-1;
   const livePosition=actor=>actor?{x:actor.x,z:actor.z}:null;
 
   function trackingTarget(){
@@ -185,7 +290,7 @@ export function createWorld(container,state,callback) {
 
   function syncTracking(){
     tracking=trackingSelection(state);
-    trailOrigin=null;trailChecked=-1;
+    trailRoute=null;trailChecked=-1;
     trackedSource=trackingTarget();
     trail.draw([]);
     return trackedSource;
@@ -209,27 +314,33 @@ export function createWorld(container,state,callback) {
   function updateItemTrail(t){
     if(!tracking) return;
     trail.tick(t);
-    if(t-trailChecked<.4) return;
-    trailChecked=t;
     const p=state.player,flight=state.transit?.mode==='fly';
-    const next=trackingTarget();
-    const changed=next?.kind!==trackedSource?.kind||next?.id!==trackedSource?.id||next?.x!==trackedSource?.x||next?.z!==trackedSource?.z||next?.realm!==trackedSource?.realm;
-    trackedSource=next;
-    const routed=next?.realm&&next.kind!=='craft';
-    const requiresFlight=routed&&(realm==='sky'||next.realm==='sky')&&
-      (realm!==next.realm||regionAt(p.x,p.z,realm)!==regionAt(next.x,next.z,next.realm));
-    callback.trackingTrail(tracking,next,routed?trackingDistance(state,next):0,requiresFlight&&!flight);
-    if(!routed){trail.draw([]);return;}
-    if(!changed&&trailOrigin?.flight===flight&&Math.hypot(p.x-trailOrigin.x,p.z-trailOrigin.z)<1.45&&Math.abs(y-trailOrigin.y)<2) return;
-    trailOrigin={x:p.x,z:p.z,y,flight};
-    const {route,traversable}=guideTo(next,flight);
-    const goalHeight=next.realm===realm?terrainHeight(next.x,next.z):stream.terrain[next.realm].height(next.x,next.z)+(geography[next.realm].altitude??0)-altitude;
-    trail.draw(route,(x,z,distance)=>{
-      if(!flight) return waterSurface(x,z)??motionFloor(x,z);
-      const safeHeight=motionFloor(x,z)+2.6;
-      if(requiresFlight||next.realm==='sky') return Math.max(safeHeight,y+T.MathUtils.clamp(goalHeight+3-y,-distance*.26,distance*.42));
-      return Math.max(safeHeight,y);
-    },traversable);
+    if(t-trailChecked>=.4||trailRoute&&trailRoute.flight!==flight){
+      trailChecked=t;
+      const next=trackingTarget();
+      const changed=next?.kind!==trackedSource?.kind||next?.id!==trackedSource?.id||next?.x!==trackedSource?.x||next?.z!==trackedSource?.z||next?.realm!==trackedSource?.realm;
+      trackedSource=next;
+      const routed=next?.realm&&next.kind!=='craft';
+      const requiresFlight=routed&&(realm==='sky'||next.realm==='sky')&&
+        (realm!==next.realm||regionAt(p.x,p.z,realm)!==regionAt(next.x,next.z,next.realm));
+      callback.trackingTrail(tracking,next,routed?trackingDistance(state,next):0,requiresFlight&&!flight);
+      if(!routed) trailRoute=null;
+      else if(changed||!trailRoute||trailRoute.flight!==flight||Math.hypot(p.x-trailRoute.x,p.z-trailRoute.z)>=1.45){
+        const groundAtTarget=next.realm===homeland?valleyHeight:stream.terrain[next.realm].height;
+        const goalHeight=groundAtTarget(next.x,next.z)+(geography[next.realm].altitude??0)-altitude;
+        trailRoute={...guideTo(next,flight),x:p.x,z:p.z,flight,goalHeight,rises:requiresFlight||next.realm==='sky'};
+      }
+    }
+    if(!trailRoute){trail.draw([]);return;}
+    const {route,traversable,goalHeight,rises}=trailRoute;
+    const connected=connectTrail(p,route,traversable);
+    if(!connected.length&&route.length>1) trailRoute=null;
+    trail.draw(connected,(x,z,distance)=>{
+      const surface=motionFloor(x,z);
+      const guideY=flight?Math.max(surface+2.6,rises?y+T.MathUtils.clamp(goalHeight+3-y,-distance*.26,distance*.42):y)
+        :waterSurface(x,z)??surface;
+      return T.MathUtils.lerp(y,guideY,T.MathUtils.smoothstep(distance,0,1.5));
+    });
   }
   function collectLoot(id){
     if(!active||paused||building||combat.isFighting()) return null;
@@ -304,6 +415,7 @@ export function createWorld(container,state,callback) {
     next.group.position.copy(player.group.position);
     next.group.rotation.copy(player.group.rotation);
     next.group.scale.copy(player.group.scale);
+    indoorLayers(next.group);
     scene.remove(player.group);
     disposeHuman(player.group);
     scene.add(next.group);
@@ -312,20 +424,45 @@ export function createWorld(container,state,callback) {
   }
 
   let portraitTarget;
-  function drawOutfit(canvas,framing) {
-    if(contextLost || !canvas) return;
+  function drawPortrait(canvas,studio,lens){
     const {width,height}=canvas;
     portraitTarget??=new T.WebGLRenderTarget(width,height,{colorSpace:T.SRGBColorSpace,samples:4});
+    portraitTarget.setSize(width,height);
+    const lastTarget=renderer.getRenderTarget();
+    const pixels=new Uint8Array(width*height*4);
+    renderer.setRenderTarget(portraitTarget);
+    try{
+      renderer.render(studio,lens);
+      renderer.readRenderTargetPixels(portraitTarget,0,0,width,height,pixels);
+    }finally{
+      renderer.setRenderTarget(lastTarget);
+    }
+    const context=canvas.getContext('2d');
+    const image=context.createImageData(width,height);
+    for(let y=0;y<height;y++){
+      const start=(height-1-y)*width*4;
+      image.data.set(pixels.subarray(start,start+width*4),y*width*4);
+    }
+    context.putImageData(image,0,0);
+  }
+
+  function portraitStudio(background){
     const studio=new T.Scene();
-    studio.background=new T.Color('#e9e0ec');
+    studio.background=background;
     studio.add(new T.HemisphereLight('#fff2e6','#a6a6ca',1.8));
     const key=new T.DirectionalLight('#fff0d2',2.65);
     key.position.set(-2,3,2);
     studio.add(key);
+    return studio;
+  }
+
+  function drawOutfit(canvas,framing) {
+    if(contextLost || !canvas) return;
+    const studio=portraitStudio(new T.Color('#e9e0ec'));
     const avatar=traveler(state.look);
     avatar.group.rotation.y=-.22;
     studio.add(avatar.group);
-    const lens=new T.PerspectiveCamera(32,width/height,.1,30);
+    const lens=new T.PerspectiveCamera(32,canvas.width/canvas.height,.1,30);
     if(framing==='face'){
       const center=state.look.morph===3?1.50:1.91;
       lens.position.set(.12,center+.04,state.look.morph===3?2.15:1.74);
@@ -334,20 +471,28 @@ export function createWorld(container,state,callback) {
       lens.position.set(.08,1.34,4.77);
       lens.lookAt(0,1.21,0);
     }
-    const lastTarget=renderer.getRenderTarget();
-    renderer.setRenderTarget(portraitTarget);
-    renderer.render(studio,lens);
-    const pixels=new Uint8Array(width*height*4);
-    renderer.readRenderTargetPixels(portraitTarget,0,0,width,height,pixels);
-    renderer.setRenderTarget(lastTarget);
-    disposeHuman(avatar.group);
-    const context=canvas.getContext('2d');
-    const image=context.createImageData(width,height);
-    for(let y=0;y<height;y++){
-      const start=(height-1-y)*width*4;
-      image.data.set(pixels.subarray(start,start+width*4),y*width*4);
+    try{
+      drawPortrait(canvas,studio,lens);
+    }finally{
+      disposeHuman(avatar.group);
     }
-    context.putImageData(image,0,0);
+  }
+
+  function sproutPicture(spec){
+    if(contextLost) return;
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=128;
+    const studio=portraitStudio(new T.Color('#f4e8d8').lerp(new T.Color(spec.color),.18));
+    const {group}=creature(spec);
+    studio.add(group);
+    const bounds=new T.Box3().setFromObject(group);
+    const center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+    const span=Math.max(size.x,size.y,size.z)*.72+.065;
+    const lens=new T.OrthographicCamera(-span,span,span,-span,.1,30);
+    lens.position.copy(center).add(new T.Vector3(4.15,2.35,7.4));
+    lens.lookAt(center);
+    drawPortrait(canvas,studio,lens);
+    return canvas.toDataURL('image/webp',.92);
   }
 
   function resize() {
@@ -362,15 +507,20 @@ export function createWorld(container,state,callback) {
   resize();
 
   function syncBuddy() {
-    if(buddyId===state.active) return;
+    const stage=friendStage(state,state.active);
+    if(buddyId===state.active&&buddyStage===stage) return;
+    const prior=buddyId===state.active?buddy:null;
     if(buddy) scene.remove(buddy.look.group,buddy.shadow);
     buddy=null;petAction=null;
-    buddyId=state.active;
+    buddyId=state.active;buddyStage=stage;
     if(!buddyId) return;
-    const data=species[buddyId],look=creature(data);
-    const shadow=addShadow(scene,shadowTexture,data.kind==='unicorn'?.69:.51);
+    const data=currentFriend(state,buddyId),look=creature(data);
+    if(state.petClub?.offspring[buddyId]) look.group.scale.multiplyScalar(.76);
+    const shadow=addShadow(scene,shadowTexture,(data.kind==='unicorn'?.69:.51)*look.group.scale.x);
     scene.add(look.group);
-    buddy={look,shadow,x:state.player.x+1.3,z:state.player.z+1.7,seed:103};
+    indoorLayers(look.group);indoorLayers(shadow);
+    buddy={look,shadow,x:prior?.x??state.player.x+1.3,z:prior?.z??state.player.z+1.7,seed:103};
+    if(prior) look.group.rotation.copy(prior.look.group.rotation);
   }
 
   const ball=part(scene,'fine','#eec888',0,0,0,.104,.104,.104);
@@ -441,6 +591,8 @@ export function createWorld(container,state,callback) {
   }
 
   function playerFloor(x,z){
+    const room=roomAt(x,z);
+    if(room) return terrainHeight(room.x,room.z)+roomFloorOffset;
     if(coastal&&state.player.belowDeck&&inHold(x,z)&&!atStairs(x,z)) return marigold.hold;
     return terrainHeight(x,z);
   }
@@ -520,14 +672,45 @@ export function createWorld(container,state,callback) {
     if(waterSurface(x,z)!==null||owner!==realm) return true;
     const bounds=geography[realm];
     if(Math.abs(x)>bounds.rx-4||Math.abs(z)>bounds.rz-4) return true;
+    if(walkInRooms.length){
+      // Keep fast movement from skipping over a thin doorway jamb.
+      const start=state.player;
+      const steps=Math.ceil(Math.hypot(x-start.x,z-start.z)/.20);
+      for(let i=1;i<steps;i++){
+        const t=i/steps;
+        if(!clearPath(T.MathUtils.lerp(start.x,x,t),T.MathUtils.lerp(start.z,z,t))) return false;
+      }
+    }
     return clearPath(x,z);
   }
 
+  function atTowerDoor(){
+    const {x,z}=state.player;
+    return valley&&!state.transit&&state.homestead.owned&&state.homestead.extensions.wizardTower&&
+      Math.abs(x-wizardTowerPoint[0])<1.06&&z>=towerDoorZ-.84&&z<=towerDoorZ+.19;
+  }
+
+  function leaveWizardTower(){
+    if(!active||paused||building||state.transit||!valley||
+      (propertyArea(state.player,realm,state.homestead)!=='wizardTower'&&!atTowerDoor()))return false;
+    // A returning player's construction can occupy the porch. Find clear ground on the yard side.
+    for(let depth=1.8;depth<=10;depth+=.6){
+      for(const side of [0,-.7,.7,-1.4,1.4,-2.1,2.1]){
+        const x=wizardTowerPoint[0]+side,z=towerDoorZ+depth;
+        if(!clearPath(x,z,playerFloor(x,z))||waterSurface(x,z)!==null||propertyArea({x,z},realm,state.homestead))continue;
+        // Frame the doorway from the yard so the tower wall cannot hide the player.
+        Object.assign(state.player,{x,z,yaw:0});keys.clear();resetCamera();
+        return true;
+      }
+    }
+    return false;
+  }
+
   function toggleFlight(){
-    if(!active||paused||building) return;
+    if(!active||paused||building||insideRoom()||homestead?.inside?.(state.player.x,state.player.z)) return;
     if(coastal&&state.player.belowDeck&&!state.transit) return;
     if(state.transit?.mode==='fly'){landing=!landing;return;}
-    const owned=state.companions.includes(state.active)&&canFly(species[state.active]);
+    const owned=state.companions.includes(state.active)&&canFly(currentFriend(state,state.active));
     state.transit={mode:'fly',y:y+1.2,mount:owned?state.active:null};
     landing=false;
     y=state.transit.y;grounded=false;
@@ -539,18 +722,27 @@ export function createWorld(container,state,callback) {
     const flight=state.transit?.mode==='fly',swim=state.transit?.mode==='swim';
     let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
     let z=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);
+    if(gamepad&&(gamepad.move[0]||gamepad.move[1])) [x,z]=gamepad.move;
     const moving=Boolean(x||z);
     const yaw=p.yaw;
     const cx=Math.cos(yaw),sx=Math.sin(yaw);
     combat.direction(moving?Math.atan2(x*cx+z*sx,-x*sx+z*cx):null);
     if(moving) {
-      const length=Math.hypot(x,z);
-      const boost=keys.has('shift');
-      const speed=(flight?(state.transit.mount?(boost?29:20):(boost?24:16)):swim?(boost?7:5):boost?8.1:5.2)*dt*(state.transit?1:combat.moveMultiplier());
+      const length=Math.max(1,Math.hypot(x,z));
+      const boost=keys.has('shift')||gamepad?.sprint;
+      const speed=(flight?(state.transit.mount?(boost?29:20):(boost?24:16)):swim?(boost?7:5):insideRoom()?3.55:boost?8.1:5.2)*dt*(state.transit?1:combat.moveMultiplier());
       x=x/length*speed;z=z/length*speed;
       const dx=x*cx+z*sx,dz=-x*sx+z*cx;
       if(tryDirection(p.x+dx,p.z,flight)) p.x+=dx;
       if(tryDirection(p.x,p.z+dz,flight)) p.z+=dz;
+      else if(dz>0&&atTowerDoor()&&Math.abs(dx)<dz*.65){
+        // Slide past the jamb when approaching the opening slightly off-centre.
+        const offset=wizardTowerPoint[0]-p.x;
+        if(Math.abs(offset)>=homesteadDoorHalfWidth){
+          const toward=p.x+Math.sign(offset)*Math.min(Math.abs(offset),dz);
+          if(tryDirection(toward,p.z,false))p.x=toward;
+        }
+      }
       if(!combat.target){
         const aim=Math.atan2(dx,dz);
         player.group.rotation.y+=deltaAngle(player.group.rotation.y,aim)*Math.min(dt*12,1);
@@ -564,13 +756,18 @@ export function createWorld(container,state,callback) {
     let arrived=null;
     if(flight){
       const before=y;
-      const up=keys.has(' '),down=keys.has('x')||landing;
+      const up=keys.has(' ')||gamepad?.climb,down=keys.has('x')||gamepad?.descend||landing;
       if(up) landing=false;
       y+=((up?10.8:0)-(down?9.2:0))*dt;
       const base=surface===null?f:Math.max(surface,f);
+      const buildingBelow=roomAt(p.x,p.z);
+      const rooftop=buildingBelow&&(buildingBelow.kind==='regional'?base+8.6:buildingBelow.stories
+        ?base+2.17+(buildingBelow.stories-1)*2.03+buildingBelow.width*.48+.55:base+22.5);
       if(island!==null&&before>=island-.16&&y<=island+.06&&down){
         y=island;grounded=true;landing=false;state.transit=null;
         if(realm!=='sky') arrived='sky';
+      } else if(buildingBelow&&down&&y<rooftop){
+        y=before;landing=false;state.transit.y=y;
       } else if(y<base+.42){
         y=base+(surface===null?0:-1.24);
         grounded=surface===null;landing=false;
@@ -619,11 +816,12 @@ export function createWorld(container,state,callback) {
     if(swimming){
       player.arms.forEach((arm,index)=>{arm.rotation.x=-.75+Math.sin(t*5.5+index*Math.PI)*.65;});
     }
-    if(inFlight&&state.transit.mount&&state.transit.mount!==mountId){
+    const riding=inFlight?state.transit.mount:null;
+    if(riding&&(riding!==mountId||friendStage(state,riding)!==mountStage)){
       if(flightMount) scene.remove(flightMount.group);
-      mountId=state.transit.mount;
-      flightMount=creature({...species[mountId],flight:true});
-      flightMount.group.scale.setScalar(2.03);scene.add(flightMount.group);
+      mountId=riding;mountStage=friendStage(state,riding);
+      flightMount=creature({...currentFriend(state,mountId),flight:true});
+      flightMount.group.scale.multiplyScalar(2.03);scene.add(flightMount.group);
     }
     if(flightMount) flightMount.group.visible=Boolean(inFlight&&state.transit.mount);
     if(flightMount?.group.visible){
@@ -650,6 +848,37 @@ export function createWorld(container,state,callback) {
   function cameraUpdate(dt,snap=false) {
     const p=state.player;
     const aspect=camera.aspect;
+    const room=insideRoom()??(!building&&!state.transit?homestead?.cameraRoom?.(p.x,p.z):null)??null;
+    if(room!==cameraRoom){
+      cameraRoom=room;
+      camera.layers.set(room?.layer??0);
+      scene.background=room?roomBackdrop:null;
+      renderer.domElement.setAttribute('aria-label',room
+        ?'Cutaway room view. Drag to rotate. Scroll to zoom.'
+        :'3D view. Drag to look around.');
+      roomZoom=aspect<.76?.86:1;
+      snap=true;
+    }
+    if(room){
+      const delta=p.yaw-room.yaw,c=Math.abs(Math.cos(delta)),s=Math.abs(Math.sin(delta));
+      const projectedWidth=room.width*c+room.depth*s;
+      const projectedDepth=room.width*s+room.depth*c;
+      const fit=Math.max(projectedWidth/Math.max(.38,aspect),projectedDepth*.88,room.kind==='homestead'?5.2:0);
+      const distance=(fit*1.06+1.4)*(room.kind==='regional'?1.13:1)*roomZoom;
+      const ground=terrainHeight(room.x,room.z);
+      const tx=T.MathUtils.lerp(room.x,p.x,.13),tz=T.MathUtils.lerp(room.z,p.z,.13);
+      ideal.set(tx+Math.sin(p.yaw)*distance*.38,ground+distance,tz+Math.cos(p.yaw)*distance*.38);
+      camera.position.lerp(ideal,snap?1:1-Math.exp(-dt*12));
+      camera.lookAt(tx,ground+.37,tz);camera.updateMatrixWorld();
+      player.group.visible=true;
+      if(buddy){
+        const gap=Math.hypot(buddy.x-p.x,buddy.z-p.z);
+        buddy.roomHidden=gap<(buddy.roomHidden?1.23:.96);
+        const visible=inRoom(room,buddy.x,buddy.z)&&!buddy.roomHidden;
+        buddy.look.group.visible=visible;buddy.shadow.visible=visible;
+      }
+      return;
+    }
     const inFlight=state.transit?.mode==='fly';
     const shipInterior=coastal&&(p.belowDeck||atStairs(p.x,p.z))&&y<marigold.deck-.48;
     const interior=!inFlight&&(homestead?.inside?.(p.x,p.z)||shipInterior);
@@ -666,18 +895,19 @@ export function createWorld(container,state,callback) {
     const horizontal=Math.cos(angle)*camDist;
     const sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
     const shoulder=shipInterior?.29:interior?0:building?(aspect<.85?1.05:1.93):fighting?.76+2.15*meleeCamera:0;
-    const coastCamera=realm==='silvercoast'&&!building;
+    const cityCamera=inSpirehaven(p)&&!building;
+    const structureCamera=(realm==='silvercoast'||cityCamera||walkInRooms.some(room=>Math.hypot(p.x-room.x,p.z-room.z)<22))&&!building;
     let fraction=1;
-    if(!inFlight&&(fighting||interior||valley&&!building||coastCamera)){
-      for(let i=0;i<=9;i++){
-        const sample=.19+i*.09;
+    if(!inFlight&&(fighting||interior||valley&&!building||structureCamera)){
+      for(let i=0;i<=(cityCamera?17:9);i++){
+        const sample=cityCamera?.06+i*.055:.19+i*.09;
         const x=p.x+sx*horizontal*sample+sz*shoulder,z=p.z+sz*horizontal*sample-sx*shoulder;
         const cameraY=y+1.37+Math.sin(angle)*camDist*sample;
         const cottage=valley&&homes.some(([px,pz,,,,scale])=>
           Math.abs(x-px)<2.82*scale&&Math.abs(z-pz)<2.56*scale&&cameraY<terrainHeight(px,pz)+3.9*scale);
-        const coastalBuilding=coastCamera&&!landscape.isClear(x,z)&&cameraY<terrainHeight(x,z)+6.25;
-        if(cottage||coastalBuilding||shipInterior&&!inHold(x,z)||homestead?.blocks?.(x,z)||fighting&&!interior&&!safeGround(x,z)){
-          fraction=Math.max(.18,sample-.13);
+        const structure=structureCamera&&!landscape.isClear(x,z)&&cameraY<terrainHeight(x,z)+(cityCamera?7.4:6.25);
+        if(cottage||structure||shipInterior&&!inHold(x,z)||homestead?.blocks?.(x,z)||fighting&&!interior&&!safeGround(x,z)){
+          fraction=cityCamera?Math.max(.026,sample-.10):Math.max(.18,sample-.13);
           break;
         }
       }
@@ -687,7 +917,8 @@ export function createWorld(container,state,callback) {
     ideal.set(camX,shipInterior?Math.min(height,marigold.deck-.30):Math.max(height,terrainHeight(camX,camZ)+1.65),camZ);
     const lookAhead=interior?1.35:building?2.35:aspect<.85?1.75:3.25;
     const lookUp=interior||building||fighting?0:Math.max(0,-pitch)*18;
-    const lookHeight=(inFlight?-1.5:interior?1.43:building?.68:fighting?1.64:2.08)+lookUp;
+    const lookHeight=(inFlight?-1.5:interior?1.43:building?.68:fighting?1.64:2.08)+lookUp+
+      (cityCamera&&!inFlight?1.62*Math.min(1,fraction*2.4):0);
     target.set(p.x-sx*lookAhead+sz*shoulder,y+lookHeight,p.z-sz*lookAhead-sx*shoulder);
     if(opponent){
       const gap=Math.hypot(opponent.x-p.x,opponent.z-p.z);
@@ -697,6 +928,7 @@ export function createWorld(container,state,callback) {
       target.set(p.x+Math.sin(toward)*reach+sz*bias,y+lookHeight,p.z+Math.cos(toward)*reach-sx*bias);
     }
     camera.position.lerp(ideal,snap?1:1-Math.exp(-dt*11));
+    player.group.visible=!cityCamera||inFlight||Math.hypot(camera.position.x-p.x,camera.position.z-p.z)>1.7;
     camera.lookAt(target);
     camera.updateMatrixWorld();
   }
@@ -824,7 +1056,38 @@ export function createWorld(container,state,callback) {
     if(!active || paused || building || combat.isFighting() || state.transit?.mode==='fly') return null;
     const p=state.player;
     const distance=(x,z)=>Math.hypot(x-p.x,z-p.z);
+    const room=insideRoom();
+    if(room){
+      const candidates=room.stations.flatMap(station=>{
+        const d=distance(...roomPoint(room,station.x,station.z));
+        if(d>1.18||(station.kind==='dial'&&state.spirehaven.aligned)) return [];
+        const hint=station.kind==='dial'?'Set to '+dialFaces[state.spirehaven.dials[station.id]??0]:station.hint;
+        const completed=station.kind==='activity'&&(state.roomActivities[room.id]??0)===room.activity.steps.length;
+        return [{d,kind:'walk-in-room',room,station,label:station.label,hint:completed?'Completed':hint}];
+      });
+      return candidates.sort((a,b)=>a.d-b.d)[0]??null;
+    }
     const candidates=[];
+    if(ward){
+      const target=course[relayIndex],[x,z]=relayPosts[target];
+      if(distance(x,z)<3)candidates.push({d:-2,kind:'ward-relay',label:relayIndex?'Light the '+relayNames[target].toLowerCase():'Start the lantern run',
+        hint:relayIndex?ward.title:'Light four lanterns in 65 seconds · 10 Suncoins'});
+    }
+    if(state.trails[realm]===2&&newRegions[realm]){
+      const region=newRegions[realm];
+      if(distance(...landmarkPoint(region))<5.4) candidates.push({d:-.9,kind:'trail-landmark',label:'Examine the carvings',hint:region.landmark});
+    }
+    for(const cave of caves){
+      const d=distance(...cavePoints(cave,0,.8));
+      if(d<2) candidates.push({d:d*.24,kind:'dungeon',id:cave.id,label:'Enter '+cave.name,hint:'Explore the underground passages'});
+    }
+    const homeRoom=valley&&propertyArea(p,realm,state.homestead);
+    if(atTowerDoor())return {kind:'tower-exit',label:'Leave tower',hint:'Cottage yard'};
+    if(homeRoom&&Object.hasOwn(extensions,homeRoom)){
+      const room=extensions[homeRoom];
+      const d=distance(...homesteadServicePoint(homeRoom));
+      if(d<1.6) candidates.push({d:d*.21,kind:'homestead-room',id:homeRoom,label:room.service,hint:room.name});
+    }
     const loot=nearbyLoot(state,realm);
     if(loot) candidates.push({d:-2,kind:'loot',id:loot.id,label:'Pick up bandit loot',
       hint:[loot.coins?loot.coins+' Suncoins':'',...Object.entries(loot.items).map(([item,count])=>count+'× '+items[item]?.[0])].filter(Boolean).join(' · ')});
@@ -845,7 +1108,7 @@ export function createWorld(container,state,callback) {
     const cache=callback.cacheAt?.(p,realm);
     if(cache) candidates.push({d:-1,...cache});
     const station=townServiceAt(realm,p.x,p.z,2.25);
-    if(station) candidates.push({d:.24+distance(station.x,station.z)*.24,
+    if(station&&!regionalRoomById(station.id)) candidates.push({d:.24+distance(station.x,station.z)*.24,
       kind:'town',id:station.id,label:'Enter '+station.name,hint:'Use this town service'});
     for(const a of agents) {
       const d=distance(a.x,a.z);
@@ -858,7 +1121,7 @@ export function createWorld(container,state,callback) {
     for(const a of wild) {
       if(state.companions.includes(a.id)) continue;
       const d=distance(a.x,a.z);
-      if(d<3.15) candidates.push({d:source?.kind==='creature'&&source.id===a.id?-3:d,kind:'wild',id:a.id,label:'Offer '+items[a.data.favorite][0].toLowerCase(),hint:a.data.name+' · '+(state.bonds[a.id]??0)+'/'+a.data.trust+' trust'});
+      if(d<3.15) candidates.push({d:source?.kind==='creature'&&source.id===a.id?-3:d,kind:'wild',id:a.id,label:'Offer '+items[a.data.favorite][0].toLowerCase(),hint:a.data.name+' · '+(state.bonds[a.id]??0)+'/'+a.data.trust+' trust · Click or tap to challenge'});
     }
     for(const [x,z] of gates){
       const d=distance(x,z);
@@ -888,7 +1151,7 @@ export function createWorld(container,state,callback) {
     for(const actor of [...agents,...wild]) {
       const wildActor=Boolean(actor.id);
       const d=Math.hypot(actor.x-p.x,actor.z-p.z);
-      if(paused||building||!actor.look.group.visible||d>(wildActor?13:19)){
+      if(paused||building||cameraRoom||!actor.look.group.visible||d>(wildActor?13:19)){
         actor.name.hidden=true;continue;
       }
       v.copy(actor.look.group.position);
@@ -969,7 +1232,7 @@ export function createWorld(container,state,callback) {
     }
     const xx=place.x*GRID,zz=place.z*GRID;
     const below=place.level>0&&blockMap.get(blockKey(place.x,place.z,place.level-1));
-    const valid=place.level>=0&&place.level<=6&&safeGround(xx,zz)&&!(coastal&&onShip(xx,zz))
+    const valid=place.level>=0&&place.level<=6&&safeGround(xx,zz)&&!roomAt(xx,zz)&&!(coastal&&onShip(xx,zz))
       &&(place.level===0||below&&['plank','brick'].includes(below.data.type))
       &&!blockMap.has(blockKey(place.x,place.z,place.level))
       &&Math.hypot(xx-p.x,zz-p.z)>.94
@@ -1014,16 +1277,66 @@ export function createWorld(container,state,callback) {
     else if(!(state.inventory[selected]>0)) callback.blockError('Craft more at your bench first.');
   }
 
+  function wildPick(aim) {
+    if(!active||paused||building||contextLost||cameraRoom||state.transit||!grounded||combat.isFighting()) return null;
+    const p=state.player;
+    wildRay.setFromCamera(aim,camera);
+    wildRay.near=camera.near;
+    wildRay.far=Infinity;
+    let closest=null,depth=Infinity;
+    const hits=[];
+    for(const animal of wild){
+      if(state.companions.includes(animal.id)||Math.hypot(animal.x-p.x,animal.z-p.z)>wildEncounterRange) continue;
+      animal.look.group.traverseVisible(mesh=>{
+        if(!mesh.isMesh) return;
+        hits.length=0;
+        wildRay.intersectObject(mesh,false,hits);
+        if(hits.length&&hits[0].distance<depth){
+          closest=animal.id;depth=hits[0].distance;
+        }
+      });
+    }
+    if(!closest) return null;
+
+    // The creature must be in front of terrain and opaque scenery or actors.
+    wildRay.far=depth-.001;
+    let blocked=false;
+    scene.traverseVisible(mesh=>{
+      if(blocked||!mesh.isMesh||!mesh.layers.test(camera.layers)) return;
+      if(mesh!==landscape.ground&&(!mesh.castShadow||!mesh.material.visible||mesh.material.transparent)) return;
+      hits.length=0;
+      wildRay.intersectObject(mesh,false,hits);
+      blocked=hits.length>0;
+    });
+    return blocked?null:closest;
+  }
+
   let frameId;
   function frame(ms) {
     frameId=requestAnimationFrame(frame);
     if(!active||contextLost) {lastFrame=ms;return;}
-    if(ms-lastFrame<13 || paused&&!needsRender) return;
+    if(ms-lastFrame<13 || paused&&!needsRender&&!wildArena) return;
     const dt=Math.min((ms-lastFrame)/1000,.11)||.016;
     lastFrame=ms;
+    if(wildArena){
+      wildArena.frame(renderer,dt,canvas.width,canvas.height);
+      return;
+    }
     if(!paused){
-      elapsed+=dt;
+      elapsed+=dt;updateRelay();
       state.time=(state.time+dt*.038)%24;
+      if(gamepad){
+        const [lookX,lookY]=gamepad.look;
+        if(lookX||lookY){
+          state.player.yaw=(state.player.yaw-lookX*2.35*dt)%TAU;
+          pitch=T.MathUtils.clamp(pitch+lookY*1.35*dt,-.54,1.09);
+          freeLookUntil=elapsed+.72;
+        }
+        if(gamepad.zoom){
+          if(cameraRoom) zoomRoom(gamepad.zoom*.78*dt);
+          else distance=T.MathUtils.clamp(distance+gamepad.zoom*6*dt,5.8,17);
+        }
+      }
       if(movePlayer(dt,elapsed)) return;
       if(!building&&!state.transit&&grounded&&!combat.isFighting()){
         callback.inspectProperty?.(state.player,realm);
@@ -1037,6 +1350,7 @@ export function createWorld(container,state,callback) {
         a.model.visible=!(state.harvested[a.key]>now)&&Math.hypot(p.x-a.x,p.z-a.z)<32;
       }
       cameraUpdate(dt);
+      doorSignals.update(elapsed,p,camera);
       homestead?.update?.();
       combat.update(dt,{actor:player,buddy,camera,eligible:!building&&grounded});
       lootArt.update(elapsed,p,camera,combat.isFighting());
@@ -1050,7 +1364,7 @@ export function createWorld(container,state,callback) {
     if(elapsed-prevSun>.42){prevSun=elapsed;updateLighting();}
     if(elapsed-prevUi>.085||paused){
       prevUi=elapsed;drawLabels();
-      callback.update(interaction(),elapsed,landing);
+      callback.update(interaction(),elapsed,landing,cameraRoom);
     }
     buildPreview();
     renderer.render(scene,camera);
@@ -1067,6 +1381,14 @@ export function createWorld(container,state,callback) {
   resetCamera();
   frameId=requestAnimationFrame(frame);
   const canvas=renderer.domElement;
+  function closeWildArena(){
+    if(!wildArena) return;
+    wildArena.dispose();
+    wildArena=null;
+    delete canvas.dataset.scene;
+    canvas.setAttribute('aria-label','3D view. Drag to look around.');
+    needsRender=true;
+  }
   const fightKeys={z:'attack',h:'bow',q:'lock',g:'guard-on',x:'dodge'};
   window.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.closest?.('input,textarea,select,[contenteditable]')||building) return;
@@ -1076,7 +1398,8 @@ export function createWorld(container,state,callback) {
   window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='g') combat.action('guard-off');},options);
   window.addEventListener('blur',()=>combat.action('guard-off'),options);
   canvas.addEventListener('pointerdown',e=>{
-    if(!active||paused||e.button>2) return;
+    if(!active||paused||gesture||e.button>2) return;
+    wildClick=false;
     gesture={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,button:e.button};
     canvas.setPointerCapture(e.pointerId);
   },options);
@@ -1104,26 +1427,46 @@ export function createWorld(container,state,callback) {
   },options);
   canvas.addEventListener('pointerup',e=>{
     if(!gesture||e.pointerId!==gesture.id) return;
-    const rect=canvas.getBoundingClientRect();
-    pointer.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
-    if(gesture.travel<6){
-      if(building) tryBlock(gesture.button===2,pointer);
-      else if(e.pointerType==='mouse'){
-        if(gesture.button===0) combat.action('attack');
-        if(gesture.button===2) combat.action('lock');
-      }
-    }
+    const {button,travel}=gesture;
     gesture=null;
+    readPointer(e);
+    if(travel>=6) return;
+    if(building) tryBlock(button===2,pointer);
+    else if(combat.isFighting()&&e.pointerType==='mouse'){
+      if(button===0) combat.action('attack');
+      if(button===2) combat.action('lock');
+    } else wildClick=button===0&&travel<=3&&Math.abs(pointer.x)<=1&&Math.abs(pointer.y)<=1;
   },options);
-  canvas.addEventListener('pointercancel',()=>{gesture=null;mouseAim=false;},options);
+  canvas.addEventListener('click',e=>{
+    if(!wildClick||e.button!==0) return;
+    wildClick=false;
+    readPointer(e);
+    // Opening on pointerup makes touch browsers send the follow-up click to the new overlay.
+    const id=wildPick(pointer);
+    if(id) callback.wildEncounter(id);
+  },options);
+  function cancelGesture(e){
+    if(gesture?.id!==e.pointerId) return;
+    gesture=null;mouseAim=false;
+  }
+  canvas.addEventListener('pointercancel',cancelGesture,options);
+  canvas.addEventListener('lostpointercapture',cancelGesture,options);
   canvas.addEventListener('pointerleave',()=>{mouseAim=false;combat.aim(null);},options);
-  canvas.addEventListener('contextmenu',e=>e.preventDefault(),options);
+  function zoomRoom(delta){
+    if(cameraRoom) roomZoom=T.MathUtils.clamp(roomZoom+delta,.65,1.35);
+  }
   canvas.addEventListener('wheel',e=>{
-    if(active&&!paused){e.preventDefault();distance=T.MathUtils.clamp(distance+e.deltaY*.009,5.8,17);}
+    if(active&&!paused){
+      e.preventDefault();
+      if(cameraRoom) zoomRoom(e.deltaY*.001);
+      else distance=T.MathUtils.clamp(distance+e.deltaY*.009,5.8,17);
+    }
   },{...options,passive:false});
   return {
     get renderer(){return renderer;},
-    toggleFlight,
+    insideRoom,
+    zoomRoom,leaveWizardTower,
+    toggleFlight,lightLantern,
     combat:combat.action,
     inCombat:combat.isFighting,
     syncTracking,trackingJourney,
@@ -1134,8 +1477,20 @@ export function createWorld(container,state,callback) {
       keys=new Set(keysHeld);resetCamera();
     },
     companionAction,introduceBuddy,scoutNearby,castEffect,collectLoot,studyNearby,takePostcard,propertyPreview,
+    openWildArena(pet,rival){
+      closeWildArena();
+      wildArena=createWildArena(currentFriend(state,pet),species[rival],{
+        sprout:Object.hasOwn(state.petClub.offspring,pet),
+        reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches
+      });
+      canvas.dataset.scene='wild-arena';
+      canvas.setAttribute('aria-label','3D wild battle arena');
+    },
+    playWildArenaTurn(steps,onStep,onImpact,onComplete){wildArena.play(steps,onStep,onImpact,onComplete);},
+    closeWildArena,
     destroy(){
-      cancelAnimationFrame(frameId);events.abort();
+      closeWildArena();
+      relayHud?.remove();cancelAnimationFrame(frameId);events.abort();
       for(const actor of [...agents,...wild]) actor.name.remove();
       scoutLabel.remove();
       combat.destroy();lootArt.destroy();trail.destroy();
@@ -1145,13 +1500,14 @@ export function createWorld(container,state,callback) {
       renderer.forceContextLoss();
       canvas.remove();
     },
-    setActive(value) {active=value;combat.setActive(value);if(value) resetCamera();else keys.clear();},
-    setPaused(value) {paused=value;combat.setPaused(value);needsRender=true;keys.clear();gesture=null;},
-    setLost(value) {contextLost=value;},
+    setActive(value) {active=value;combat.setActive(value);if(value) resetCamera();else {keys.clear();gamepad=null;}},
+    setPaused(value) {paused=value;combat.setPaused(value);needsRender=true;keys.clear();gesture=null;wildClick=false;gamepad=null;},
+    setLost(value) {contextLost=value;needsRender=true;},
     setKey(key,on){if(on) keys.add(key);else keys.delete(key);},
+    setGamepad(input){gamepad=input;if(input){mouseAim=false;combat.aim(null);}},
     clearKeys(){keys.clear();},
     jump(){if(active&&!paused&&grounded){grounded=false;speedY=7.0;}},
-    resetCamera,interaction,placeBlock,removeBlock,updateOutfit,drawOutfit,
+    resetCamera,interaction,placeBlock,removeBlock,updateOutfit,drawOutfit,sproutPicture,
     syncLighting(){updateLighting();needsRender=true;},
     canWalk:safeGround,
     setBuild(value,type) {if(value!==building) mouseAim=false;building=value;selected=type;},

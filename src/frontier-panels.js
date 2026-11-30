@@ -1,13 +1,14 @@
 import {icon} from './icons.js';
 import {items,recipes,species} from './content.js';
 import {atlas} from './horizons.js';
-import {home,nearHomestead,roomReady,crops,cropFood,furnishings,currencies,sellPrice} from './homestead.js';
+import {home,nearHomestead,roomReady,crops,cropFood,furnishings,currencies,sellPrice,extensions} from './homestead.js';
 import {marketAt} from './market.js';
 import {BANDITS} from './combat.js';
 import {propertyMap} from './property-map.js';
 import {propertyWalk} from './property-walk.js';
 import {propertyEntryPicker} from './property-entry.js';
 import {kitchen} from './town-life.js';
+import {currentFriend} from './evolutions.js';
 
 const categoryByItem=Object.fromEntries(Object.keys(items).map(id=>[id,
   Object.hasOwn(crops,id)||cropFood.includes(id)?'garden':
@@ -21,13 +22,14 @@ const tabRow=(group,choices,active)=>`<div class="tab-row">${choices.map(([id,la
 export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPreview,trackItem}){
   const selected={bag:'all',item:null,market:'buy',home:'garden',homeMode:'choose',bounty:'open',filedIn:'all',posting:null};
   let farmSignature='',lastMarket=null,marketPlace=null;
-  const propertySelection={house:0,garden:0,sunroom:0,workshop:0,loft:0};
+  const propertySelection={house:0,garden:0,...Object.fromEntries(Object.keys(extensions).map(id=>[id,0]))};
   const purse=()=>`<div class="purse" aria-label="Wallet">${Object.entries(currencies).map(([id,currency])=>
     `<span class="purse-${id}">${icon(currency.icon,16)} <strong>${state.wallet[id]}</strong> ${currency.name}</span>`).join('')}</div>`;
 
   function bag(){
     const tabs=[...storageTabs,['finder','Find items']];
-    if(selected.bag==='finder') return purse()+tabRow('bag-tab',tabs,'finder')+
+    const jewelry=action('Open Jewel Box','jewelry','gem','','panel-link bag-jewel-link');
+    if(selected.bag==='finder') return jewelry+purse()+tabRow('bag-tab',tabs,'finder')+
       `<label class="item-find-label">Find any item <input type="search" data-item-search placeholder="Search items and materials"></label>
       <div class="folio-grid item-find-grid">${Object.keys(items).toSorted((a,b)=>items[a][0].localeCompare(items[b][0])).map(id=>
         `<article data-item-result="${items[id][0].toLowerCase()}">${itemBadge(id)}<strong>${items[id][0]}</strong>${trackItem(id)}</article>`).join('')}</div>
@@ -37,7 +39,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
     const description=chosen?items[chosen][0]:'Select a slot';
     const category=chosen?storageTabs.find(([id])=>id===categoryByItem[chosen])[1]:'';
     const vacancies=Math.max(0,24-stock.length);
-    return purse()+tabRow('bag-tab',tabs,selected.bag)+
+    return jewelry+purse()+tabRow('bag-tab',tabs,selected.bag)+
       `<div class="satchel-grid" aria-label="Item slots">${stock.map(id=>
         `<button class="satchel-slot" data-action="bag-select:${id}" aria-pressed="${chosen===id}"
           title="${items[id][0]}" aria-label="${items[id][0]}, ${state.inventory[id]} in stock">
@@ -104,7 +106,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
     return `<div class="folio-feature bounty-cover">
       <span class="chapter-illustration">${icon('compass',36)}</span>
       <div><strong>Find a bandit</strong><p>Read a poster for their last known location. Bring them in to collect Suncoins and Ranger badges.</p></div>${purse()}</div>
-      ${missing?`<div class="wanted-note"><strong>${species[missing.pet].name} is missing</strong><p>Capture ${BANDITS.find(b=>b.id===missing.bandit)?.name??'the bandit'} to rescue your friend.</p></div>`:''}
+      ${missing?`<div class="wanted-note"><strong>${currentFriend(state,missing.pet).name} is missing</strong><p>Capture ${BANDITS.find(b=>b.id===missing.bandit)?.name??'the bandit'} to rescue your friend.</p></div>`:''}
       ${caseFile?`<section class="bounty-dossier" aria-label="Bounty details">
         ${wantedBadge(caseFile.id)}<div><small>${caseStatus} · ${atlas[caseFile.realm]?.name??'Blossom Valley'}</small>
           <h3>${caseFile.name}</h3><p>${caseFile.clue}</p>${bountyPrize(caseFile)}</div>
