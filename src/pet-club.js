@@ -1,3 +1,5 @@
+import {awardJewel} from './jewelry.js';
+
 export const petRivals = Object.freeze({
   clover: {name:'Cloverfoot', portrait:'mint', bracket:'Meadow', hp:42, damage:9, coins:8, moves:['jab','heavy','brace']},
   mischief: {name:'Copperwhisk', portrait:'ember', bracket:'Grove', hp:56, damage:11, coins:14, previous:'clover', moves:['brace','jab','heavy','jab']},
@@ -134,6 +136,11 @@ export function playPetTurn(state,battle,move,steps) {
     hp:battle.hp,rivalHP:battle.rivalHP});
   if(battle.rivalHP===0){
     battle.result='won';
+    const jewel=awardJewel(state,'pet');
+    if(jewel){
+      battle.jewel=jewel;
+      events.push('Found '+jewel.name+'.');
+    }
     if(!battle.wild&&!state.petClub.wins[battle.rival]){
       state.petClub.wins[battle.rival]=true;
       state.wallet.coins+=opponent.coins;

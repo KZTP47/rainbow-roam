@@ -1,6 +1,7 @@
 import {wardWorkshops} from './ward-workshops.js';
 import {movableHotbar} from './hotbar-layout.js';
 import {icon} from './icons.js';
+import {createJewelBox,createJewelReveal,jewelDialog} from './jewel-ui.js';
 import {items, recipes, species, villagers, regions, regionAt, canAfford, questReady} from './content.js';
 import {wardrobe} from './wardrobe.js';
 import {chartPins,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
@@ -192,11 +193,14 @@ export function createUI(root, state, actions, hasSave) {
       <button id="buddy" data-action="care" aria-label="Companion care" title="Companion care (P)" hidden></button>
     </div>
     <div id="overlay" hidden></div>
+    <div id="jewel-reveal" class="jewel-reveal-host" role="status" aria-live="polite"></div>
     <input id="save-file-picker" type="file" accept=".json,application/json" hidden>
     <div id="game-alert" class="game-alert" hidden role="alert"></div>`;
 
   const el=(id)=>root.querySelector('#'+id);
   const overlay=el('overlay'), hud=el('hud');
+  const jewelBox=createJewelBox(state);
+  const jewelReveal=createJewelReveal(el('jewel-reveal'));
   let opened=null, detail=null, returnFocus=null,wildPlayback=null;
   let saveMessage='',saveMessageKind='',propertyCleanup=null,entryPreviews={};
   const frontier=frontierPanels(state,{action,itemBadge,trackItem,propertyPreview:view=>entryPreviews[view]??=(actions.propertyPreview?.(view)??''),wantedBadge:id=>portrait(id,'wanted')});
@@ -749,8 +753,9 @@ export function createUI(root, state, actions, hasSave) {
   function showPanel(id, info=null) {
     const arena=id==='wildEncounter'&&Boolean(info?.battle);
     root.classList.toggle('wild-arena-mode',arena);
-    hud.inert=arena;
+    hud.inert=arena||id==='jewelry';
     if(!arena) wildPlayback=null;
+    if(id==='jewelry') jewelReveal.clear();
     if(!id) {
       propertyCleanup?.();propertyCleanup=null;
       opened=null; detail=null; overlay.hidden=true; overlay.innerHTML=''; mini=null;
@@ -786,6 +791,14 @@ export function createUI(root, state, actions, hasSave) {
     if(opened==='wildEncounter'&&detail.battle){
       if(overlay.querySelector('.wild-arena-interface')) updateWildBattle();
       else drawWildArena();
+      return;
+    }
+    if(opened==='jewelry'){
+      if(!overlay.querySelector('.jewel-box')){
+        overlay.className='jewel-overlay';
+        overlay.innerHTML=jewelDialog('data-action="close"');
+        jewelBox.mount(overlay.querySelector('.jewel-box'));
+      }
       return;
     }
     const oldScroll=overlay.querySelector('.panel-body')?.scrollTop??0;
@@ -938,7 +951,7 @@ export function createUI(root, state, actions, hasSave) {
   });
   overlay.addEventListener('keydown',event=>{
     if(event.key!=='Tab') return;
-    const focusable=[...overlay.querySelectorAll('button:not(:disabled),summary,select,input:not([hidden])')]
+    const focusable=[...overlay.querySelectorAll('button:not(:disabled),a[href],summary,select,input:not([hidden])')]
       .filter(element=>element.getClientRects().length);
     if(!focusable.length) return;
     const first=focusable[0],last=focusable.at(-1);
@@ -972,6 +985,7 @@ export function createUI(root, state, actions, hasSave) {
     importStatus(message,kind){saveMessage=message;saveMessageKind=kind;renderSaveMessage();
       if(!hud.hidden) toast(kind?'Import failed':'Save imported',message,kind?'lock':'cloud-check');},
     showPanel,refresh,toast,renderBuild,updateWildBattle,marketPlace:frontier.marketPlace,
+    jewelFound:jewelReveal.show,clearJewelReveal:jewelReveal.clear,
     trackingTrail(tracking,source,distance=0,needsFlight=false){
       trackedMapSource=source??null;
       const panel=el('item-trail-status');

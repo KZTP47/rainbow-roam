@@ -12,6 +12,7 @@ import {trails} from './town-trails.js';
 import {normalizeRoomActivities} from './regional-interiors.js';
 import {normalizeDungeons} from './dungeons.js';
 import {normalizePetClub} from './pet-club.js';
+import {normalizeJewels} from './jewelry.js';
 
 const format='rainbow-roam-save';
 const checkpointKey='rainbowRoamCheckpoint';
@@ -68,7 +69,7 @@ export function normalizeSave(saved){
   const townLife=normalizeTownLife(saved.townLife,regions,species,companions);
   const active=companions.includes(saved.active)&&saved.active!==bounties.abducted?.pet&&saved.active!==townLife.trip?.pet?saved.active:null;
   return {
-    ...fresh,realm,companions,petClub,active,blocks,discoveries,bounties,townLife,loot:normalizeLoot(saved.loot),
+    ...fresh,realm,companions,petClub,jewelry:normalizeJewels(saved.jewelry),active,blocks,discoveries,bounties,townLife,loot:normalizeLoot(saved.loot),
     player:{x:number(saved.player.x,0,-480,480),z:number(saved.player.z,10,-480,480),yaw:number(saved.player.yaw,0,-1e6,1e6),
       ...(realm==='silvercoast'&&!mode&&saved.player.belowDeck===true&&inHold(saved.player.x,saved.player.z)?{belowDeck:true}:{})},
     transit:['fly','swim'].includes(mode)&&Number.isFinite(saved.transit.y)

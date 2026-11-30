@@ -7,6 +7,8 @@ import {defaultLook,normalizeLook} from './wardrobe.js';
 import {traveler} from './traveler.js';
 import {disposeHuman} from './human.js';
 import {icon} from './icons.js';
+import {awardJewel} from './jewelry.js';
+import {createJewelBox,createJewelReveal,jewelDialog} from './jewel-ui.js';
 import {
   buildDungeonTower,changeDiveDepth,changeDungeonFloor,drinkDungeonPotion,dungeonCameraDistance,dungeonCanStand,dungeonCell,dungeonCellAt,dungeonDistanceField,
   dungeonEntrances,dungeonFoes,dungeonLayer,dungeonMaxHealth,dungeonPassableCell,dungeonStep,dungeonTile,dungeonTowerCost,openDungeonSeal
@@ -44,6 +46,7 @@ function markup(layout){
     '<header class="underground-head"><div class="underground-title">'+icon('mountain',27)+
     '<div><h1>'+layout.name+'</h1><p data-underground-zone>'+zoneName(layout,layout.chambers[0])+'</p></div></div>'+
     '<div class="underground-tools"><button type="button" data-underground="view" aria-label="First-person view" title="First-person view (V)">'+icon('eye',20)+'<span>First person</span><kbd>V</kbd></button>'+
+    '<button type="button" data-underground="jewelry" aria-label="Open Jewel Box" title="Jewel Box">'+icon('gem',20)+'</button>'+
     '<button type="button" data-underground="help" aria-label="Dungeon controls">'+icon('compass',20)+'</button></div></header>'+
     '<button class="underground-minimap" data-underground="map" type="button" aria-label="Open dungeon map" title="Open dungeon map (M)">'+
     '<canvas width="240" height="240" aria-hidden="true"></canvas><span>N</span><kbd>M</kbd></button>'+
@@ -52,6 +55,7 @@ function markup(layout){
     '<progress max="100" value="100" aria-label="Dungeon health"></progress></div>'+
     '<div class="underground-target" hidden><strong></strong><progress aria-label="Monster health"></progress></div>'+
     '<div class="underground-toast" role="status" hidden></div>'+
+    '<div class="jewel-reveal-host" role="status" aria-live="polite"></div>'+
     '<div class="underground-touch" aria-label="Dungeon movement">'+touch+'</div>'+
     '<button class="underground-interact" type="button" data-underground="interact" hidden><kbd>E</kbd><span></span></button>'+
     '<div class="underground-hotbar" aria-label="Dungeon hotbar">'+buttons+'</div>'+
@@ -684,6 +688,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   if(world.seal&&expedition.seal) world.seal.visible=false;
   const {camera,renderer,scene,player,enemies,chestArts,tower}=world;
   const overlay=get('.underground-overlay'),control=get('.underground-interact');
+  const jewelBox=createJewelBox(state);
+  const jewelReveal=createJewelReveal(get('.jewel-reveal-host'));
   const health=get('[data-underground-hp]'),life=get('.underground-health progress');
   const targetBadge=get('.underground-target'),toast=get('.underground-toast'),zoneLabel=get('[data-underground-zone]');
   const keys=new Set(),cooldowns=new Map(),visited=new Set(expedition.visited),defeated=new Set(expedition.defeated);
@@ -759,13 +765,23 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
 
   function closePanel(){
     if(dead) return;
-    overlay.hidden=true;overlay.replaceChildren();activePanel=null;keys.clear();
+    overlay.hidden=true;overlay.replaceChildren();overlay.classList.remove('jewel-overlay');activePanel=null;keys.clear();
     shell.focus({preventScroll:true});
   }
 
   function openPanel(type,title,content){
     activePanel=type;keys.clear();grabbed=null;
     showPanel(overlay,title,content);
+  }
+
+  function openJewelry(){
+    jewelReveal.clear();
+    activePanel='jewelry';keys.clear();grabbed=null;
+    overlay.classList.add('jewel-overlay');
+    overlay.innerHTML=jewelDialog('data-underground="close"');
+    overlay.hidden=false;
+    jewelBox.mount(overlay.querySelector('.jewel-box'));
+    overlay.querySelector('.close').focus({preventScroll:true});
   }
 
   function showMap(){
@@ -869,6 +885,10 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     }
     expedition.opened.push(chest.id);
     const rewards=Object.entries(chest.rewards).map(([id,n])=>n+' '+(id==='coins'?'Suncoins':items[id]?.[0]??id));
+    if(!['supplies','provisions'].includes(chest.id)){
+      const jewel=awardJewel(state,'dungeon');
+      if(jewel) jewelReveal.show(jewel,'dungeon');
+    }
     notify(chest.name+' · '+rewards.join(' · '));reportHealth();persist();
   }
 
@@ -978,6 +998,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     if(id==='close'){closePanel();return;}
     if(id==='map'&&(!activePanel||activePanel==='map')){showMap();return;}
     if(id==='help'&&!activePanel){showHelp();return;}
+    if(id==='jewelry'&&!activePanel){openJewelry();return;}
     if(id==='view'){togglePerspective();return;}
     if(id==='interact'){interact();return;}
     if(activePanel==='seal'&&id==='rune'){chooseRune(source.dataset.rune);return;}
@@ -1002,7 +1023,16 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   function keydown(event){
     if(event.altKey||event.ctrlKey||event.metaKey) return;
     const key=event.key.toLowerCase();
+    if(key==='tab'&&activePanel==='jewelry'){
+      const buttons=[...overlay.querySelectorAll('button:not(:disabled),a[href],select')]
+        .filter(node=>node.getClientRects().length);
+      const first=buttons[0],last=buttons.at(-1);
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+      if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+      return;
+    }
     if(key==='tab'||event.target.closest?.('.hotbar-grip')&&(key==='home'||key.startsWith('arrow'))) return;
+    if(activePanel==='jewelry'&&key!=='escape'&&event.target.closest?.('select')) return;
     if(activePanel&&['enter',' '].includes(key)&&event.target.closest('button')) return;
     // The surface game stays paused behind the dungeon and should not receive its controls.
     event.stopImmediatePropagation();
@@ -1252,7 +1282,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   frame=requestAnimationFrame(tick);
   return ()=>{
     if(closed) return;
-    closed=true;options.abort();cancelAnimationFrame(frame);
+    closed=true;options.abort();cancelAnimationFrame(frame);jewelReveal.clear();
     releaseBar();world.cleanup();shell.remove();
   };
 }

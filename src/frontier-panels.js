@@ -28,7 +28,8 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
 
   function bag(){
     const tabs=[...storageTabs,['finder','Find items']];
-    if(selected.bag==='finder') return purse()+tabRow('bag-tab',tabs,'finder')+
+    const jewelry=action('Open Jewel Box','jewelry','gem','','panel-link bag-jewel-link');
+    if(selected.bag==='finder') return jewelry+purse()+tabRow('bag-tab',tabs,'finder')+
       `<label class="item-find-label">Find any item <input type="search" data-item-search placeholder="Search items and materials"></label>
       <div class="folio-grid item-find-grid">${Object.keys(items).toSorted((a,b)=>items[a][0].localeCompare(items[b][0])).map(id=>
         `<article data-item-result="${items[id][0].toLowerCase()}">${itemBadge(id)}<strong>${items[id][0]}</strong>${trackItem(id)}</article>`).join('')}</div>
@@ -38,7 +39,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
     const description=chosen?items[chosen][0]:'Select a slot';
     const category=chosen?storageTabs.find(([id])=>id===categoryByItem[chosen])[1]:'';
     const vacancies=Math.max(0,24-stock.length);
-    return purse()+tabRow('bag-tab',tabs,selected.bag)+
+    return jewelry+purse()+tabRow('bag-tab',tabs,selected.bag)+
       `<div class="satchel-grid" aria-label="Item slots">${stock.map(id=>
         `<button class="satchel-slot" data-action="bag-select:${id}" aria-pressed="${chosen===id}"
           title="${items[id][0]}" aria-label="${items[id][0]}, ${state.inventory[id]} in stock">

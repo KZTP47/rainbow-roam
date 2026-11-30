@@ -8,6 +8,8 @@ import './town-life.css';
 import './fieldbook.css';
 import './festival-visual.css';
 import './combat.css';
+import './jewelry.css';
+import {awardJewel} from './jewelry.js';
 import {createUI} from './ui.js';
 import {makeAudio} from './audio.js';
 import {items,recipes,species,regions,villagers,restTimes,newGame,canAfford,questReady,regionAt} from './content.js';
@@ -356,6 +358,7 @@ function playWildTurn(move) {
   const playback={hp,rivalHP,step:null};
   const steps=[];
   if(!playPetTurn(state,petBattle,move,steps)) return;
+  if(petBattle.jewel) persist();
   wildTurn=true;
   world.playWildArenaTurn(steps,step=>{
     playback.step=step;
@@ -367,7 +370,10 @@ function playWildTurn(move) {
   },()=>{
     wildTurn=false;
     ui.updateWildBattle(null);
-    if(petBattle.result==='won') audio.play('success');
+    if(petBattle.result==='won'){
+      if(petBattle.jewel) ui.jewelFound(petBattle.jewel,'pet');
+      audio.play('success');
+    }
   });
 }
 
@@ -393,7 +399,9 @@ function interact(challenge=false) {
     if(!dropped) return;
     const names=Object.entries(dropped.items).map(([item,n])=>n+' '+items[item][0]);
     ui.toast('Loot collected',[dropped.coins?dropped.coins+' Suncoins':null,...names].filter(Boolean).join(' · '),'sparkles');
-    audio.play('gather');refresh();
+    const jewel=awardJewel(state,'bandit');
+    if(jewel) ui.jewelFound(jewel,'bandit');
+    audio.play(jewel?'success':'gather');refresh();
   }
   else if(target.kind==='town'){
     const station=townServices.find(service=>service.id===target.id);
@@ -652,6 +660,7 @@ function action(type,id) {
       if(ui.opened==='petArena'&&playPetTurn(state,petBattle,id)){
         ui.refresh();
         if(petBattle.result==='won'){
+          if(petBattle.jewel) ui.jewelFound(petBattle.jewel,'pet');
           audio.play('success');
           persist();
         }
@@ -724,7 +733,7 @@ function action(type,id) {
     case 'craft':
       if(id) {craft(id);return;}
       menu(ui.opened===type?null:type);return;
-    case 'bag':case 'map':case 'companions':case 'journal':case 'settings':case 'wardrobe':case 'atlas':case 'care':case 'spells':case 'time':case 'market':case 'homestead':case 'bounties':case 'activities':
+    case 'jewelry':case 'bag':case 'map':case 'companions':case 'journal':case 'settings':case 'wardrobe':case 'atlas':case 'care':case 'spells':case 'time':case 'market':case 'homestead':case 'bounties':case 'activities':
       menu(ui.opened===type?null:type,type==='homestead'?propertyView():null);return;
     case 'look':{
       const [part,value]=id.split('-');
@@ -826,7 +835,7 @@ function action(type,id) {
       if(regions[id]?.realm==='sky') travel(id,true);
       return;
     case 'title':
-      persist();menu(null);active=false;world.setActive(false);building=false;world.setBuild(false,state.selected);
+      persist();ui.clearJewelReveal();menu(null);active=false;world.setActive(false);building=false;world.setBuild(false,state.selected);
       ui.renderBuild(false,false);ui.showGame(false);
       return;
     case 'export-save':
