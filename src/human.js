@@ -96,9 +96,41 @@ function makeHair(head,hair,style,feminine) {
   if(feminine&&style===4) part(head,'sphere',hair,0,.206,-.166,.091,.098,.094);
 }
 
+function headmasterDetails(head,hair){
+  const silver='#f1edf1', gold='#d9bc7a';
+  profile(head,hair,[
+    [-.77,.014,.017,.188],[-.71,.059,.035,.207],[-.59,.098,.064,.211],
+    [-.44,.132,.091,.194],[-.29,.163,.106,.157],[-.19,.168,.09,.113],[-.127,.113,.056,.159]
+  ]);
+  const frame=new T.TorusGeometry(.069,.007,8,20,Math.PI);
+  frame.userData.avatarOwned=true;
+  for(const s of [-1,1]){
+    lock(head,hair,[[s*.14,.17,-.153],[s*.23,.047,-.128],[s*.229,-.228,-.112],[s*.20,-.40,-.076]],.081,.051);
+    lock(head,silver,[[s*.184,.092,-.105],[s*.249,-.045,-.094],[s*.243,-.222,-.069],[s*.213,-.375,-.047]],.047,.032);
+    lock(head,silver,[[s*.016,-.106,.213],[s*.071,-.111,.236],[s*.122,-.14,.229],[s*.143,-.2,.202]],.028,.026);
+    lock(head,silver,[[s*.097,-.177,.217],[s*.088,-.33,.251],[s*.055,-.523,.263],[s*.026,-.722,.229]],.037,.026);
+    lock(head,silver,[[s*.043,.084,.177],[s*.088,.091,.172],[s*.137,.08,.147]],.015,.009);
+    const lens=new T.Mesh(frame,material(gold));
+    lens.position.set(s*.09,.008,.212);lens.rotation.z=Math.PI;lens.scale.y=.72;
+    head.add(lens);
+    branch(head,gold,[s*.021,.008,.212],[s*.159,.008,.212],.005);
+    branch(head,gold,[s*.159,.008,.212],[s*.222,-.018,.009],.005);
+  }
+  branch(head,gold,[-.022,.01,.212],[.022,.01,.212],.006);
+
+  const cap=new T.Group();
+  cap.position.set(0,.204,-.033);
+  cap.rotation.z=-.11;
+  head.add(cap);
+  profile(cap,'#514665',[[0,.218,.182],[.053,.244,.208],[.139,.211,.177],[.176,.159,.135],[.184,0,0]]);
+  profile(cap,'#ab8a62',[[.015,.229,.196],[.039,.241,.209]]);
+  part(cap,'diamond',gold,0,.042,.212,.045,.062,.018);
+}
+
 export function human(colorset,look,lead=false){
   const [skin,coat,hair]=colorset;
   const {morph=0,style=0,accessory=0,outfit=0,eyes=0,beard=0}=look;
+  const headmaster=look.variant==='headmaster';
   const feminine=morph===1, strong=beard===2;
   const group=new T.Group(),model=new T.Group(), head=new T.Group();
   const legs=[],arms=[];
@@ -107,7 +139,7 @@ export function human(colorset,look,lead=false){
   const shoulders=(feminine?.248:.278)+(strong?.045:0);
   const waist=(feminine?.157:.184)+(strong?.025:0);
   const legWidth=feminine?.088:.103;
-  const coatColor=robes?'#3e394c':coat;
+  const coatColor=robes&&!headmaster?'#3e394c':coat;
   const trim=colors[outfit%colors.length];
   group.add(model);model.add(head);
   head.position.set(0,1.845,0);
@@ -115,11 +147,17 @@ export function human(colorset,look,lead=false){
     [.91,.19,.139,-.018],[.98,waist+.017,.148,-.005],[1.108,waist,.125],[1.256,shoulders-.057,.14,.009],
     [1.407,shoulders,.144],[1.49,shoulders-.058,.108],[1.525,.095,.085],[1.538,.076,.074]
   ]);
-  if(skirt||robes) profile(model,coatColor,[
+  if(headmaster) profile(model,coatColor,[
+    [.11,.295,.226],[.159,.298,.228],[.35,.264,.205],[.66,.217,.17],
+    [.94,.199,.146],[1.103,waist+.015,.134],[1.132,waist,.126]
+  ]);
+  else if(skirt||robes) profile(model,coatColor,[
     [skirt?.64:.36,skirt?.295:.24,.163],[.73,skirt?.262:.219,.16],[.94,.205,.146],[1.103,waist+.015,.134],[1.132,waist,.126]
   ],32);
-  part(model,'cube',outfit===2?'#deb681':trim,0,1.105,.139,waist*1.54,.071,.027);
-  part(model,'cube','#c5a27e',.029,1.112,.161,.071,.066,.03);
+  if(!headmaster){
+    part(model,'cube',outfit===2?'#deb681':trim,0,1.105,.139,waist*1.54,.071,.027);
+    part(model,'cube','#c5a27e',.029,1.112,.161,.071,.066,.03);
+  }
   profile(model,skin,[[1.49,.089,.078],[1.54,.075,.072],[1.615,.076,.075],[1.653,.10,.089]],28);
 
   const jaw=feminine?.149:strong?.164:.157;
@@ -144,7 +182,9 @@ export function human(colorset,look,lead=false){
   }
 
   makeHair(head,hair,style,feminine);
-  if(accessory===0){
+  if(headmaster){
+    headmasterDetails(head,hair);
+  }else if(accessory===0){
     part(head,'fine','#b98d5b',0,.226,-.017,.302,.043,.273,.09,0,-.075);
     part(head,'fine','#dcb582',0,.293,-.028,.221,.108,.21,.09,0,-.075);
     part(head,'fine',coat,0,.254,-.018,.225,.027,.213,.09,0,-.075);
@@ -189,7 +229,10 @@ export function human(colorset,look,lead=false){
     const arm=new T.Group(),leg=new T.Group();
     arm.position.set(s*(shoulders-.032),1.395,0);leg.position.set(s*.105,.984,-.005);
     model.add(arm,leg);arms.push(arm);legs.push(leg);
-    profile(arm,coatColor,[[-.45,.059,.059,.015],[-.383,.066,.061,.016],[-.266,.072,.069],[-.198,.086,.081],[-.075,.098,.09],[.019,.092,.081],[.073,.039,.042]],22);
+    profile(arm,coatColor,headmaster?
+      [[-.45,.091,.086,.015],[-.383,.088,.081,.016],[-.266,.076,.075],[-.198,.086,.081],[-.075,.098,.09],[.019,.092,.081],[.073,.039,.042]]:
+      [[-.45,.059,.059,.015],[-.383,.066,.061,.016],[-.266,.072,.069],[-.198,.086,.081],[-.075,.098,.09],[.019,.092,.081],[.073,.039,.042]],22);
+    if(headmaster) profile(arm,'#a88b71',[[-.445,.092,.088,.015],[-.413,.091,.086,.015]],22);
     part(arm,'fine',skin,0,-.489,.023,.064,.107,.046);
     part(arm,'fine',skin,-s*.048,-.466,.064,.027,.06,.023,0,0,-s*.21);
     profile(leg,trousers,[[-.84,.049,.049],[-.74,.067,.063],[-.53,.069,.065],[-.414,.076,.075],[-.233,legWidth,.085],[-.069,legWidth+.016,.105],[.045,.078,.085]],24);
@@ -204,7 +247,15 @@ export function human(colorset,look,lead=false){
       lock(model,hardware,[[s*.12,1.072,.128],[s*.164,1.31,.13],[s*.162,1.491,.024],[s*.14,1.398,-.211]],.027,.021);
     }
   }
-  if(robes){
+  if(headmaster){
+    for(const s of [-1,1]){
+      lock(model,'#ac91b5',[[s*.068,.133,.223],[s*.068,.35,.207],[s*.066,.67,.17],
+        [s*.067,1.11,.14],[s*.103,1.387,.141],[s*.084,1.505,.104]],.026,.014);
+    }
+    for(const [y,z] of [[.41,.205],[.65,.178],[.89,.157]]){
+      part(model,'diamond','#d9bc7a',0,y,z,.034,.048,.015);
+    }
+  }else if(robes){
     part(model,'diamond',coat,.116,1.347,.153,.049,.056,.015);
     part(model,'cube',coat,0,1.411,.145,.068,.135,.027,0,0,-.16);
   }else if(outfit===3){
