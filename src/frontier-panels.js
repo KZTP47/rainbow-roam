@@ -8,12 +8,13 @@ import {propertyMap} from './property-map.js';
 import {propertyWalk} from './property-walk.js';
 import {propertyEntryPicker} from './property-entry.js';
 import {kitchen} from './town-life.js';
+import {christmasTreats} from './christmas.js';
 import {currentFriend} from './evolutions.js';
 
 const categoryByItem=Object.fromEntries(Object.keys(items).map(id=>[id,
   Object.hasOwn(crops,id)||cropFood.includes(id)?'garden':
   recipes[id]?.build||Object.hasOwn(furnishings,id)?'building':
-  items[id][1]==='cookie'||Object.values(species).some(spec=>spec.favorite===id)?'treats':'supplies']));
+  items[id][1]==='cookie'||Object.hasOwn(christmasTreats,id)||Object.values(species).some(spec=>spec.favorite===id)?'treats':'supplies']));
 const storageTabs=[['all','All'],['supplies','Supplies'],['treats','Treats'],['garden','Garden'],['building','Decor']];
 const money=(price,id='coins')=>price+' '+(price===1?currencies[id].singular:currencies[id].name);
 const tabRow=(group,choices,active)=>`<div class="tab-row">${choices.map(([id,label])=>
@@ -47,7 +48,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
         ${Array.from({length:vacancies},()=>'<span class="satchel-slot empty" aria-hidden="true"></span>').join('')}</div>
       <div class="satchel-inspect">${chosen?itemBadge(chosen):''}<div><strong>${description}</strong>
         <small>${chosen?category+' · '+state.inventory[chosen]+' in stock':'Gather or craft something to fill your satchel.'}</small></div>
-        ${chosen?trackItem(chosen):''}${state.active&&(cropFood.includes(chosen)||Object.hasOwn(kitchen,chosen))?action('Feed friend','feed-crop:'+chosen,'heart','','small-action'):''}</div>`;
+        ${chosen?trackItem(chosen):''}${state.active&&(cropFood.includes(chosen)||Object.hasOwn(kitchen,chosen)||Object.hasOwn(christmasTreats,chosen))?action('Feed friend','feed-crop:'+chosen,'heart','','small-action'):''}</div>`;
   }
 
 

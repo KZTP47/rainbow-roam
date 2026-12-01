@@ -49,6 +49,42 @@ function eyes(parent, x,y,z, size, side = false) {
   }
 }
 
+function decorateChristmasPet({head,model},style){
+  const red='#bd314a',cream='#fff0d9',green='#4e8d55',gold='#eeb856';
+  if(style==='scarf'){
+    part(head,'fine',red,0,-.262,-.003,.329,.096,.313);
+    part(head,'fine',cream,0,-.243,.082,.313,.031,.24);
+    part(head,'cube',red,.21,-.343,.185,.126,.205,.048,0,0,.37);
+    part(head,'cube',cream,.237,-.393,.202,.107,.041,.046,0,0,.37);
+  }else if(style==='cap'){
+    part(head,'fine',cream,0,.294,.035,.275,.047,.263);
+    part(head,'cone',red,.052,.428,.035,.221,.28,.218,0,0,-.35);
+    part(head,'fine',cream,.111,.558,.034,.069,.069,.068);
+  }else if(style==='bell'){
+    part(head,'fine',red,0,-.223,.044,.252,.051,.23);
+    part(head,'cone',gold,0,-.254,.258,.108,.142,.107);
+    part(head,'fine',cream,0,-.329,.258,.043,.039,.037);
+  }else if(style==='holly'){
+    for(const s of [-1,1]){
+      part(head,'fine',green,.29+s*.084,.319,.19,.134,.045,.089,0,0,s*.39);
+      part(head,'sphere',red,.294+s*.041,.303,.276,.052,.055,.049);
+    }
+    part(head,'sphere',gold,.295,.245,.272,.052,.052,.049);
+  }else if(style==='halo'){
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      part(head,'diamond',i%2?gold:cream,.29*Math.sin(a),.468,.095+.21*Math.cos(a),.05,.075,.05,0,0,-a);
+    }
+    part(head,'diamond','#fff5ba',0,.553,.063,.078,.115,.068);
+  }else if(style==='tinsel'){
+    for(let i=0;i<10;i++){
+      const a=.31+i*.286;
+      part(model,'fine',i%2?gold:green,.454*Math.cos(a),.40+.21*Math.sin(a),-.21-i*.042,.072,.062,.083);
+    }
+    part(head,'diamond',gold,-.15,.282,.122,.075,.093,.063,0,0,.22);
+  }
+}
+
 export function creature(spec) {
   const group = new T.Group();
   const model = new T.Group();
@@ -63,6 +99,7 @@ export function creature(spec) {
   const finish = (extras={}) => {
     const actor={group,model,legs,tail,head,kind,...extras};
     addEvolutionShape(actor,spec,part,material,branch);
+    if(spec.festive) decorateChristmasPet(actor,spec.festive);
     inkSilhouette(model);
     return actor;
   };

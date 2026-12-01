@@ -14,6 +14,10 @@ Open **Settings → DualSense controller controls** for flight, combat, and buil
 
 ![A teddy bear and Pearlyspark beneath a rainbow in Petalwick](docs/gameplay/petalwick.webp)
 
+## Santa’s Christmas Calendar
+
+From December 1 through 31 on your local clock, look for Santa in town. Talk to him and open any doors through today’s date, including days you missed. Progress is shared across towns and starts fresh each December. Gifts include companions, treats, earrings, necklaces, and cottage furniture.
+
 ## A few places to wander
 
 | 🌾 Windmere | ✨ Moonjar Marsh |

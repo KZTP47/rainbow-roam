@@ -6,7 +6,7 @@ const pageSize=9;
 const categories=[['all','All pieces'],...Object.entries(jewelKinds)];
 const kindNames={necklace:'Necklace',earrings:'Earrings',ring:'Ring',bracelet:'Bracelet',
   brooch:'Brooch',tiara:'Tiara',comb:'Hair comb'};
-const sourceIcons={pet:'paw',dungeon:'mountain',bandit:'sword'};
+const sourceIcons={pet:'paw',dungeon:'mountain',bandit:'sword',christmas:'gift'};
 const stoneTint=jewel=>jewelStones[jewel.stone][2];
 const jewelCanvas=(id,size)=>`<canvas width="${size}" height="${Math.round(size*173/246)}" data-jewel-art="${id}" aria-hidden="true"></canvas>`;
 
@@ -48,7 +48,7 @@ export function createJewelBox(state){
         <span class="jewel-kind">${icon(isOwned?'check':'sparkle',14)} ${kindNames[jewel.kind]} · ${isOwned?'Collected':'Catalog preview'}</span>
         <h3>${jewel.name}</h3>
         <p>${jewelMetals[jewel.metal][0]}${jewel.stone==='gold'?'':' · '+jewelStones[jewel.stone][0]}</p>
-        <p class="jewel-reference">Inspired by <a href="${jewel.url}" target="_blank" rel="noopener noreferrer">${jewel.reference}</a></p>
+        <p class="jewel-reference">${jewel.url?`Inspired by <a href="${jewel.url}" target="_blank" rel="noopener noreferrer">${jewel.reference}</a>`:'From Santa’s Christmas Calendar'}</p>
       </div>`:`<div class="jewel-empty">${icon('sparkles',33)}<h3>No pieces collected here yet</h3><p>Win a pet battle, search a dungeon, or collect bandit spoils to find your first piece.</p></div>`;
 
       host.innerHTML=`<div class="jewel-box-bar">

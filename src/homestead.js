@@ -1,3 +1,5 @@
+import {christmasFurnishings} from './christmas.js';
+
 export const currencies={
   coins:{name:'Suncoins',singular:'Suncoin',icon:'sun'},
   badges:{name:'Ranger badges',singular:'Ranger badge',icon:'sparkles'}
@@ -9,6 +11,7 @@ export const crops={
   strawberrySeed:{name:'Cloudberry seeds',crop:'cloudberry',time:26000,price:6,color:'#e3879d'}
 };
 export const furnishings={
+  ...christmasFurnishings,
   patchRug:{name:'Patchwork rug',icon:'heart',color:'#d88ba1',price:10},
   moonLamp:{name:'Moonflower lamp',icon:'lamp',color:'#b6a4cf',price:13},
   herbShelf:{name:'Herb shelf',icon:'sprout',color:'#90ac83',price:11},

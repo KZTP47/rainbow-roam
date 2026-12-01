@@ -1,5 +1,7 @@
 import * as T from 'three';
 import {part,branch} from './models.js';
+import {christmasFurnishings} from './christmas.js';
+import {makeChristmasFurniture} from './christmas-art.js';
 import {home,plots,crops,cropFood,furnishings,extensions,homesteadDoorHalfWidth,homesteadLayout,propertyArea} from './homestead.js';
 
 const wall='#f4d7ac',wood='#825b53',roof='#b47e9b',trim='#a37e6d';
@@ -8,7 +10,9 @@ const box=(root,color,x,y,z,a,b,c,rz=0)=>part(root,'cube',color,x,y,z,a,b,c,0,0,
 
 export function homesteadItem(id){
   const model=new T.Group();
-  if(Object.hasOwn(crops,id)){
+  if(Object.hasOwn(christmasFurnishings,id)){
+    makeChristmasFurniture(model,id);
+  }else if(Object.hasOwn(crops,id)){
     const c=crops[id].color;
     box(model,'#f1d6ae',0,.29,0,.52,.58,.15,-.12);
     box(model,c,0,.36,.085,.35,.27,.024,-.12);

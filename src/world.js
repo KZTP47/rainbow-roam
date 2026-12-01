@@ -33,6 +33,10 @@ import {dialFaces,inRoom,roomFloorOffset,roomPoint,rooms} from './spirehaven-roo
 import {caveObstructs,cavePoints,createDoorSignals,drawCave,roomDoorSignal} from './adventure-doors.js';
 import {dungeonEntrances} from './dungeons.js';
 import {createWildArena} from './wild-arena.js';
+import {christmasDate} from './christmas.js';
+import {christmasGiftDisplay,decorateSanta} from './christmas-art.js';
+import {homesteadItem} from './homestead-art.js';
+import {santaPosition,santaStops} from './christmas-stops.js';
 
 const GRID=1.2;
 const wildEncounterRange=9;
@@ -239,6 +243,47 @@ export function createWorld(container,state,callback) {
     const start=stops[dailyActivity(state.time)];
     return {data,look,name,stops,tools:workTools(look),x:start.x,z:start.z,activity:start.activity,seed:i*1.35};
   });
+  const santaActors=[];
+  let christmasActive=false;
+  function setChristmasActive(value){
+    if(christmasActive===value) return;
+    christmasActive=value;
+    if(value&&santaActors.length===0){
+      const inTown=(x,z)=>safeGround(x,z)&&!roomAt(x,z)&&!homestead?.blocks?.(x,z)&&
+        (realm==='sky'||waterSurface(x,z)===null);
+      for(const stop of santaStops){
+        if(stop.realm!==realm) continue;
+        const spot=santaPosition(stop,inTown);
+        if(!spot) continue;
+        const [x,z]=spot,y=terrainHeight(x,z);
+        const look=person(['#e4a181','#b23043','#f2e7d8'],false,0,{style:0,accessory:3});
+        decorateSanta(look);
+        look.group.scale.setScalar(1.17);
+        look.group.position.set(x,y,z);
+        const parcels=new T.Group();
+        christmasGiftDisplay(parcels);
+        parcels.position.set(x-.87,terrainHeight(x-.87,z+.21),z+.21);
+        const name=makeLabel(labels,'Santa','✦');
+        name.classList.add('santa-name');
+        scene.add(look.group,parcels);
+        santaActors.push({look,parcels,name,x,z});
+      }
+    }
+    updateSantas(elapsed,0);
+    for(const actor of santaActors) if(!value) actor.name.hidden=true;
+    needsRender=true;
+  }
+  function updateSantas(t,dt){
+    const p=state.player;
+    for(const {look,parcels,x,z} of santaActors){
+      const distance=Math.hypot(p.x-x,p.z-z);
+      look.group.visible=parcels.visible=christmasActive&&distance<46;
+      if(!look.group.visible) continue;
+      const orientation=distance<7?Math.atan2(p.x-x,p.z-z):.2;
+      look.group.rotation.y+=deltaAngle(look.group.rotation.y,orientation)*Math.min(dt*5,1);
+      animate(look,t,false);
+    }
+  }
   const wild=wildlife.filter(entry=>(entry[4]??homeland)===realm).map(([id,x,z,radius],i)=>{
     const data=species[id],look=creature(data);
     const name=makeLabel(labels,data.name,null);
@@ -478,12 +523,11 @@ export function createWorld(container,state,callback) {
     }
   }
 
-  function sproutPicture(spec){
+  function figurePicture(group,color){
     if(contextLost) return;
     const canvas=document.createElement('canvas');
     canvas.width=canvas.height=128;
-    const studio=portraitStudio(new T.Color('#f4e8d8').lerp(new T.Color(spec.color),.18));
-    const {group}=creature(spec);
+    const studio=portraitStudio(new T.Color('#f4e8d8').lerp(new T.Color(color),.18));
     studio.add(group);
     const bounds=new T.Box3().setFromObject(group);
     const center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
@@ -1118,6 +1162,10 @@ export function createWorld(container,state,callback) {
           hint:tracked&&source.phase==='turn-in'?'Ready to turn in · '+tracking.title:a.activity+' · '+a.data.role});
       }
     }
+    if(christmasActive&&christmasDate().active&&!state.transit) for(const santa of santaActors){
+      const d=distance(santa.x,santa.z);
+      if(d<3.15) candidates.push({d:d<1.6?d*.12:d*.75,kind:'christmas',label:'Talk to Santa',hint:'Christmas Calendar'});
+    }
     for(const a of wild) {
       if(state.companions.includes(a.id)) continue;
       const d=distance(a.x,a.z);
@@ -1148,14 +1196,14 @@ export function createWorld(container,state,callback) {
 
   function drawLabels() {
     const p=state.player;
-    for(const actor of [...agents,...wild]) {
+    for(const actor of [...agents,...wild,...santaActors]) {
       const wildActor=Boolean(actor.id);
       const d=Math.hypot(actor.x-p.x,actor.z-p.z);
       if(paused||building||cameraRoom||!actor.look.group.visible||d>(wildActor?13:19)){
         actor.name.hidden=true;continue;
       }
       v.copy(actor.look.group.position);
-      v.y+=wildActor?(actor.data.kind==='unicorn'?2.63:actor.data.kind==='sprite'?1.61:1.4):2.41*actor.look.group.scale.y;
+      v.y+=wildActor?(actor.data.kind==='unicorn'?2.63:actor.data.kind==='sprite'?1.61:1.4):(actor.data?2.41:2.61)*actor.look.group.scale.y;
       scratch.copy(v).sub(camera.position);
       camera.getWorldDirection(upDirection);
       if(scratch.dot(upDirection)<=0){actor.name.hidden=true;continue;}
@@ -1166,7 +1214,7 @@ export function createWorld(container,state,callback) {
         actor.name.title=actor.activity??'';
         actor.name.style.left=(v.x*.5+.5)*100+'%';
         actor.name.style.top=(.5-v.y*.5)*100+'%';
-        if (!wildActor) {
+        if(actor.data&&!wildActor) {
           const status=state.quests[actor.data.id];
           const mark=actor.name.firstElementChild;
           mark.textContent=status==='done'?'✓':status?'!':'·';
@@ -1344,6 +1392,7 @@ export function createWorld(container,state,callback) {
       }
       syncBuddy();
       updateActors(elapsed,dt);
+      if(christmasActive) updateSantas(elapsed,dt);
       const now=Date.now();
       const p=state.player;
       for(const a of resources) {
@@ -1491,7 +1540,7 @@ export function createWorld(container,state,callback) {
     destroy(){
       closeWildArena();
       relayHud?.remove();cancelAnimationFrame(frameId);events.abort();
-      for(const actor of [...agents,...wild]) actor.name.remove();
+      for(const actor of [...agents,...wild,...santaActors]) actor.name.remove();
       scoutLabel.remove();
       combat.destroy();lootArt.destroy();trail.destroy();
       disposeHuman(scene);
@@ -1507,9 +1556,11 @@ export function createWorld(container,state,callback) {
     setGamepad(input){gamepad=input;if(input){mouseAim=false;combat.aim(null);}},
     clearKeys(){keys.clear();},
     jump(){if(active&&!paused&&grounded){grounded=false;speedY=7.0;}},
-    resetCamera,interaction,placeBlock,removeBlock,updateOutfit,drawOutfit,sproutPicture,
+    resetCamera,interaction,placeBlock,removeBlock,updateOutfit,drawOutfit,
+    sproutPicture:spec=>figurePicture(creature(spec).group,spec.color),
+    furniturePicture:gift=>figurePicture(homesteadItem(gift.id),gift.color),
     syncLighting(){updateLighting();needsRender=true;},
-    canWalk:safeGround,
+    canWalk:safeGround,setChristmasActive,
     setBuild(value,type) {if(value!==building) mouseAim=false;building=value;selected=type;},
     rotate(){rotation=(rotation+1)%4;},
     tryBlock

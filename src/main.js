@@ -10,6 +10,8 @@ import './festival-visual.css';
 import './combat.css';
 import './jewelry.css';
 import './controller.css';
+import './christmas.css';
+import {christmasDate,christmasTreats,claimChristmasGift} from './christmas.js';
 import {awardJewel} from './jewelry.js';
 import {padButton,watchGamepad} from './gamepad.js';
 import {createControllerUI} from './controller-ui.js';
@@ -44,6 +46,7 @@ const app=document.querySelector('#app');
 const audio=makeAudio(()=>state.sound);
 const buildTypes=Object.keys(recipes).filter(id=>recipes[id].build);
 const currentRegion={id:'village'};
+let season=christmasDate();
 const keyPanels={i:'bag',c:'companions',k:'craft',j:'journal',m:'map',o:'wardrobe',
   p:'care',t:'spells',v:'atlas',l:'market',u:'homestead',y:'bounties',n:'activities'};
 const motionKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','shift']);
@@ -55,6 +58,7 @@ let saveMode,petBattle=null,wildEncounter=null,wildTurn=false;
 const ui=createUI(app,state,{start,action,mapHeight:(realm,x,z)=>world?.mapHeight(realm,x,z),
   drawOutfit:(canvas,framing)=>world?.drawOutfit(canvas,framing),sproutPicture:spec=>world?.sproutPicture(spec),
   walkRenderer:()=>world?.renderer,propertyPreview:view=>world?.propertyPreview(view),
+  furniturePicture:gift=>world?.furniturePicture(gift),
   trackingJourney:()=>world?.trackingJourney(),activityContext,importFile},Boolean(loaded));
 const controller=createControllerUI(app);
 
@@ -205,6 +209,7 @@ function mountWorld() {
     },
     blockError(text){ui.toast(text,'','hammer');}
   });
+  mounted.setChristmasActive(christmasDate().active);
   mounted.syncTracking();
   return mounted;
 }
@@ -392,6 +397,7 @@ function interact(challenge=false) {
     return;
   }
   if(target.kind==='npc') talk(target.id);
+  else if(target.kind==='christmas'&&christmasDate().active){audio.play('talk');menu('christmas');}
   else if(target.kind==='trail-landmark') trailGames.visit('landmark');
   else if(target.kind==='dungeon') openDungeon(target.id);
   else if(target.kind==='tower-exit') action('leave-tower');
@@ -514,13 +520,13 @@ function useRoomStation(room,station){
 }
 function feedCrop(item){
   const id=state.active,pet=currentFriend(state,id);
-  if(!pet||state.bounties.abducted?.pet===id||(!cropFood.includes(item)&&!Object.hasOwn(kitchen,item))||!(state.inventory[item]>0)) return;
+  if(!pet||state.bounties.abducted?.pet===id||(!cropFood.includes(item)&&!Object.hasOwn(kitchen,item)&&!Object.hasOwn(christmasTreats,item))||!(state.inventory[item]>0)) return;
   const history=state.care[id]??={affinity:0};
   const now=Date.now();
   if(history.resting||now-(history.feedAt??0)<9000){
     ui.toast(pet.name,'Give your friend a moment before the next snack.','paw');return;
   }
-  const friendship=kitchen[item]?.bonus??1;
+  const friendship=kitchen[item]?.bonus??christmasTreats[item]?.bonus??1;
   gain(item,-1);history.affinity=Math.min(12,history.affinity+friendship);history.feedAt=now;
   world.companionAction('feed');menu(null);
   ui.toast(pet.name+' ate '+items[item][0].toLowerCase(),'+'+friendship+' friendship','heart');
@@ -649,6 +655,17 @@ function clearTracking(){
 
 function action(type,id) {
   switch(type) {
+    case 'christmas-door': {
+      if(!active||ui.opened!=='christmas'||!ownsGameWindow()) return;
+      const result=claimChristmasGift(state,Number(id));
+      if(!result) return;
+      if(result.status!=='opened'){
+        persist();
+        audio.play('success');
+      }
+      ui.showChristmasGift(result);
+      return;
+    }
     case 'petArena':case 'petNursery':
       if(active&&ui.opened==='companions') menu(type);
       return;
@@ -1079,7 +1096,22 @@ window.addEventListener('contextmenu',event=>{
   if(active) event.preventDefault();
 },{capture:true});
 onGameWindowClose(()=>{if(active)persist(false);});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&active)persist(false);});
+function syncChristmas(){
+  const date=christmasDate();
+  if(date.active===season.active&&(!date.active||date.day===season.day&&date.year===season.year)) return;
+  const previous=season;
+  season=date;
+  world?.setChristmasActive(date.active);
+  if(ui.opened!=='christmas') return;
+  if(!date.active) menu(null);
+  else if(date.year!==previous.year||date.day<previous.day) ui.showChristmasGift(null);
+  else ui.refresh();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&active) persist(false);
+  else if(!document.hidden) syncChristmas();
+});
+setInterval(syncChristmas,1000);
 setInterval(()=>{if(active)persist();},3400);
 setInterval(()=>{if(active&&saveMode==='tab')persist(false);},900);
 document.querySelectorAll('[data-move]').forEach(button=>{

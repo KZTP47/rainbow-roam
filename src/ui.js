@@ -2,6 +2,9 @@ import {wardWorkshops} from './ward-workshops.js';
 import {movableHotbar} from './hotbar-layout.js';
 import {icon} from './icons.js';
 import {createJewelBox,createJewelReveal,jewelDialog} from './jewel-ui.js';
+import {paintJewels} from './jewel-art.js';
+import {christmasCalendar} from './christmas-ui.js';
+import {christmasPets,christmasTreats} from './christmas.js';
 import {items, recipes, species, villagers, regions, regionAt, canAfford, questReady} from './content.js';
 import {wardrobe} from './wardrobe.js';
 import {chartPins,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
@@ -113,18 +116,24 @@ export function createUI(root, state, actions, hasSave) {
   root.style.setProperty('--item-pictures','url("'+itemPictures+'")');
   root.style.setProperty('--wanted-pictures','url("'+wantedPictures+'")');
   root.style.setProperty('--evolution-pictures','url("'+evolutionPictures+'")');
-  const sproutPictures=new Map();
+  const sproutPictures=new Map(),furniturePictures=new Map();
   const friendPortrait=(id,extra='')=>{
     const parents=state.petClub.offspring[id];
-    if(parents){
+    if(parents||Object.hasOwn(christmasPets,id)&&state.companions.includes(id)){
       const picture=sproutPictures.get(id)??actions.sproutPicture(currentFriend(state,id));
-      if(!picture) return portrait(parents[0],'field',extra);
+      if(!picture) return portrait(parents?.[0]??id,'field',extra);
       sproutPictures.set(id,picture);
       return `<img class="art-tile pet-sprout ${extra}" src="${picture}" alt="" draggable="false">`;
     }
     const stage=friendStage(state,id);
     return stage?evolutionPortrait(id,stage,extra):portrait(id,'field',extra);
   };
+  function furniturePortrait(gift){
+    const picture=furniturePictures.get(gift.id)??actions.furniturePicture(gift);
+    if(!picture) return icon(gift.icon,35);
+    furniturePictures.set(gift.id,picture);
+    return `<img class="christmas-furniture-art" src="${picture}" alt="" draggable="false">`;
+  }
   root.innerHTML=`
     <div id="view" aria-label="Rainbow Roam game world"></div>
     <main id="welcome">
@@ -536,7 +545,7 @@ export function createUI(root, state, actions, hasSave) {
     const id=state.active,spec=currentFriend(state,id);
     if(!spec) return `<p class="muted">Choose a befriended creature to roam with you.</p>${action('Open field guide','companions','paw','','panel-link')}`;
     const history=state.care[id]??{affinity:0};
-    const food=[...cropFood,...Object.keys(kitchen)].filter(id=>state.inventory[id]>0).map(id=>
+    const food=[...cropFood,...Object.keys(kitchen),...Object.keys(christmasTreats)].filter(id=>state.inventory[id]>0).map(id=>
       `<div class="item-inline-actions">${action('Feed '+items[id][0].toLowerCase(),'feed-crop:'+id,'sprout',history.resting?'disabled':'','small-action')}${trackItem(id)}</div>`).join('');
     const affinity=history.affinity,label=history.resting?'Taking a nap':affinity>=8?'Inseparable':affinity>=3?'Trusting you':'Getting to know you';
     return `<div class="care-profile" style="--pet:${spec.accent}">
@@ -762,7 +771,7 @@ export function createUI(root, state, actions, hasSave) {
   function showPanel(id, info=null) {
     const arena=id==='wildEncounter'&&Boolean(info?.battle);
     root.classList.toggle('wild-arena-mode',arena);
-    hud.inert=arena||id==='jewelry';
+    hud.inert=arena||id==='jewelry'||id==='christmas';
     if(!arena) wildPlayback=null;
     if(id==='jewelry') jewelReveal.clear();
     if(!id) {
@@ -800,6 +809,17 @@ export function createUI(root, state, actions, hasSave) {
     if(opened==='wildEncounter'&&detail.battle){
       if(overlay.querySelector('.wild-arena-interface')) updateWildBattle();
       else drawWildArena();
+      return;
+    }
+    if(opened==='christmas'){
+      const scroll=overlay.querySelector('.christmas-scroll')?.scrollTop??0;
+      const focused=overlay.contains(document.activeElement)?document.activeElement.dataset.action:null;
+      overlay.className='christmas-overlay';
+      overlay.innerHTML=christmasCalendar(state,detail,friendPortrait,furniturePortrait);
+      overlay.querySelector('.christmas-scroll').scrollTop=scroll;
+      paintJewels(overlay);
+      if(focused) (overlay.querySelector(`[data-action="${focused}"]:not(:disabled)`)??overlay.querySelector('.close'))
+        ?.focus({preventScroll:true});
       return;
     }
     if(opened==='jewelry'){
@@ -996,6 +1016,7 @@ export function createUI(root, state, actions, hasSave) {
     importStatus(message,kind){saveMessage=message;saveMessageKind=kind;renderSaveMessage();
       if(!hud.hidden) toast(kind?'Import failed':'Save imported',message,kind?'lock':'cloud-check');},
     showPanel,refresh,toast,renderBuild,updateWildBattle,marketPlace:frontier.marketPlace,
+    showChristmasGift(result){detail=result;drawPanel();},
     driveProperty(move,interact){
       if(!propertyCleanup) return false;
       propertyCleanup.drive?.(move);
