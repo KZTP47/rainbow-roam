@@ -4,7 +4,7 @@ import {icon} from './icons.js';
 import {createJewelBox,createJewelReveal,jewelDialog} from './jewel-ui.js';
 import {paintJewels} from './jewel-art.js';
 import {christmasCalendar} from './christmas-ui.js';
-import {christmasPets,christmasTreats} from './christmas.js';
+import {christmasPets,christmasPetDays,christmasTreats} from './christmas.js';
 import {items, recipes, species, villagers, regions, regionAt, canAfford, questReady} from './content.js';
 import {wardrobe} from './wardrobe.js';
 import {chartPins,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
@@ -64,16 +64,22 @@ const itemPictures=typeof __ROAM_ITEM_PICTURES__==='string'
 
 const evolutionPictures=typeof __ROAM_EVOLUTION_PICTURES__==='string'
   ?__ROAM_EVOLUTION_PICTURES__:new URL(import.meta.env.BASE_URL+'evolution-portraits.webp',document.baseURI).href;
+const christmasPictures=typeof __ROAM_CHRISTMAS_PICTURES__==='string'
+  ?__ROAM_CHRISTMAS_PICTURES__:new URL(import.meta.env.BASE_URL+'christmas-portraits.webp',document.baseURI).href;
+const christmasPortraitIds=Object.keys(christmasPets);
+const evolutionPortraitIds=evolutionIds.filter(id=>!Object.hasOwn(christmasPets,id));
 const wantedPictures=typeof __ROAM_WANTED_PICTURES__==='string'
   ?__ROAM_WANTED_PICTURES__:new URL(import.meta.env.BASE_URL+'wanted-portraits.webp',document.baseURI).href;
 
 function evolutionPortrait(id,stage,extra=''){
-  const index=evolutionIds.indexOf(id)*3+stage;
-  const rows=Math.ceil(evolutionIds.length*3/evolutionColumns);
+  const christmas=Object.hasOwn(christmasPets,id);
+  const ids=christmas?christmasPortraitIds:evolutionPortraitIds;
+  const index=ids.indexOf(id)*3+stage;
+  const rows=Math.ceil(ids.length*3/evolutionColumns);
   const x=index%evolutionColumns/(evolutionColumns-1)*100;
   const y=Math.floor(index/evolutionColumns)/(rows-1)*100;
   return `<span class="art-tile evolution-art ${extra}" aria-hidden="true"
-    style="--art-x:${x}%;--art-y:${y}%;--art-c:${evolutionColumns*100}%;--art-r:${rows*100}%"></span>`;
+    style="${christmas?'background-image:var(--christmas-pictures);':''}--art-x:${x}%;--art-y:${y}%;--art-c:${evolutionColumns*100}%;--art-r:${rows*100}%"></span>`;
 }
 
 function portrait(id,set,extra=''){
@@ -116,12 +122,13 @@ export function createUI(root, state, actions, hasSave) {
   root.style.setProperty('--item-pictures','url("'+itemPictures+'")');
   root.style.setProperty('--wanted-pictures','url("'+wantedPictures+'")');
   root.style.setProperty('--evolution-pictures','url("'+evolutionPictures+'")');
+  root.style.setProperty('--christmas-pictures','url("'+christmasPictures+'")');
   const sproutPictures=new Map(),furniturePictures=new Map();
   const friendPortrait=(id,extra='')=>{
     const parents=state.petClub.offspring[id];
-    if(parents||Object.hasOwn(christmasPets,id)&&state.companions.includes(id)){
+    if(parents){
       const picture=sproutPictures.get(id)??actions.sproutPicture(currentFriend(state,id));
-      if(!picture) return portrait(parents?.[0]??id,'field',extra);
+      if(!picture) return portrait(parents[0],'field',extra);
       sproutPictures.set(id,picture);
       return `<img class="art-tile pet-sprout ${extra}" src="${picture}" alt="" draggable="false">`;
     }
@@ -380,7 +387,7 @@ export function createUI(root, state, actions, hasSave) {
           const req=evolutionRequirement(state,id,index);
           const obtained=owned&&index<=stage;
           const current=owned&&index===stage;
-          const status=current?'Current form':obtained?'Unlocked':index===0?'Wild form':req.ready?'Ready to evolve':'Locked';
+          const status=current?'Current form':obtained?'Unlocked':index===0?(christmasPetDays[id]?'Calendar gift':'Wild form'):req.ready?'Ready to evolve':'Locked';
           const offering=req&&items[req.item][0];
           return `<li class="evolution-stage" data-stage="${index+1}" ${current?'aria-current="step"':''} style="--form-accent:${form.accent}">
             ${index?`<span class="evolution-arrow" aria-hidden="true">${icon('arrow-right',17)}</span>`:''}
@@ -393,6 +400,7 @@ export function createUI(root, state, actions, hasSave) {
                 <span>${icon(items[req.item][1],14)} Offer ${req.count} × ${offering}${owned&&!obtained?` · ${req.stock} in bag`:''}</span>
                 ${req.away&&!obtained?'<span>Wait for your friend to return.</span>':''}
                 ${owned&&index===stage+1?action('Evolve','evolve-friend:'+id+'/'+index,'sparkles',`aria-label="Evolve into ${form.name}" ${req.ready?'':'disabled'}`,'small-action evolution-button'):''}`
+                :christmasPetDays[id]?`<strong>Santa’s Christmas Calendar</strong><span>Open the December ${christmasPetDays[id]} door</span>`
                 :`<strong>Befriend in ${form.place}</strong><span>Offer ${form.trust} × ${items[form.favorite][0]}</span>`}
             </div>
           </li>`;
@@ -446,7 +454,7 @@ export function createUI(root, state, actions, hasSave) {
       return `<article class="companion-card folio-friend" style="--fur:${spec.color};--accent:${spec.accent}">
         <div class="friend-plate">${friendPortrait(id,'specimen')}${befriended?`<span class="friend-attached">${icon(missing?'pin':'heart',14)}</span>`:''}</div>
         <div class="friend-description"><strong>${spec.name}</strong><small>${spec.family} · ${spec.place}</small>
-        ${befriended?`<p>${spec.lore}</p>`:`<p class="offering">${portrait(spec.favorite,'item','ingredient-art')}
+        ${befriended?`<p>${spec.lore}</p>`:christmasPetDays[id]?`<p>Open Santa’s December ${christmasPetDays[id]} door.</p>`:`<p class="offering">${portrait(spec.favorite,'item','ingredient-art')}
           Likes ${items[spec.favorite][0].toLowerCase()} · ${spec.trust} ${spec.trust===1?'offering':'offerings'} ${trackItem(spec.favorite)}</p>`}
         ${!befriended&&Object.hasOwn(friendHabitats,id)?action('Visit '+spec.place,'visit-friend:'+id,'map','','small-action'):''}
         ${friendStage(state,id)>0?`<small>Stage ${friendStage(state,id)+1} · ${species[id].name} line</small>`:''}

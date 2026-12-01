@@ -181,7 +181,7 @@ try{
   assert(jewelArt);
   await capture(desktop,'december-11-calendar');
   await door(desktop,4).click();
-  await expect(calendar(desktop).locator('img.christmas-pet-art')).toBeVisible();
+  await expect(calendar(desktop).locator('.christmas-pet-art')).toBeVisible();
   const first=(await saved(desktop));
   assert.equal(first.inventory.christmasWreath,1);
   assert(first.jewelry.includes('christmas-snowflake'));
@@ -189,6 +189,21 @@ try{
   await desktop.keyboard.press('Escape');
   await desktop.keyboard.press('c');
   await expect(desktop.getByText('Mintwhisk',{exact:true})).toBeVisible();
+  await desktop.locator('.companion-card').filter({hasText:'Mintwhisk'}).getByRole('button',{name:'Evolution line'}).click();
+  await expect(desktop.getByRole('heading',{name:'Peppermint Snowbound',exact:true})).toBeVisible();
+  const portraits=desktop.locator('.evolution-stage .evolution-stage-art');
+  await expect(portraits).toHaveCount(3);
+  assert(await portraits.first().evaluate(async tile=>{
+    const url=getComputedStyle(tile).backgroundImage.match(/^url\("([^"]+)"\)$/)?.[1];
+    if(!url) return false;
+    const image=new Image();
+    image.src=url;
+    await image.decode();
+    return image.naturalWidth===768&&image.naturalHeight===288;
+  }));
+  await desktop.keyboard.press('Escape');
+  await desktop.keyboard.press('c');
+  await desktop.getByRole('button',{name:'Befriended',exact:true}).click();
   await desktop.locator('[data-action="buddy:christmasMintwhisk"]').click();
   assert.equal((await saved(desktop)).active,'christmasMintwhisk');
   await desktop.keyboard.press('Escape');

@@ -34,6 +34,27 @@ export const christmasPets={
   christmasPine:christmasPet('Pinepuff','Tinsel hedgehog','hedgehog','#88704f','#a6ca77','christmasTruffle','tinsel','It gives its tinsel a little shake before taking its first step into a snowy clearing.')
 };
 
+export const christmasEvolutions={
+  christmasMintwhisk:['petal',
+    ['Ribbonwhisk','ribbon','#eb4d69','Long ribbons stream behind its ears when it hops through powder.'],
+    ['Peppermint Snowbound','frost','#aae3e2','Its peppermint scarf freezes into a crown of candy-colored frost.']],
+  christmasCinder:['wood',
+    ['Emberstock Fox','berry','#ed725b','A sprig of bright hearthberries takes root in its warm tail.'],
+    ['Cinder Hearthkeeper','lantern','#f6a05d','Its brush carries amber lanterns home through the dusk.']],
+  christmasBell:['crystal',
+    ['Carolsweep Owl','bell','#e8b464','Small brass bells grow along its feathers and ring in flight.'],
+    ['Yuletide Bellwarden','chime','#ffc96d','A whole peal swings from its wings while it circles the rooftops.']],
+  christmasPrancer:['charm',
+    ['Hollycrest Courser','leaf','#49a36a','Sprigs of holly gather around the horn of this spirited unicorn.'],
+    ['Evergreen Parade','star','#f5cd70','Golden stars glint above its holly mane when the evening parade begins.']],
+  christmasNoel:['crystal',
+    ['Candlehalo Sprite','sun','#f5af64','Its halo warms into a bright ring of little candle flames.'],
+    ['Christmas Dawnlight','flare','#fbd997','A pair of golden flares spreads the first light of Christmas morning.']],
+  christmasPine:['stone',
+    ['Gilded Needleback','cone','#ba984d','Golden pinecones poke out between its gleaming needles.'],
+    ['Everglitter Hedgehog','orbit','#83bf84','Rings of bright tinsel drift around its back like a wreath.']]
+};
+
 function christmasJewel(id,name,kind,metal,stone,mount,motif){
   return {id,name,kind,metal,stone,mount,motif,source:'christmas'};
 }
@@ -68,6 +89,8 @@ const giftCatalog={item:christmasTreats,furniture:christmasFurnishings,pet:chris
 export const christmasGifts=giftSchedule.map(([kind,id],index)=>({
   ...giftCatalog[kind][id],day:index+1,kind,id,count:kind==='item'?3:1
 }));
+
+export const christmasPetDays=Object.fromEntries(christmasGifts.filter(gift=>gift.kind==='pet').map(gift=>[gift.id,gift.day]));
 
 export function christmasDate(now=new Date()){
   return {year:now.getFullYear(),day:now.getDate(),active:now.getMonth()===11};
