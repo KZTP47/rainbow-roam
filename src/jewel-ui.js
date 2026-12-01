@@ -2,6 +2,8 @@ import {icon} from './icons.js';
 import {paintJewels} from './jewel-art.js';
 import {jewels,jewelKinds,jewelMetals,jewelStones,jewelSources} from './jewelry.js';
 
+export const jewelShortcut={label:'Shift+J',badge:'⇧J',matches:event=>event.shiftKey&&event.key.toLowerCase()==='j'};
+
 const pageSize=9;
 const categories=[['all','All pieces'],...Object.entries(jewelKinds)];
 const kindNames={necklace:'Necklace',earrings:'Earrings',ring:'Ring',bracelet:'Bracelet',

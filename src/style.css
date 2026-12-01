@@ -86,6 +86,8 @@ kbd {display:inline-flex;justify-content:center;align-items:center;font:800 10px
 .tool span {font-size:10px;font-weight:800}
 .tool kbd {position:absolute;right:5px;top:4px;min-width:13px;height:13px;padding:0 2px;font-size:8px;border-radius:4px}
 .tool:hover,.tool[aria-pressed="true"] {background:#eee8d3}
+#toolbar .tool[data-action="jewelry"] {color:#735378;white-space:nowrap}
+#toolbar .tool[data-action="jewelry"] kbd {right:3px;top:3px}
 .tool.build {color:#a9635f}
 .build-active .tool.build {background:#e9d5ea;color:#775489}
 #buddy {position:absolute;right:var(--edge);bottom:var(--edge);display:flex;align-items:center;gap:8px;padding:6px 10px 6px 6px;background:#fff6e8f2;border:1px solid #fff6e8;border-radius:13px;box-shadow:0 3px 15px #33402725}
@@ -264,6 +266,11 @@ kbd {display:inline-flex;justify-content:center;align-items:center;font:800 10px
   .drawer header h2 {font-size:22px}
   .panel-body {padding:9px}
   .dialog-overlay {padding-bottom:calc(var(--edge) + 62px)}
+}
+@media (max-width:360px) {
+  #toolbar {gap:1px}
+  #toolbar .tool {min-width:39px;padding-inline:2px}
+  #toolbar>i {display:none}
 }
 @media (pointer:coarse), (max-width:670px) {
   .touch-controls {display:block}

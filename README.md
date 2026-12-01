@@ -42,6 +42,8 @@ npm run dev
 
 Move with **WASD** or the arrow keys, drag to look, and press **E** to interact. Use **M** for the map and **V** for the Voyage Atlas. Touch controls appear on mobile.
 
+Open **Jewel Box** from the toolbar or press **Shift + J**. On DualSense, press **Triangle** and select **Jewel Box**. Select **Collected** to see the pieces you own.
+
 Open **Friends → Evolution chart** to look up every three-stage companion line. Pet, feed, or play with a befriended companion to earn friendship, then choose **Evolve** when you have the listed offering.
 
 Click or tap a nearby wild creature in the overworld, then choose a companion to battle with. The pets face off in a 3D meadow arena with animated moves. Win and select **Catch** to add it to your Friends. Press **E** to offer a treat when the creature’s offering prompt is visible, or **Shift + E** to challenge it.

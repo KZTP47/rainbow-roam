@@ -1,7 +1,7 @@
 import {wardWorkshops} from './ward-workshops.js';
 import {movableHotbar} from './hotbar-layout.js';
 import {icon} from './icons.js';
-import {createJewelBox,createJewelReveal,jewelDialog} from './jewel-ui.js';
+import {createJewelBox,createJewelReveal,jewelDialog,jewelShortcut} from './jewel-ui.js';
 import {paintJewels} from './jewel-art.js';
 import {christmasCalendar} from './christmas-ui.js';
 import {christmasPets,christmasPetDays,christmasTreats} from './christmas.js';
@@ -32,6 +32,7 @@ const panels={
   petNursery:['heart','Pet Nursery','Breed a new companion'],
   craft:['hammer','Crafting bench','Ingredients from your satchel'],
   bag:['bag','Satchel','Everything you’ve gathered and made'],
+  jewelry:['gem','Jewel Box'],
   map:['map','World atlas',Object.keys(regions).length+' places across '+Object.keys(atlas).length+' expeditions'],
   wardrobe:['shirt','Wardrobe','Change your look anytime'],
   atlas:['compass','Voyage atlas','Choose a destination'],
@@ -50,7 +51,8 @@ const stageMoves={
   strike:'uses Strike.', counter:'guards and counters!', guard:'takes a defensive stance.',
   focus:'gathers energy.', jab:'dashes in!', heavy:'charges!', brace:'braces.'
 };
-const nav=[['bag','Bag','I'],['companions','Friends','C'],['craft','Craft','K'],['journal','Journal','J'],['map','Map','M']];
+const nav=[['bag','Bag','I'],['jewelry','Jewel Box',jewelShortcut.label,jewelShortcut.badge],
+  ['companions','Friends','C'],['craft','Craft','K'],['journal','Journal','J'],['map','Map','M']];
 const quickSlots=[['attack','Strike','sword'],['bow','Bow','bow'],['dodge','Dodge','wind'],['potion','Heartleaf potion','heart']];
 const itemIcon=(id)=>icon(items[id][1]);
 const pictureSets={...portraitIds,wanted:BANDITS.map(b=>b.id)};
@@ -203,7 +205,7 @@ export function createUI(root, state, actions, hasSave) {
       </div>
       <nav id="toolbar" aria-label="Game tools">
         <span class="controller-label controller-toolbar"><kbd>△</kbd> Tools <kbd>Options</kbd> Settings</span>
-        ${nav.map(([id,label,key])=>`<button data-action="${id}" class="tool" title="${label} (${key})">${icon(panels[id][0],22)}<span>${label}</span><kbd>${key}</kbd></button>`).join('')}
+        ${nav.map(([id,label,key,badge])=>`<button data-action="${id}" class="tool" title="${label} (${key})"${badge?` aria-label="${label}" aria-keyshortcuts="${key}"`:''}>${icon(panels[id][0],22)}<span>${label}</span><kbd>${badge??key}</kbd></button>`).join('')}
         <i></i><button data-action="build" class="tool build" title="Build (B)">${icon('hammer',22)}<span>Build</span><kbd>B</kbd></button>
       </nav>
       <button id="spellbook-link" class="round" data-action="spells" title="Spellbook (T)" aria-label="Spellbook" hidden>${icon('sparkles',20)}</button>
@@ -228,8 +230,8 @@ export function createUI(root, state, actions, hasSave) {
   const outfitSections={appearance:['morph','skin','eyes','beard'],hair:['style','hair'],clothes:['outfit','coat','accessory']};
   movableHotbar(el('toolbar'),'tools');
   movableHotbar(el('adventure-hotbar'),'adventure');
-  const controls=[['W A S D','Move'],['Drag mouse','Look around'],['Shift','Run'],['Space','Jump'],['E','Talk, gather or offer a treat'],['Left click / Tap','Challenge a nearby wild friend'],['Shift + E','Challenge the wild friend at the interaction prompt'],['B','Toggle build mode'],['Left click','Place in build mode or strike in combat'],['Right click','Retrieve a building piece or lock on in combat'],['R','Rotate a building piece'],['1–7','Select a building piece'],['I / C / K / J / M','Bag / Friends / Craft / Journal / Map'],['V / P / T','Voyage atlas / Companion care / Spellbook'],['L / U / Y / N','Market / Homestead / Bounties / Town life'],['Z / H / Q','Strike / Bow / Lock target'],['Hold G / X','Guard / Dodge on land'],['Esc','Close the current panel']];
-  const padControls=[['Left / right stick','Move / look'],['L3 (hold)','Run'],['× / □','Jump / interact'],['L1 + □','Challenge a wild friend at the prompt'],['△ / Options','Tools / Settings'],['D-pad / left stick','Move selection in menus'],['× / ○','Select / back'],['Right stick','Scroll a panel'],['D-pad ↑','Take off or land'],['× / ○ (hold)','Climb / descend in flight'],['R1 / L1','Zoom in / out while roaming'],['R2 / R1','Strike / bow in combat'],['L2 (hold) / ○ / R3','Guard / dodge / lock on in combat'],['D-pad ↓','Use HP potion'],['D-pad ← →','Choose a building piece'],['R2 / L2 / R1','Place / remove / rotate in Build mode']];
+  const controls=[['W A S D','Move'],['Drag mouse','Look around'],['Shift','Run'],['Space','Jump'],['E','Talk, gather or offer a treat'],['Left click / Tap','Challenge a nearby wild friend'],['Shift + E','Challenge the wild friend at the interaction prompt'],['B','Toggle build mode'],['Left click','Place in build mode or strike in combat'],['Right click','Retrieve a building piece or lock on in combat'],['R','Rotate a building piece'],['1–7','Select a building piece'],['I / C / K / J / M','Bag / Friends / Craft / Journal / Map'],[jewelShortcut.label,'Open or close Jewel Box'],['V / P / T','Voyage atlas / Companion care / Spellbook'],['L / U / Y / N','Market / Homestead / Bounties / Town life'],['Z / H / Q','Strike / Bow / Lock target'],['Hold G / X','Guard / Dodge on land'],['Esc','Close the current panel']];
+  const padControls=[['Left / right stick','Move / look'],['L3 (hold)','Run'],['× / □','Jump / interact'],['L1 + □','Challenge a wild friend at the prompt'],['△ / Options','Tools / Settings'],['△ → Jewel Box','Open your jewelry collection'],['D-pad / left stick','Move selection in menus'],['× / ○','Select / back'],['Right stick','Scroll a panel'],['D-pad ↑','Take off or land'],['× / ○ (hold)','Climb / descend in flight'],['R1 / L1','Zoom in / out while roaming'],['R2 / R1','Strike / bow in combat'],['L2 (hold) / ○ / R3','Guard / dodge / lock on in combat'],['D-pad ↓','Use HP potion'],['D-pad ← →','Choose a building piece'],['R2 / L2 / R1','Place / remove / rotate in Build mode']];
 
   function sound() {
     for(const id of ['sound','cover-audio']) {

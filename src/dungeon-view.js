@@ -9,7 +9,7 @@ import {traveler} from './traveler.js';
 import {disposeHuman} from './human.js';
 import {icon} from './icons.js';
 import {awardJewel} from './jewelry.js';
-import {createJewelBox,createJewelReveal,jewelDialog} from './jewel-ui.js';
+import {createJewelBox,createJewelReveal,jewelDialog,jewelShortcut} from './jewel-ui.js';
 import {
   buildDungeonTower,changeDiveDepth,changeDungeonFloor,drinkDungeonPotion,dungeonCameraDistance,dungeonCanStand,dungeonCell,dungeonCellAt,dungeonDistanceField,
   dungeonEntrances,dungeonFoes,dungeonLayer,dungeonMaxHealth,dungeonPassableCell,dungeonStep,dungeonTile,dungeonTowerCost,openDungeonSeal
@@ -48,7 +48,8 @@ function markup(layout){
     '<header class="underground-head"><div class="underground-title">'+icon('mountain',27)+
     '<div><h1>'+layout.name+'</h1><p data-underground-zone>'+zoneName(layout,layout.chambers[0])+'</p></div></div>'+
     '<div class="underground-tools"><button type="button" data-underground="view" aria-label="First-person view" title="First-person view (V)">'+icon('eye',20)+'<span>First person</span><kbd class="keyboard-label">V</kbd><kbd class="controller-label">→</kbd></button>'+
-    '<button type="button" data-underground="jewelry" aria-label="Open Jewel Box" title="Jewel Box">'+icon('gem',20)+'</button>'+
+    '<button type="button" data-underground="jewelry" aria-label="Open Jewel Box" aria-keyshortcuts="'+jewelShortcut.label+'" title="Jewel Box ('+jewelShortcut.label+')">'+
+    icon('gem',20)+'<kbd class="keyboard-label">'+jewelShortcut.badge+'</kbd></button>'+
     '<button type="button" data-underground="help" aria-label="Dungeon controls">'+icon('compass',20)+'<kbd class="controller-label">Options</kbd></button></div></header>'+
     '<button class="underground-minimap" data-underground="map" type="button" aria-label="Open dungeon map" title="Open dungeon map (M)">'+
     '<canvas width="240" height="240" aria-hidden="true"></canvas><span>N</span><kbd class="keyboard-label">M</kbd><kbd class="controller-label">←</kbd></button>'+
@@ -805,7 +806,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       '<div><dt>E</dt><dd>Open a chest, inspect a rune seal, or use a stairway, portal or exit.</dd></div>'+
       (layout.diveMouth||diving?'<div><dt>E</dt><dd>Mermaids dive and surface at rising bubbles. Bring petals and sunberries for reef friends.</dd></div>':'')+
       (diving?'':'<div><dt>1–4</dt><dd>Use your blade, arc bolt, ward or HP potion.</dd></div>')+
-      '<div><dt>M</dt><dd>See the passages you have explored.</dd></div></dl>'+
+      '<div><dt>M</dt><dd>See the passages you have explored.</dd></div>'+
+      '<div><dt>'+jewelShortcut.label+'</dt><dd>Open or close Jewel Box.</dd></div></dl>'+
       '<h3>DualSense controller</h3><dl><div><dt>Sticks</dt><dd>Left moves, right looks.</dd></div>'+
       '<div><dt>□ / △</dt><dd>Interact / open tools.</dd></div><div><dt>D-pad ← / →</dt><dd>Map / switch camera.</dd></div>'+
       (diving?'':'<div><dt>R2 / R1 / L2 / ↓</dt><dd>Blade / arc bolt / ward / potion.</dd></div>')+'</dl>'+
@@ -1045,6 +1047,14 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     // The surface game stays paused behind the dungeon and should not receive its controls.
     event.stopImmediatePropagation();
     if(activePanel&&key==='escape'){event.preventDefault();closePanel();return;}
+    if(jewelShortcut.matches(event)&&(!activePanel||activePanel==='jewelry')){
+      event.preventDefault();
+      if(!event.repeat){
+        if(activePanel==='jewelry') closePanel();
+        else activate('jewelry');
+      }
+      return;
+    }
     if(moveKeys.has(key)){
       event.preventDefault();
       if(!activePanel&&!dead&&!event.repeat){

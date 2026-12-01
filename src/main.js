@@ -13,6 +13,7 @@ import './controller.css';
 import './christmas.css';
 import {christmasDate,christmasTreats,claimChristmasGift} from './christmas.js';
 import {awardJewel} from './jewelry.js';
+import {jewelShortcut} from './jewel-ui.js';
 import {padButton,watchGamepad} from './gamepad.js';
 import {createControllerUI} from './controller-ui.js';
 import {createUI} from './ui.js';
@@ -949,7 +950,7 @@ function action(type,id) {
 
 let controllerMode=false,guardWorld=null;
 const controllerTools=[
-  ['Bag','bag'],['Friends','companions'],['Craft','craft'],['Journal','journal'],
+  ['Bag','bag'],['Jewel Box','jewelry'],['Friends','companions'],['Craft','craft'],['Journal','journal'],
   ['World atlas','map'],['Voyage atlas','atlas'],['Build','build'],['Wardrobe','wardrobe'],
   ['Companion care','care'],['Spellbook','spells'],['Change time','time'],['Market','market'],
   ['Homestead','homestead'],['Bounties','bounties'],['Town life','activities'],['Settings','settings']
@@ -1066,6 +1067,11 @@ window.addEventListener('keydown',e=>{
   if(key==='escape') {
     e.preventDefault();
     if(ui.opened) action('close'); else if(building)toggleBuild(); else menu('settings');
+    return;
+  }
+  if(jewelShortcut.matches(e)&&(!ui.opened||ui.opened==='jewelry')&&!e.target.closest?.('select')){
+    e.preventDefault();
+    if(!e.repeat) action('jewelry');
     return;
   }
   if(ui.opened) return;
