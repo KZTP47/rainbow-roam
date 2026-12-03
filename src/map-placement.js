@@ -1,5 +1,8 @@
 import {townsByPlace,townPavement,regionalRoomsFor,regionalRoomById} from './town-data.js';
 import {rooms,roomPoint} from './spirehaven-rooms.js';
+import {silverrunWalls} from './silverrun.js';
+import {geography} from './overworld.js';
+import {wards} from './city-wards.js';
 import {home,homesteadLayout} from './homestead.js';
 import {aeriePortalsIn} from './aerie-portals.js';
 import {realmRegions} from './horizons.js';
@@ -74,6 +77,71 @@ function publicStructures(realm){
 
 export function portalFootprint({x,z}){
   return footprint({x,z:z+.53,width:3.18,depth:3.30});
+}
+
+const townZones=new Map();
+
+function townBoundary(town){
+  const areas=town.buildings.map(buildingFootprint);
+  if(town.place==='village'){
+    for(const [x,z,yaw,,,size] of valleyHouses.slice(0,5))
+      areas.push(footprint({x,z,yaw,width:6.05*size,depth:5.72*size}));
+    areas.push(footprint({x:0,z:10,width:18,depth:7}));
+  }
+  for(const [x,z,width,depth] of townPavement(town)) areas.push(footprint({x,z,width,depth}));
+  const corners=areas.flatMap(a=>[-1,1].flatMap(i=>[-1,1].map(j=>{
+    const u=i*(a.halfX+1.6),v=j*(a.halfZ+1.6);
+    return [a.x+a.c*u+a.s*v,a.z-a.s*u+a.c*v];
+  }))).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  const half=points=>{
+    const edge=[];
+    for(const p of points){
+      while(edge.length>=2&&cross(edge.at(-2),edge.at(-1),p)<=0) edge.pop();
+      edge.push(p);
+    }
+    return edge.slice(0,-1);
+  };
+  return [...half(corners),...half(corners.toReversed())];
+}
+
+function safeZones(realm){
+  if(townZones.has(realm)) return townZones.get(realm);
+  const zones=Object.values(townsByPlace).filter(town=>town.realm===realm).map(townBoundary);
+  const rectangle=(left,top,right,bottom)=>[[left,top],[right,top],[right,bottom],[left,bottom]];
+  const {west,east,north,south}=silverrunWalls;
+  if(realm==='silverrun') zones.push(rectangle(west,north,east,south));
+  if(wards[realm]) zones.push(rectangle(-37,-24,36,35));
+  if(realm==='silvercoast') zones.push(rectangle(-41,1,-17,24),rectangle(19,1,39,20));
+  if(realm==='sky') for(const [,{x,z}] of realmRegions(realm)) zones.push(rectangle(x-6,z-8,x+6,z+5));
+  if(realm==='holly') zones.push([[-30,-14],[-4,-27],[7,-28],[24,-6],[24,12],[-28,23],[-31,18]]);
+  if(realm==='hogwarts') zones.push([[-26,-30],[23,-30],[24,8],[6,22],[-13,22],[-28,7]]);
+  townZones.set(realm,zones);
+  return zones;
+}
+
+export function inTownSafeZone(realm,x,z,margin=0){
+  return safeZones(realm).some(zone=>zone.every(([ax,az],index)=>{
+    const [bx,bz]=zone[(index+1)%zone.length],dx=bx-ax,dz=bz-az;
+    return dx*(z-az)-dz*(x-ax)>=-margin*Math.hypot(dx,dz);
+  }));
+}
+
+export function findBanditCamp(realm,origin,walkable=()=>true,maxRadius=64,margin=3){
+  const land=geography[realm];
+  if(!land) return null;
+  const valid=(x,z)=>Math.abs(x)<land.rx&&Math.abs(z)<land.rz&&
+    !inTownSafeZone(realm,x,z,margin)&&walkable(x,z);
+  if(valid(origin.x,origin.z)) return {x:origin.x,z:origin.z};
+  for(let radius=1;radius<=maxRadius;radius++){
+    const steps=Math.ceil(radius*Math.PI);
+    for(let i=0;i<steps;i++){
+      const angle=Math.PI*2*i/steps;
+      const x=origin.x+Math.cos(angle)*radius,z=origin.z+Math.sin(angle)*radius;
+      if(valid(x,z)) return {x,z};
+    }
+  }
+  return null;
 }
 
 export function mapPlacements(realm){

@@ -4,7 +4,7 @@ import {items,recipes,species,villagers} from './content.js';
 import {atlas} from './horizons.js';
 import {home,nearHomestead,roomReady,crops,cropFood,furnishings,currencies,sellPrice,extensions} from './homestead.js';
 import {marketAt} from './market.js';
-import {BANDITS} from './combat.js';
+import {BANDITS,hintForPoster} from './combat.js';
 import {propertyMap} from './property-map.js';
 import {propertyWalk} from './property-walk.js';
 import {propertyEntryPicker} from './property-entry.js';
@@ -137,7 +137,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
       ${missing?`<div class="wanted-note"><strong>${currentFriend(state,missing.pet).name} is missing</strong><p>Capture ${BANDITS.find(b=>b.id===missing.bandit)?.name??'the bandit'} to rescue your friend.</p></div>`:''}
       ${caseFile?`<section class="bounty-dossier" aria-label="Bounty details">
         ${wantedBadge(caseFile.id)}<div><small>${caseStatus} · ${atlas[caseFile.realm]?.name??'Blossom Valley'}</small>
-          <h3>${caseFile.name}</h3><p>${caseFile.clue}</p>${bountyPrize(caseFile)}</div>
+          <h3>${caseFile.name}</h3><p>${hintForPoster(caseFile).slice(3)}</p>${bountyPrize(caseFile)}</div>
         ${caseFile===active?action('Stop tracking','clear-bounty','x','','small-action'):
           caseStatus==='Captured'?'':action('Track','track-bounty:'+caseFile.id,'pin','aria-label="Track '+caseFile.name+' from case file"','small-action')}
       </section>`:''}

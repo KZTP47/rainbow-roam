@@ -16,6 +16,7 @@ import {normalizeDungeons} from './dungeons.js';
 import {normalizePetClub} from './pet-club.js';
 import {normalizeJewels} from './jewelry.js';
 import {normalizeChristmas} from './christmas.js';
+import {canTrackFriend} from './quest-tracking.js';
 
 const format='rainbow-roam-save';
 const checkpointKey='rainbowRoamCheckpoint';
@@ -45,6 +46,8 @@ export function normalizeSave(saved){
   const offspring=Object.keys(petClub.offspring);
   const companions=[...bonded,...offspring];
   const bounties=normalizeBounties(saved.bounties);
+  const trackingItem=known(items,saved.trackingItem)?saved.trackingItem:null;
+  const trackingQuest=!trackingItem&&questIds.includes(saved.trackingQuest)&&saved.quests?.[saved.trackingQuest]!=='done'?saved.trackingQuest:null;
   if(bounties.abducted&&!companions.includes(bounties.abducted.pet)) bounties.abducted=null;
   const realm=known(atlas,saved.realm)?saved.realm:homeland;
   const blocks=[],cells=new Set();
@@ -105,8 +108,8 @@ export function normalizeSave(saved){
     placed:filtered(saved.placed,itemIds,counterValue),
     harvested:filteredHarvests(saved.harvested),
     selected:known(recipes,saved.selected)&&recipes[saved.selected].build?saved.selected:fresh.selected,
-    trackingItem:known(items,saved.trackingItem)?saved.trackingItem:null,
-    trackingQuest:!known(items,saved.trackingItem)&&questIds.includes(saved.trackingQuest)&&saved.quests?.[saved.trackingQuest]!=='done'?saved.trackingQuest:null,
+    trackingItem,trackingQuest,
+    trackingFriend:!trackingItem&&!trackingQuest&&canTrackFriend({companions,bounties},saved.trackingFriend)?saved.trackingFriend:null,
     homestead:normalizeHomestead(saved.homestead),
     dungeons:normalizeDungeons(saved.dungeons),health:number(saved.health,5,.1,5),
     trails:filtered(saved.trails,Object.keys(trails),v=>Number.isInteger(v)&&v>0&&v<=5?v:undefined),

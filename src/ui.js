@@ -27,7 +27,7 @@ import {frontierPanels} from './frontier-panels.js';
 import {createTownPanel} from './town-life-ui.js';
 import {mountPropertyWalk,resetPropertyWalk} from './property-walk.js';
 import {trackingText,trackingRegion} from './item-tracking.js';
-import {trackingSelection} from './quest-tracking.js';
+import {canTrackFriend,trackingSelection} from './quest-tracking.js';
 import {kitchen} from './town-life.js';
 import {portraitIds} from './portrait-ids.js';
 import {dungeonEntrances} from './dungeons.js';
@@ -560,7 +560,10 @@ export function createUI(root, state, actions, hasSave) {
         <div class="friend-description"><strong>${spec.name}</strong><small>${spec.family} · ${spec.place}</small>
         ${befriended?`<p>${spec.lore}</p>`:christmasPetDays[id]?`<p>Open Santa’s December ${christmasPetDays[id]} door.</p>`:`<p class="offering">${portrait(spec.favorite,'item','ingredient-art')}
           Likes ${items[spec.favorite][0].toLowerCase()} · ${spec.trust} ${spec.trust===1?'offering':'offerings'} ${trackItem(spec.favorite)}</p>`}
-        ${!befriended&&Object.hasOwn(friendHabitats,id)?action('Visit '+spec.place,'visit-friend:'+id,'map','','small-action'):''}
+        <div class="friend-location-actions">${canTrackFriend(state,id)?action(state.trackingFriend===id?'Stop tracking':missing?'Track rescue':'Track habitat',
+          state.trackingFriend===id?'clear-friend-track':'track-friend:'+id,missing?'heart':'pin',
+          'aria-label="'+(state.trackingFriend===id?'Stop tracking ':missing?'Track rescue for ':'Track habitat for ')+spec.name+'" aria-pressed="'+(state.trackingFriend===id)+'"','friend-habitat-button'):''}
+        ${!befriended&&Object.hasOwn(friendHabitats,id)?action('Visit '+spec.place,'visit-friend:'+id,'map','','small-action'):''}</div>
         ${level?`<div class="friend-xp"><span>Level ${level.level}</span>${level.next?
           `<progress value="${level.current}" max="${level.next}" aria-label="XP to next level"></progress><small>${level.current}/${level.next} XP</small>`:'<small>Max level</small>'}</div>`:''}
         ${friendStage(state,id)>0?`<small>Stage ${friendStage(state,id)+1} · ${species[id].name} line</small>`:''}

@@ -137,6 +137,9 @@ kbd {display:inline-flex;justify-content:center;align-items:center;font:800 10px
 .drawer header p,.dialog-head small {color:#786950;font-size:11px;font-weight:800;margin-top:2px}
 .drawer .close,.dialog .close {margin-left:auto;width:33px;height:33px;flex-shrink:0;box-shadow:none;border-color:#e8dac1}
 .panel-body {padding:14px 16px 16px;overflow:auto;scrollbar-color:#cfbd9f #f8eedb;scrollbar-width:thin}
+.drawer[data-panel="bag"] {width:min(560px,100%)}
+.drawer[data-panel="bag"] .tab-row {flex-wrap:wrap}
+.drawer[data-panel="bag"] .tab-row button {min-height:36px;white-space:nowrap}
 .tab-row {display:flex;gap:6px;margin-bottom:11px}
 .tab-row button {border:1px solid #e2d5bb;border-radius:20px;background:#fff7e8;padding:5px 11px;color:#5c6147;font-weight:800;font-size:11px}
 .tab-row button[aria-pressed="true"] {background:#5c7958;border-color:#5c7958;color:#fff5df}

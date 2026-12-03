@@ -1,5 +1,5 @@
 import {garmentDisplay,paintGarmentArt} from './garment-gallery.js';
-import {mapPlacements} from './map-placement.js';
+import {findBanditCamp,mapPlacements} from './map-placement.js';
 import {mountAeriePortalArt} from './aerie-portal-art.js';
 import * as T from 'three';
 import {animate,buildPiece,creature,person,part,material} from './models.js';
@@ -24,7 +24,7 @@ import {nearbyLoot,pickUpLoot} from './loot.js';
 import {landmarkPoint,newRegions} from './new-regions.js';
 import {createLootArt} from './loot-art.js';
 import {findItemTarget,trackingDistance} from './item-tracking.js';
-import {findQuestTarget,trackingSelection} from './quest-tracking.js';
+import {findBountyTarget,findFriendTarget,findQuestTarget,trackingSelection} from './quest-tracking.js';
 import {connectTrail,createItemTrail,trailPath} from './item-trail.js';
 import {regionalRoomById,regionalRoomsFor,townServiceAt,townWater} from './town-data.js';
 import {populateTown} from './towns.js';
@@ -303,7 +303,7 @@ export function createWorld(container,state,callback) {
         const name=makeLabel(labels,'Santa','✦');
         name.classList.add('santa-name');
         scene.add(look.group,parcels);
-        santaActors.push({look,parcels,name,x,z});
+        santaActors.push({stopId:stop.id,look,parcels,name,x,z});
       }
     }
     updateSantas(elapsed,0);
@@ -362,12 +362,26 @@ export function createWorld(container,state,callback) {
   let tracking=null,trackedSource=null,trailRoute=null,trailChecked=-1;
   const livePosition=actor=>actor?{x:actor.x,z:actor.z}:null;
 
+  const creaturePosition=id=>livePosition(wild.find(a=>a.id===id));
+  const remoteCamps=new WeakMap();
+  function campPosition(location){
+    if(location.realm===realm) return combat.campAt(location);
+    if(!remoteCamps.has(location)){
+      const terrain=stream.terrain[location.realm];
+      remoteCamps.set(location,findBanditCamp(location.realm,location,terrain?.walkable??valleyWalkable));
+    }
+    return remoteCamps.get(location);
+  }
   function trackingTarget(){
     if(tracking?.kind==='quest') return findQuestTarget(state,tracking.id,{resources,
-      resident:id=>livePosition(agents.find(a=>a.data.id===id)),
-      creature:id=>livePosition(wild.find(a=>a.id===id))
+      resident:id=>livePosition(agents.find(a=>a.data.id===id)),creature:creaturePosition
     });
-    return tracking?findItemTarget(state,tracking.id,resources):null;
+    if(tracking?.kind==='friend') return findFriendTarget(state,tracking.id,{
+      creature:creaturePosition,santa:id=>livePosition(santaActors.find(a=>a.stopId===id)),camp:campPosition
+    });
+    if(tracking?.kind==='bounty') return findBountyTarget(tracking.id,campPosition);
+    const target=tracking?findItemTarget(state,tracking.id,resources):null;
+    return target?.kind==='bounty'?findBountyTarget(target.id,campPosition):target;
   }
 
   function syncTracking(){
@@ -394,6 +408,11 @@ export function createWorld(container,state,callback) {
   }
 
   function updateItemTrail(t){
+    const selection=trackingSelection(state);
+    if(selection?.id!==tracking?.id||selection?.kind!==tracking?.kind){
+      const source=syncTracking();
+      callback.trackingTrail(tracking,source,source?.realm?trackingDistance(state,source):0);
+    }
     if(!tracking) return;
     trail.tick(t);
     const p=state.player,flight=state.transit?.mode==='fly';
@@ -1571,7 +1590,7 @@ export function createWorld(container,state,callback) {
       doorSignals.update(elapsed,p,camera);
       updateStoryMark(elapsed);
       homestead?.update?.();
-      combat.update(dt,{actor:player,buddy,camera,eligible:!building&&grounded});
+      combat.update(dt,{actor:player,buddy,camera,eligible:!building&&grounded&&!cameraRoom&&!(realm==='silvercoast'&&onMarigold(p.x,p.z))});
       lootArt.update(elapsed,p,camera,combat.isFighting());
       updateItemTrail(elapsed);
       landscape.update(elapsed,p,state.time);

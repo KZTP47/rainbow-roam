@@ -3,6 +3,7 @@ import {animate,part,branch,creature} from './models.js';
 import {human,disposeHuman} from './human.js';
 import {geography} from './overworld.js';
 import {leaveBanditLoot} from './loot.js';
+import {inTownSafeZone,findBanditCamp} from './map-placement.js';
 import {currentFriend} from './evolutions.js';
 
 const wanted=[
@@ -58,6 +59,12 @@ export const outlawStyle={
   rush:{hearts:6,speed:4.4,windup:.75,reach:3.4,damage:1.0,label:'Running slash'},
   bow:{hearts:7,speed:3.25,windup:1.13,reach:13,damage:1.0,label:'Arrow volley'}
 };
+export function hintForPoster(target){
+  return inTownSafeZone(target.realm,target.x,target.z,3)
+    ?' · Follow the camp marker beyond the town boundary.'
+    :' · '+target.clue;
+}
+
 export function normalizeBounties(raw){
   const captured=Object.fromEntries(Object.keys(raw?.captured??{}).filter(id=>isBandit(id)&&raw.captured[id]===true).map(id=>[id,true]));
   const a=raw?.abducted;
@@ -217,18 +224,31 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     const direction=compass[(Math.round(Math.atan2(where.x-p.x,p.z-where.z)/(Math.PI/4))+8)%8];
     return ' · '+direction+' '+Math.round(distance(p,where))+' m';
   }
+  const campSites=new WeakMap();
+  const outsideTown=(x,z)=>!inTownSafeZone(realm,x,z);
+  function campAt(location){
+    const cached=campSites.get(location);
+    if(!campSites.has(location)||cached&&!walkable(cached.x,cached.z))
+      campSites.set(location,findBanditCamp(realm,location,walkable));
+    return campSites.get(location);
+  }
+  function huntHint(location){
+    if(location.realm!==realm) return '';
+    const camp=campAt(location);
+    return camp?' · Camp outside town'+markDirection(camp):' · Scout the trails outside town';
+  }
   const hints=()=>{
     const missing=progress.abducted;
     const tracked=lookup[progress.target];
     if(missing) return 'Rescue '+(currentFriend(state,missing.pet)?.name??'your friend')+' · '+geography[missing.realm].title+
-      (missing.realm===realm?markDirection(missing):'');
+      huntHint(missing);
     if(tracked) return 'Wanted · '+tracked.name+' · '+geography[tracked.realm].title+
-      (tracked.realm===realm?markDirection(tracked):'');
+      huntHint(tracked);
     return '';
   };
   const setText=(element,text)=>{if(element.textContent!==text)element.textContent=text;};
   function encounterKind(e){
-    return e.mode==='raid'?'Companion thief':e.mode==='rescue'?'Bandit hideout':'Hostile bandit';
+    return e.mode==='rescue'?'Bandit hideout':e.mode==='raid'&&!e.data.anonymous&&state.active?'Companion thief':'Hostile bandit';
   }
   function hudUpdate(){
     const hunt=hints(),fighting=Boolean(enemy);
@@ -272,7 +292,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     direction.hidden=visible;
     if(visible){
       marker.style.left=(50+temp.x*50)+'%';marker.style.top=(50-temp.y*50)+'%';
-      setText(marker.querySelector('strong'),e.mode==='raid'?'Companion thief':'Hostile bandit');
+      setText(marker.querySelector('strong'),encounterKind(e));
       setText(marker.querySelector('small'),e.data.name);
       marker.dataset.phase=warning?'danger':'ready';
       marker.dataset.locked=String(lock);
@@ -307,16 +327,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     if(bow) bow.visible=false;
     if(shield) shield.visible=false;
   }
-  function walkPoint(x,z){
-    for(let j=0;j<18;j++){
-      const angle=j*2.39996,r=j*.43;
-      const xx=x+Math.sin(angle)*r,zz=z+Math.cos(angle)*r;
-      if(walkable(xx,zz)) return {x:xx,z:zz};
-    }
-    return null;
-  }
-  function start(data,location,mode){
-    const where=walkPoint(location.x,location.z);
+  function start(data,where,mode){
     if(!where) return;
     const profile=outlawStyle[data.style];
     const actor=banditModel(data);
@@ -350,7 +361,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       part(pen,'fine','#cac8aa',-.72,.84,.77,.092,.085,.09);
     }
     lock=true;
-    say(mode==='raid'?'Companion thief nearby':mode==='rescue'?'Your friend is close':'Wanted bandit sighted',
+    say(mode==='raid'?encounterKind(enemy)+' nearby':mode==='rescue'?'Your friend is close':'Wanted bandit sighted',
       data.name+' · '+data.title,mode==='raid'?'paw':'pin');
   }
   function spend(amount){
@@ -380,7 +391,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   function finish(){
     const {data,mode}=enemy, missing=progress.abducted;
     const rescue=missing?.bandit===data.id&&missing.realm===realm;
-    const bounty=!progress.captured[data.id]&&(mode==='bounty'||progress.target===data.id);
+    const bounty=!progress.captured[data.id]&&(mode==='bounty'||rescue&&progress.target===data.id);
     if(bounty){progress.captured[data.id]=true;progress.target=null;}
     if(rescue){
       state.active=state.companions.includes(missing.pet)?missing.pet:null;
@@ -498,7 +509,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       if(!isBandit(id)||progress.captured[id]) return false;
       if(enemy?.mode==='bounty'&&enemy.data.id!==id) clearEnemy();
       progress.target=id;
-      say('Bounty tracked',lookup[id].name+' · '+lookup[id].clue,'pin');hudUpdate();return true;
+      say('Bounty tracked',lookup[id].name+hintForPoster(lookup[id]),'pin');hudUpdate();return true;
     }
     if(verb==='untrack'){progress.target=null;hudUpdate();return true;}
     if(verb==='guard-off'){guard=guardHeld=false;return true;}
@@ -555,20 +566,28 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   }
   function advance(dt,buddy,eligible){
     relief=Math.max(0,relief-dt);
+    if(!outsideTown(p.x,p.z)){
+      if(enemy) clearEnemy();
+      return;
+    }
     if(!enemy&&eligible&&!state.transit&&relief<=0){
       const missing=progress.abducted;
       const wanted=lookup[progress.target];
-      if(missing?.realm===realm&&distance(p,missing)<25) start(lookup[missing.bandit],missing,'rescue');
-      else if(wanted?.realm===realm&&distance(p,wanted)<25) start(wanted,wanted,'bounty');
-      else if(realm!=='hogwarts'&&state.active&&!missing&&!(realm==='valley'&&Math.hypot(p.x,p.z-10)<45)){
+      const rescueCamp=missing?.realm===realm?campAt(missing):null;
+      const bountyCamp=wanted?.realm===realm?campAt(wanted):null;
+      if(rescueCamp&&distance(p,rescueCamp)<25) start(lookup[missing.bandit],rescueCamp,'rescue');
+      else if(bountyCamp&&distance(p,bountyCamp)<25) start(wanted,bountyCamp,'bounty');
+      else if(!missing){
         progress.raidClock+=dt;
-        if(progress.raidClock>24&&Math.random()<dt*(progress.raidClock>61?.6:.13)){
-          const local=BANDITS.filter(b=>b.realm===realm&&!progress.captured[b.id]);
-          const candidate=local[Math.floor(Math.random()*local.length)];
-          if(candidate){
-            const yaw=p.yaw+Math.PI+(Math.random()-.5)*2.0;
-            start(candidate,{x:p.x+8*Math.sin(yaw),z:p.z+8*Math.cos(yaw)},'raid');
-          }
+        const threshold=state.active?24:48;
+        if(progress.raidClock>threshold&&Math.random()<dt*(progress.raidClock>threshold+37 ? .6 : .13)){
+          const local=BANDITS.filter(b=>b.realm===realm&&!progress.captured[b.id]&&b.id!==wanted?.id);
+          const pool=local.length?local:BANDITS.filter(b=>b.id!==wanted?.id);
+          const template=pool[Math.floor(Math.random()*pool.length)];
+          const raider=local.length?template:{...template,name:'Trail bandit',title:'Roadside ambusher',anonymous:true};
+          const yaw=p.yaw+Math.PI+(Math.random()-.5)*2.0;
+          const camp=findBanditCamp(realm,{x:p.x+8*Math.sin(yaw),z:p.z+8*Math.cos(yaw)},walkable,6,.8);
+          if(camp) start(raider,camp,'raid');
           progress.raidClock=0;
         }
       }
@@ -587,7 +606,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
         if(e.grab){
           if(buddy&&state.active&&aimGap<=2.7&&!progress.abducted){
             const stolen=state.active;state.active=null;
-            const hideout=walkPoint(e.data.x,e.data.z)??{x:e.x,z:e.z};
+            const hideout=(e.data.realm===realm?campAt(e.data):null)??{x:e.x,z:e.z};
             progress.abducted={pet:stolen,bandit:e.data.id,realm,x:hideout.x,z:hideout.z};
             clearEnemy();relief=13;
             say((currentFriend(state,stolen)?.name??'Your friend')+' was taken','Follow the rescue trail shown on the bounty board.','paw');
@@ -603,7 +622,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
         e.attackWait=Math.max(e.attackWait,1.15+Math.random()*.4);
       }
     }else if(e.stun<=0){
-      const raiding=e.mode==='raid'&&buddy&&state.active&&!progress.abducted;
+      const raiding=e.mode==='raid'&&!e.data.anonymous&&buddy&&state.active&&!progress.abducted;
       if(e.attackWait<=0&&raiding&&distance(buddy,e)<2.35){
         e.grab=true;windUp(e,1.29,grabWarning,buddy);
       }else if(e.attackWait<=0&&gap<e.profile.reach-.25&&(!raiding||gap<1.95)){
@@ -615,7 +634,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
           const speed=e.profile.speed*dt,c=flatAngle(e,chase);
           for(const dir of [c,c+.64,c-.64]){
             const x=e.x+Math.sin(dir)*speed,z=e.z+Math.cos(dir)*speed;
-            if(walkable(x,z)){e.x=x;e.z=z;break;}
+            if(outsideTown(x,z)&&walkable(x,z)){e.x=x;e.z=z;break;}
           }
         }
       }
@@ -696,7 +715,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     guard=guardHeld=false;queued=null;
   }
   return{
-    action,update,moveMultiplier,movementImpulse,
+    action,update,moveMultiplier,movementImpulse,campAt,
     direction(angle){steer=angle;},
     aim(angle){aim=angle;},
     get target(){return lock?enemy:null;},

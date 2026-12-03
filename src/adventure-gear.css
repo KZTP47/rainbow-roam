@@ -95,11 +95,13 @@
   margin-top:.76rem;padding-top:.7rem;border-top:1px solid #fff4ea35;font-size:.81rem;color:#ffe9e4;}
 .fashion-reference small {font-size:.72rem;font-weight:900;color:#f5d6a5;}
 .fashion-reference span {display:block;margin-top:.11rem;line-height:1.28;}
-.fashion-reference a {display:inline-flex;align-items:center;min-height:34px;color:#ffe5bd;text-decoration:underline;
-  text-underline-offset:3px;font-weight:900;}
+.fashion-reference a {display:inline-flex;align-items:center;justify-content:center;gap:.28rem;min-height:34px;
+  padding:.25rem .62rem;border:1px solid #d5ab79;border-radius:8px;color:#fff4de;background:#584159;font-weight:900;}
+.fashion-reference a:hover {background:#70536f;}
+.fashion-reference a span {display:inline;margin:0;}
 .fashion-reference a:focus-visible {outline:2px solid #ffbdde;outline-offset:3px;border-radius:4px;}
 .classic-garment-card {display:grid;align-content:start;min-width:0;background:#fff8eb;border:1px solid #e2cbbb;border-radius:.72rem;}
 .classic-garment-card>button {border:none;background:none;border-radius:.68rem;}
 .fashion-reference.compact {padding:.1rem .49rem .3rem;margin:0;color:#685269;}
 .fashion-reference.compact small {color:#6b526a;font-weight:700;line-height:1.25;}
-.fashion-reference.compact a {color:#5f3e72;min-height:28px;}
+.fashion-reference.compact a {color:#5f3e72;background:#f9edf5;border-color:#d6b8d2;min-height:29px;}
