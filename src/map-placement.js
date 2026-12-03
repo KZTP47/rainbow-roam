@@ -1,0 +1,100 @@
+import {townsByPlace,townPavement,regionalRoomsFor,regionalRoomById} from './town-data.js';
+import {rooms,roomPoint} from './spirehaven-rooms.js';
+import {home,homesteadLayout} from './homestead.js';
+import {aeriePortalsIn} from './aerie-portals.js';
+import {realmRegions} from './horizons.js';
+import {dungeonEntrances} from './dungeons.js';
+
+export const valleyHouses=[
+  [-8,-15,.1,'#aa788f','#ffe0a4',1.07],
+  [7,-17,-.22,'#cc817d','#f9dcac',.91],
+  [-3,-23,.14,'#6c9f9e','#ffda9d',.88],
+  [-13,-8,.33,'#aa829c','#f4cba1',.72],
+  [-28,-16,.31,'#8e789f','#fbe2af',.76],
+  [-5,36,-.14,'#d49970','#ffdfad',.83],
+  [36,-45,.24,'#8289ad','#e7d4aa',.74]
+];
+
+export function footprint({x,z,width,depth,yaw=0}){
+  return {x,z,halfX:width/2,halfZ:depth/2,c:Math.cos(yaw),s:Math.sin(yaw)};
+}
+
+export function containsFootprint(area,x,z,margin=0){
+  const dx=x-area.x,dz=z-area.z;
+  return Math.abs(area.c*dx-area.s*dz)<=area.halfX+margin&&
+    Math.abs(area.s*dx+area.c*dz)<=area.halfZ+margin;
+}
+
+export function overlapsFootprint(first,second,margin=0){
+  const dx=second.x-first.x,dz=second.z-first.z;
+  const radius=(area,x,z)=>area.halfX*Math.abs(area.c*x-area.s*z)+area.halfZ*Math.abs(area.s*x+area.c*z);
+  for(const [x,z] of [[first.c,-first.s],[first.s,first.c],[second.c,-second.s],[second.s,second.c]]){
+    const gap=Math.abs(dx*x+dz*z)-radius(first,x,z)-radius(second,x,z);
+    if(gap>margin)return false;
+  }
+  return true;
+}
+
+function buildingFootprint(building){
+  const {kind,width,depth}=building;
+  // Floor, roof overhangs and the front step or market canopy reserve one continuous area.
+  const forward=kind==='market'?.70:.33;
+  const [x,z]=roomPoint({...building,yaw:building.yaw??0},0,forward);
+  return footprint({...building,x,z,width:width+.64,depth:depth+2*forward+.64});
+}
+
+export function buildingFootprints(realm){
+  const towns=Object.values(townsByPlace).filter(town=>town.realm===realm);
+  const buildings=towns.flatMap(town=>town.buildings.map(buildingFootprint));
+  const interiors=realm==='silverrun'?rooms:regionalRoomsFor(realm);
+  for(const room of interiors){
+    // A town shell and its cutaway interior share the same footprint.
+    if(towns.some(town=>town.buildings.some(building=>regionalRoomById(building.stop?.id)===room)))continue;
+    buildings.push(buildingFootprint(room));
+  }
+  if(realm==='valley'){
+    for(const [x,z,yaw,,,size] of valleyHouses)buildings.push(footprint({x,z,yaw,width:6.05*size,depth:5.72*size}));
+    buildings.push(footprint({...home,width:7.7,depth:5.7}));
+    for(const room of Object.values(homesteadLayout))buildings.push(footprint({
+      x:home.x+room.x,z:home.z+room.z,width:room.halfWidth*2+.45,depth:room.halfDepth*2+.45
+    }));
+  }
+  return buildings;
+}
+
+function publicStructures(realm){
+  const caves=dungeonEntrances.filter(cave=>cave.realm===realm).map(cave=>{
+    const [x,z]=roomPoint({...cave,yaw:cave.yaw??0},0,-1.7);
+    return footprint({...cave,x,z,width:7.1,depth:6.7});
+  });
+  const gates=realm==='valley'?[[5,14]]:realm==='hogwarts'?[[-5,19]]:
+    realmRegions(realm).map(([,place])=>place.gate??[place.x-6,place.z+6]);
+  return [...caves,...gates.map(([x,z])=>footprint({x,z,width:3.26,depth:2.30}))];
+}
+
+export function portalFootprint({x,z}){
+  return footprint({x,z:z+.53,width:3.18,depth:3.30});
+}
+
+export function mapPlacements(realm){
+  const buildings=[...buildingFootprints(realm),...publicStructures(realm)];
+  const clearEndpoint=(id,endpoint,foundations)=>{
+    const area=portalFootprint(endpoint);
+    const neighbors=aeriePortalsIn(endpoint.realm).filter(portal=>portal.id!==id).map(portalFootprint);
+    return [...foundations,...neighbors].every(solid=>!overlapsFootprint(area,solid,.24));
+  };
+  const portals=aeriePortalsIn(realm).filter(portal=>
+    clearEndpoint(portal.id,portal,buildings)&&
+    clearEndpoint(portal.id,portal.destination,[...buildingFootprints(portal.destination.realm),...publicStructures(portal.destination.realm)])
+  ).map(portal=>({...portal,area:portalFootprint(portal)}));
+  const surfaces=[...buildings,...portals.map(portal=>portal.area)];
+  const paved=Object.values(townsByPlace).filter(town=>town.realm===realm).flatMap(townPavement)
+    .map(([x,z,width,depth])=>footprint({x,z,width,depth}));
+  const scenery=[...surfaces,...paved];
+  return {
+    portals,
+    clearScenery:(x,z,margin=.30)=>!scenery.some(area=>containsFootprint(area,x,z,margin)),
+    clearPortal:(x,z,margin=0)=>!portals.some(({area})=>containsFootprint(area,x,z,margin)),
+    clearConstruction:(x,z,size)=>!surfaces.some(area=>overlapsFootprint(footprint({x,z,width:size,depth:size}),area,.12))
+  };
+}

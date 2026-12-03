@@ -1,3 +1,6 @@
+import {garmentDisplay,paintGarmentArt} from './garment-gallery.js';
+import {mapPlacements} from './map-placement.js';
+import {mountAeriePortalArt} from './aerie-portal-art.js';
 import * as T from 'three';
 import {animate,buildPiece,creature,person,part,material} from './models.js';
 import {populate,resourceModel,homes,batchStatic,terrainHeight as valleyHeight,walkable as valleyWalkable,lakeValue} from './landscape.js';
@@ -5,6 +8,8 @@ import {horizonResource,horizonTerrain,populateHorizon,travelArch,voyageGate} fr
 import {wards,relayPosts} from './city-wards.js';
 import {atlas,homeland,horizonResources,realmRegions} from './horizons.js';
 import {skyLight,sunDirection} from './daylight.js';
+import {storySpot,storyStep} from './story-trails.js';
+import {advanceClock,fitToRide,isNight} from './adventure-gear.js';
 import {human,disposeHuman} from './human.js';
 import {dailyActivity,residentRoutine,workTools,workPose,playStyle,playPosition} from './residents.js';
 import {blackLake,campusSigns} from './castle.js';
@@ -13,7 +18,7 @@ import {canFly,geography,worldPoint,regionPoint,groundRealmAt,nearestGround,worl
 import {traveler} from './traveler.js';
 import {marketStalls} from './market.js';
 
-import {home as cloverCottage,extensions,homesteadDoorHalfWidth,homesteadLayout,homesteadServicePoint,propertyArea,propertyDoors,towerDoorZ,wizardTowerPoint} from './homestead.js';
+import {home as cloverCottage,extensions,homesteadDoorHalfWidth,homesteadLayout,homesteadServicePoint,propertyArea,propertyArrival,propertyDoors,towerDoorZ,wizardTowerPoint} from './homestead.js';
 import {createCombat} from './combat.js';
 import {nearbyLoot,pickUpLoot} from './loot.js';
 import {landmarkPoint,newRegions} from './new-regions.js';
@@ -24,7 +29,7 @@ import {connectTrail,createItemTrail,trailPath} from './item-trail.js';
 import {regionalRoomById,regionalRoomsFor,townServiceAt,townWater} from './town-data.js';
 import {populateTown} from './towns.js';
 import {icon} from './icons.js';
-import {items,species,wildlife,villagers,resourceSpots,regionAt} from './content.js';
+import {items,species,wildlife,villagers,resourceSpots,regionAt,regions} from './content.js';
 import {currentFriend,friendStage} from './evolutions.js';
 import {inRiver,riverLevel,silverrunWalls,spirehavenCitizens} from './silverrun.js';
 import {coastRiverY,inCoastRiver,pierAt,seaHeight} from './silvercoast.js';
@@ -39,7 +44,7 @@ import {homesteadItem} from './homestead-art.js';
 import {santaPosition,santaStops} from './christmas-stops.js';
 
 const GRID=1.2;
-const wildEncounterRange=9;
+const wildEncounterRange=13;
 const TAU=Math.PI*2;
 const SCALE_MAX=1.5;
 const v=new T.Vector3();
@@ -103,7 +108,8 @@ export function createWorld(container,state,callback) {
       light.layers.disable(0);indoorLayers(light);scene.add(light);
     }
   }
-  const landscape=valley?populate(scene):populateHorizon(scene,realm,land,state);
+  const placements=mapPlacements(realm);
+  const landscape=valley?populate(scene,placements):populateHorizon(scene,realm,land,state,false,land.places,placements);
   const doorSignals=createDoorSignals(scene);
   const ward=wards[realm];
   let relayIndex=0,relayDeadline=0,lastRelayText='';
@@ -138,6 +144,33 @@ export function createWorld(container,state,callback) {
     relayHud.hidden=false;
   }
   const caves=dungeonEntrances.filter(entry=>entry.realm===realm);
+  const trailMarker=new T.Group();
+  const trailGem=part(trailMarker,'diamond',material('#ffca68',{emissive:'#ffb83d',emissiveIntensity:.70}),0,1.14,0,.24,.34,.24);
+  part(trailMarker,'cyl','#875e75',0,.22,0,.32,.40,.32);
+  part(trailMarker,'cyl','#edd2a1',0,.47,0,.35,.10,.35);
+  trailMarker.visible=false;scene.add(trailMarker);
+  let storyToken,trailSpot=null;
+  function storyTarget(){
+    const step=storyStep(state);
+    if(step?.type==='talk')return agents.find(a=>a.data.id===step.id);
+    if(step?.type==='dungeon'){
+      const cave=caves.find(item=>item.id===step.cave);
+      if(cave){const [x,z]=cavePoints(cave,0,1.74);return {x,z};}
+    }
+    if(step?.token!==storyToken){
+      storyToken=step?.token;
+      trailSpot=storySpot(state,realm,(x,z)=>clearPath(x,z,playerFloor(x,z))&&(realm==='sky'||waterSurface(x,z)===null));
+    }
+    return trailSpot;
+  }
+  function updateStoryMark(time){
+    const target=storyTarget();
+    trailMarker.visible=Boolean(target?.step&&Math.hypot(target.x-state.player.x,target.z-state.player.z)<45);
+    if(!trailMarker.visible)return;
+    trailMarker.position.set(target.x,terrainHeight(target.x,target.z),target.z);
+    trailGem.position.y=.99+Math.sin(time*2.7)*.13;
+    trailGem.rotation.y=time*1.35;
+  }
   for(const cave of caves){
     drawCave(scene,cave,terrainHeight);
     const [x,z]=cavePoints(cave,0,1.42);
@@ -169,7 +202,7 @@ export function createWorld(container,state,callback) {
   const stream=streamLandscape(scene,realm,state);
   const homestead=callback.makeHomestead?.(scene,realm,terrainHeight);
   const altitude=geography[realm].altitude??0;
-  let flightMount=null,mountId=null,mountStage=0,landing=false;
+  let flightMount=null,mountId=null,mountStage=0,mountFlying=false,landing=false;
   const kite=new T.Group();
   scene.add(kite);kite.visible=false;
   for(const side of [-1,1]){
@@ -183,6 +216,8 @@ export function createWorld(container,state,callback) {
   if(valley) travelArch(scene,terrainHeight,...voyageGate(realm,atlas[realm].entry));
   const regionsHere=valley?[]:realmRegions(realm);
   const gates=(valley?[[atlas[realm].entry]]:regionsHere).map(([id])=>voyageGate(realm,id));
+  const aeriePortals=placements.portals;
+  const portalArt=mountAeriePortalArt(scene,aeriePortals,terrainHeight);
   const stores=marketStalls(realm);
   const landmarks=regionsHere.flatMap(([id,r])=>r.marker?[{id,name:r.name,point:r.marker}]:[]);
 
@@ -203,10 +238,12 @@ export function createWorld(container,state,callback) {
   let buddy=null,buddyId=null,buddyStage=0,followTarget=null;
   let building=false,selected=null,rotation=0,preview=null,previewType=null;
   let elapsed=0,lastFrame=0,prevUi=0,prevSun=0,freeLookUntil=0;
-  let keys=new Set(),gesture=null, mouseAim=false,wildClick=false,gamepad=null;
+  let keys=new Set(),gesture=null, mouseAim=false,wildTap=null,gamepad=null;
   const target=new T.Vector3(),ideal=new T.Vector3();
   const ray=new T.Raycaster(),screen=new T.Vector2(0,0),pointer=new T.Vector2(0,0);
   const wildRay=new T.Raycaster();
+  const wildBounds=new T.Box3(),wildCenter=new T.Vector3(),wildAim=new T.Vector2();
+  const wildHits=[];
   const blockMap=new Map();
   const parcelGeometry=new T.BoxGeometry(1.195,1.2,1.195);
   const proxyMat=new T.MeshBasicMaterial({visible:false});
@@ -249,7 +286,7 @@ export function createWorld(container,state,callback) {
     if(christmasActive===value) return;
     christmasActive=value;
     if(value&&santaActors.length===0){
-      const inTown=(x,z)=>safeGround(x,z)&&!roomAt(x,z)&&!homestead?.blocks?.(x,z)&&
+      const inTown=(x,z)=>safeGround(x,z)&&placements.clearScenery(x,z,1.20)&&!roomAt(x,z)&&!homestead?.blocks?.(x,z)&&
         (realm==='sky'||waterSurface(x,z)===null);
       for(const stop of santaStops){
         if(stop.realm!==realm) continue;
@@ -312,7 +349,7 @@ export function createWorld(container,state,callback) {
     return [];
   });
   const resources=(valley?resourceSpots:horizonResources[realm]).flatMap(([id,x,z],i)=>{
-    if(!safeGround(x,z)||(valley&&Math.hypot(x,z-10)<2.9)||residents.some(v=>Math.hypot(x-v.x,z-v.z)<1.25)) return [];
+    if(!safeGround(x,z)||!placements.clearScenery(x,z,.45)||(valley&&Math.hypot(x,z-10)<2.9)||residents.some(v=>Math.hypot(x-v.x,z-v.z)<1.25)) return [];
     const model=(valley?null:horizonResource(realm,id,i*.4))??resourceModel(id,i*.4);
     model.position.set(x,terrainHeight(x,z)-.01,z);
     model.rotation.y=i*2.399;
@@ -434,6 +471,7 @@ export function createWorld(container,state,callback) {
   function blockKey(x,z,level) {return x+','+z+','+level;}
   function blockBase(x,z,level) {return terrainHeight(x*GRID,z*GRID)+level*GRID;}
   function placeBlock(data) {
+    storyToken=null;
     const {type,x,z,level,turn}=data;
     const display=buildPiece(type);
     display.position.set(x*GRID,blockBase(x,z,level),z*GRID);
@@ -447,6 +485,7 @@ export function createWorld(container,state,callback) {
     blockMap.set(blockKey(x,z,level),{data,display,proxy});
   }
   function removeBlock(data) {
+    storyToken=null;
     const key=blockKey(data.x,data.z,data.level), object=blockMap.get(key);
     if(object) {
       scene.remove(object.display,object.proxy);
@@ -501,16 +540,22 @@ export function createWorld(container,state,callback) {
     return studio;
   }
 
-  function drawOutfit(canvas,framing) {
+  function drawOutfit(canvas,framing,preview) {
     if(contextLost || !canvas) return;
     const studio=portraitStudio(new T.Color('#e9e0ec'));
-    const avatar=traveler(state.look);
+    const look=preview?{...state.look,clothing:preview}:state.look;
+    const avatar=traveler(look);
+    avatar.garmentEffect?.(3.70);
     avatar.group.rotation.y=-.22;
     studio.add(avatar.group);
     const lens=new T.PerspectiveCamera(32,canvas.width/canvas.height,.1,30);
     if(framing==='face'){
       const center=state.look.morph===3?1.50:1.91;
       lens.position.set(.12,center+.04,state.look.morph===3?2.15:1.74);
+      lens.lookAt(0,center,.02);
+    }else if(framing==='garment'){
+      const center=[1.20,1.22,1.20,.91,.80,1.25][look.morph];
+      lens.position.set(.12,center+.02,2.50);
       lens.lookAt(0,center,.02);
     }else{
       lens.position.set(.08,1.34,4.77);
@@ -521,6 +566,42 @@ export function createWorld(container,state,callback) {
     }finally{
       disposeHuman(avatar.group);
     }
+  }
+
+  const garmentPictures=new Map();
+  function drawGarment(canvas,id,back=false){
+    if(contextLost||!canvas)return;
+    const key=id+'/'+canvas.width+(back?'/back':'');
+    let art=garmentPictures.get(key);
+    if(!art){
+      const display=garmentDisplay(id,back);
+      if(!display)return;
+      const {model,item}=display;
+      const studio=new T.Scene();
+      const ambient=new T.HemisphereLight('#fff0df','#b7a4d5',1.22);studio.add(ambient,model);
+      const keyLight=new T.DirectionalLight('#fff0dd',2.45);keyLight.position.set(-2,3,3);studio.add(keyLight);
+      const rim=new T.DirectionalLight('#dfc7ff',1.55);rim.position.set(1,2,-2);studio.add(rim);
+      const fill=new T.DirectionalLight('#d9efff',.75);fill.position.set(4,-1,3);studio.add(fill);
+      const bounds=new T.Box3().setFromObject(model),center=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+      const layer=document.createElement('canvas');
+      layer.width=canvas.width;layer.height=canvas.height;
+      const ratio=layer.width/layer.height;
+      const span=Math.max(size.y,size.x/ratio)*.64+.023;
+      const lens=new T.OrthographicCamera(-span*ratio,span*ratio,span,-span,.1,20);
+      lens.position.copy(center).add(new T.Vector3(.05,.46,4.7));
+      lens.lookAt(center);
+      const alpha=renderer.getClearAlpha();
+      renderer.setClearAlpha(0);
+      try{drawPortrait(layer,studio,lens);}
+      finally{renderer.setClearAlpha(alpha);disposeHuman(model);}
+      art=document.createElement('canvas');
+      art.width=layer.width;art.height=layer.height;
+      paintGarmentArt(art,layer,item,id);
+    }
+    garmentPictures.delete(key);garmentPictures.set(key,art);
+    if(garmentPictures.size>51)garmentPictures.delete(garmentPictures.keys().next().value);
+    canvas.getContext('2d').drawImage(art,0,0);
+    canvas.dataset.garmentPainted='true';
   }
 
   function figurePicture(group,color){
@@ -750,10 +831,23 @@ export function createWorld(container,state,callback) {
     return false;
   }
 
+  function ridingAllowed() {
+    return !state.transit&&!insideRoom()&&!cameraRoom&&!homestead?.inside?.(state.player.x,state.player.z)&&
+      !combat.isFighting()&&(realm==='sky'||waterSurface(state.player.x,state.player.z)===null)&&!building;
+  }
+
+  function ride(id) {
+    if(state.riding===id){state.riding=null;return true;}
+    if(!fitToRide(state,id,species)||!grounded||!ridingAllowed()) return false;
+    state.active=id;state.riding=id;
+    return true;
+  }
+
   function toggleFlight(){
     if(!active||paused||building||insideRoom()||homestead?.inside?.(state.player.x,state.player.z)) return;
     if(coastal&&state.player.belowDeck&&!state.transit) return;
     if(state.transit?.mode==='fly'){landing=!landing;return;}
+    state.riding=null;
     const owned=state.companions.includes(state.active)&&canFly(currentFriend(state,state.active));
     state.transit={mode:'fly',y:y+1.2,mount:owned?state.active:null};
     landing=false;
@@ -763,6 +857,7 @@ export function createWorld(container,state,callback) {
   function movePlayer(dt,t) {
     const p=state.player;
     const zBefore=p.z;
+    if(state.riding&&(state.riding!==state.active||!ridingAllowed())) state.riding=null;
     const flight=state.transit?.mode==='fly',swim=state.transit?.mode==='swim';
     let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
     let z=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);
@@ -774,7 +869,7 @@ export function createWorld(container,state,callback) {
     if(moving) {
       const length=Math.max(1,Math.hypot(x,z));
       const boost=keys.has('shift')||gamepad?.sprint;
-      const speed=(flight?(state.transit.mount?(boost?29:20):(boost?24:16)):swim?(boost?7:5):insideRoom()?3.55:boost?8.1:5.2)*dt*(state.transit?1:combat.moveMultiplier());
+      const speed=(flight?(state.transit.mount?(boost?29:20):(boost?24:16)):swim?(boost?7:5):state.riding?(boost?11:8):insideRoom()?3.55:boost?8.1:5.2)*dt*(state.transit?1:combat.moveMultiplier());
       x=x/length*speed;z=z/length*speed;
       const dx=x*cx+z*sx,dz=-x*sx+z*cx;
       if(tryDirection(p.x+dx,p.z,flight)) p.x+=dx;
@@ -825,7 +920,7 @@ export function createWorld(container,state,callback) {
       if(!arrived&&realm!=='sky'&&owner&&owner!==realm) arrived=owner;
     } else if(realm!=='sky'&&surface!==null) {
       y=surface-1.24+Math.sin(t*5)*.045;
-      state.transit={mode:'swim',y};
+      state.riding=null;state.transit={mode:'swim',y};
       grounded=false;speedY=0;
     } else {
       state.transit=null;
@@ -860,19 +955,46 @@ export function createWorld(container,state,callback) {
     if(swimming){
       player.arms.forEach((arm,index)=>{arm.rotation.x=-.75+Math.sin(t*5.5+index*Math.PI)*.65;});
     }
-    const riding=inFlight?state.transit.mount:null;
-    if(riding&&(riding!==mountId||friendStage(state,riding)!==mountStage)){
-      if(flightMount) scene.remove(flightMount.group);
-      mountId=riding;mountStage=friendStage(state,riding);
-      flightMount=creature({...currentFriend(state,mountId),flight:true});
-      flightMount.group.scale.multiplyScalar(2.03);scene.add(flightMount.group);
+    if(player.tailRig&&!state.riding&&!state.transit?.mount){player.model.rotation.y=0;player.tailRig.rotation.z=0;}
+    const riding=inFlight?state.transit.mount:state.riding;
+    if(riding&&(riding!==mountId||inFlight!==mountFlying||friendStage(state,riding)!==mountStage)){
+      if(flightMount) {scene.remove(flightMount.group);disposeHuman(flightMount.group);}
+      mountId=riding;mountStage=friendStage(state,riding);mountFlying=inFlight;
+      flightMount=creature({...currentFriend(state,mountId),flight:inFlight});
+      const saddle=new T.Group();saddle.position.set(0,1.31,-.34);flightMount.model.add(saddle);
+      part(saddle,'fine','#923c58',0,.006,0,.53,.105,.43);
+      part(saddle,'fine','#e5b377',0,.048,0,.462,.093,.37);
+      part(saddle,'fine','#6e414b',0,.099,-.034,.39,.083,.310);
+      for(const side of [-1,1]){
+        part(saddle,'fine','#d6ae77',side*.472,-.093,-.035,.045,.147,.072);
+        part(saddle,'fine','#733b55',side*.487,-.217,-.035,.061,.041,.092);
+      }
+      scene.add(flightMount.group);
     }
-    if(flightMount) flightMount.group.visible=Boolean(inFlight&&state.transit.mount);
+    if(flightMount) flightMount.group.visible=Boolean(riding);
     if(flightMount?.group.visible){
-      flightMount.group.position.set(p.x,y-.66,p.z);flightMount.group.rotation.y=player.group.rotation.y;
-      animate(flightMount,t*1.7,true);
-      player.group.position.y+=.60;
-      for(const [i,leg] of player.legs.entries()){leg.rotation.x=-.52;leg.rotation.z=i===0?-.35:.35;}
+      const scale=(inFlight?1.92:1.55)+mountStage*.06;
+      const mountYaw=player.group.rotation.y,back=inFlight?.35:.49;
+      flightMount.group.scale.setScalar(scale);
+      flightMount.group.position.set(p.x,inFlight?y-1.42:y,p.z);
+      flightMount.group.rotation.y=mountYaw;
+      animate(flightMount,t*(inFlight?1.7:1.1),moving||inFlight);
+      const dolphin=state.look.morph===5;
+      const seat=flightMount.group.position.y+(1.46+flightMount.model.position.y)*scale;
+      const sideSeat=dolphin?.29:0;
+      player.group.position.set(p.x-Math.sin(mountYaw)*back+Math.cos(mountYaw)*sideSeat,
+        seat-(state.look.morph===3?.48:state.look.morph===4?.43:dolphin?.87:.87),
+        p.z-Math.cos(mountYaw)*back-Math.sin(mountYaw)*sideSeat);
+      player.model.position.y=0;
+      for(const [i,leg] of player.legs.entries()){
+        leg.rotation.x=state.look.morph===3?-.84:-.68;
+        leg.rotation.z=i===0?-.67:.67;
+      }
+      if(dolphin){
+        player.model.rotation.y=.48;
+        player.tailRig.rotation.x=.87;
+        player.tailRig.rotation.z=.92;
+      }else player.model.rotation.y=0;
       for(const arm of player.arms) arm.rotation.x=-.58;
     }
     player.angelWings?.forEach((wing,i)=>{
@@ -938,7 +1060,7 @@ export function createWorld(container,state,callback) {
     const angle=interior||shipDeck?Math.min(pitch,.22):building?Math.max(pitch,.37):inFlight?Math.max(pitch,.42):fighting?Math.max(pitch,.34+.13*meleeCamera):pitch;
     const horizontal=Math.cos(angle)*camDist;
     const sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
-    const shoulder=shipInterior?.29:interior?0:building?(aspect<.85?1.05:1.93):fighting?.76+2.15*meleeCamera:0;
+    const shoulder=shipInterior?.29:interior?0:building?(aspect<.85?1.05:1.93):fighting?.76+2.15*meleeCamera:state.riding?(aspect<.85?2.45:3.74):0;
     const cityCamera=inSpirehaven(p)&&!building;
     const structureCamera=(realm==='silvercoast'||cityCamera||walkInRooms.some(room=>Math.hypot(p.x-room.x,p.z-room.z)<22))&&!building;
     let fraction=1;
@@ -959,11 +1081,12 @@ export function createWorld(container,state,callback) {
     const height=y+1.37+Math.sin(angle)*camDist*Math.max(.56,fraction);
     const camX=p.x+sx*horizontal*fraction+sz*shoulder,camZ=p.z+sz*horizontal*fraction-sx*shoulder;
     ideal.set(camX,shipInterior?Math.min(height,marigold.deck-.30):Math.max(height,terrainHeight(camX,camZ)+1.65),camZ);
-    const lookAhead=interior?1.35:building?2.35:aspect<.85?1.75:3.25;
+    const lookAhead=interior?1.35:building?2.35:state.riding?1.45:aspect<.85?1.75:3.25;
     const lookUp=interior||building||fighting?0:Math.max(0,-pitch)*18;
     const lookHeight=(inFlight?-1.5:interior?1.43:building?.68:fighting?1.64:2.08)+lookUp+
       (cityCamera&&!inFlight?1.62*Math.min(1,fraction*2.4):0);
-    target.set(p.x-sx*lookAhead+sz*shoulder,y+lookHeight,p.z-sz*lookAhead-sx*shoulder);
+    const leadShoulder=state.riding?shoulder*.18:shoulder;
+    target.set(p.x-sx*lookAhead+sz*leadShoulder,y+lookHeight+(state.riding?.35:0),p.z-sz*lookAhead-sx*leadShoulder);
     if(opponent){
       const gap=Math.hypot(opponent.x-p.x,opponent.z-p.z);
       const reach=Math.min(gap*.34,3.7);
@@ -1034,7 +1157,7 @@ export function createWorld(container,state,callback) {
     }
     ball.visible=false;
     if(buddy){
-      buddy.look.group.visible=!state.transit||state.transit.mount!==buddyId;
+      buddy.look.group.visible=state.riding!==buddyId&&(!state.transit||state.transit.mount!==buddyId);
       buddy.shadow.visible=buddy.look.group.visible;
       const history=state.care[buddyId];
       const resting=history?.resting;
@@ -1112,6 +1235,19 @@ export function createWorld(container,state,callback) {
       return candidates.sort((a,b)=>a.d-b.d)[0]??null;
     }
     const candidates=[];
+    const trail=storyTarget();
+    if(trail?.step&&distance(trail.x,trail.z)<2.35)candidates.push({d:-2.7,kind:'story-object',
+      id:trail.step.token,label:trail.step.label,hint:'Story trail'});
+    const homeArea=valley&&propertyArea(p,realm,state.homestead);
+    const homeDecor=homeArea==='house'?state.homestead.decor:state.homestead.extensions[homeArea]?.decor;
+    if(homeDecor?.some(item=>item==='trailBed'||item==='cloudBed')&&distance(...propertyArrival(homeArea,state.homestead))<3.1)
+      candidates.push({d:-.96,kind:'sleep',label:'Rest at home',hint:isNight(state.time)?'Sleep until sunrise':'Come back at night'});
+    for(const {data,display} of blockMap.values()){
+      if(data.type!=='trailBed') continue;
+      const d=distance(display.position.x,display.position.z);
+      if(d<2.1&&Math.abs(display.position.y-y)<1.25) candidates.push({d:-1.6,kind:'sleep',label:'Rest in trail bed',
+        hint:isNight(state.time)?'Sleep until sunrise':'Come back at night'});
+    }
     if(ward){
       const target=course[relayIndex],[x,z]=relayPosts[target];
       if(distance(x,z)<3)candidates.push({d:-2,kind:'ward-relay',label:relayIndex?'Light the '+relayNames[target].toLowerCase():'Start the lantern run',
@@ -1157,9 +1293,9 @@ export function createWorld(container,state,callback) {
     for(const a of agents) {
       const d=distance(a.x,a.z);
       if(d<3.48){
-        const tracked=source?.kind==='quest-npc'&&source.id===a.data.id;
+        const tracked=trail?.data?.id===a.data.id||source?.kind==='quest-npc'&&source.id===a.data.id;
         candidates.push({d:tracked?-3:d<1.62?d*.12:d,kind:'npc',id:a.data.id,label:'Talk to '+a.data.name,
-          hint:tracked&&source.phase==='turn-in'?'Ready to turn in · '+tracking.title:a.activity+' · '+a.data.role});
+          hint:trail?.data?.id===a.data.id?'Story witness':tracked&&source?.phase==='turn-in'?'Ready to turn in · '+tracking.title:a.activity+' · '+a.data.role});
       }
     }
     if(christmasActive&&christmasDate().active&&!state.transit) for(const santa of santaActors){
@@ -1170,6 +1306,11 @@ export function createWorld(container,state,callback) {
       if(state.companions.includes(a.id)) continue;
       const d=distance(a.x,a.z);
       if(d<3.15) candidates.push({d:source?.kind==='creature'&&source.id===a.id?-3:d,kind:'wild',id:a.id,label:'Offer '+items[a.data.favorite][0].toLowerCase(),hint:a.data.name+' · '+(state.bonds[a.id]??0)+'/'+a.data.trust+' trust · Click or tap to challenge'});
+    }
+    if(!state.transit&&grounded)for(const portal of aeriePortals){
+      const d=distance(portal.x,portal.z),name=regions[portal.destination.place].name;
+      if(d<2.45)candidates.push({d:d*.14-.35,kind:'aerie-portal',portal,
+        label:'Enter portal to '+name,hint:'Aerie portal'});
     }
     for(const [x,z] of gates){
       const d=distance(x,z);
@@ -1199,7 +1340,7 @@ export function createWorld(container,state,callback) {
     for(const actor of [...agents,...wild,...santaActors]) {
       const wildActor=Boolean(actor.id);
       const d=Math.hypot(actor.x-p.x,actor.z-p.z);
-      if(paused||building||cameraRoom||!actor.look.group.visible||d>(wildActor?13:19)){
+      if(paused||building||cameraRoom||!actor.look.group.visible||d>(wildActor?wildEncounterRange:19)){
         actor.name.hidden=true;continue;
       }
       v.copy(actor.look.group.position);
@@ -1280,7 +1421,7 @@ export function createWorld(container,state,callback) {
     }
     const xx=place.x*GRID,zz=place.z*GRID;
     const below=place.level>0&&blockMap.get(blockKey(place.x,place.z,place.level-1));
-    const valid=place.level>=0&&place.level<=6&&safeGround(xx,zz)&&!roomAt(xx,zz)&&!(coastal&&onShip(xx,zz))
+    const valid=place.level>=0&&place.level<=6&&safeGround(xx,zz)&&placements.clearConstruction(xx,zz,GRID)&&!roomAt(xx,zz)&&!(coastal&&onShip(xx,zz))
       &&(place.level===0||below&&['plank','brick'].includes(below.data.type))
       &&!blockMap.has(blockKey(place.x,place.z,place.level))
       &&Math.hypot(xx-p.x,zz-p.z)>.94
@@ -1325,26 +1466,54 @@ export function createWorld(container,state,callback) {
     else if(!(state.inventory[selected]>0)) callback.blockError('Craft more at your bench first.');
   }
 
-  function wildPick(aim) {
+  function wildSurface(animal) {
+    let depth=Infinity;
+    animal.look.group.traverseVisible(mesh=>{
+      if(!mesh.isMesh||!mesh.layers.test(camera.layers)) return;
+      wildHits.length=0;
+      wildRay.intersectObject(mesh,false,wildHits);
+      if(wildHits.length) depth=Math.min(depth,wildHits[0].distance);
+    });
+    return depth;
+  }
+
+  function wildPick(aim,event) {
     if(!active||paused||building||contextLost||cameraRoom||state.transit||!grounded||combat.isFighting()) return null;
     const p=state.player;
-    wildRay.setFromCamera(aim,camera);
     wildRay.near=camera.near;
     wildRay.far=Infinity;
-    let closest=null,depth=Infinity;
-    const hits=[];
+    const padding=event.pointerType==='touch'?10:5;
+    const worldPaddingPerUnit=2*Math.tan(T.MathUtils.degToRad(camera.fov*.5))*padding/canvas.clientHeight;
+    let closest=null,depth=Infinity,fallback=null;
     for(const animal of wild){
-      if(state.companions.includes(animal.id)||Math.hypot(animal.x-p.x,animal.z-p.z)>wildEncounterRange) continue;
-      animal.look.group.traverseVisible(mesh=>{
-        if(!mesh.isMesh) return;
-        hits.length=0;
-        wildRay.intersectObject(mesh,false,hits);
-        if(hits.length&&hits[0].distance<depth){
-          closest=animal.id;depth=hits[0].distance;
-        }
-      });
+      const group=animal.look.group;
+      if(!group.visible||state.companions.includes(animal.id)||Math.hypot(animal.x-p.x,animal.z-p.z)>wildEncounterRange) continue;
+      wildRay.setFromCamera(aim,camera);
+      const hit=wildSurface(animal);
+      if(hit<depth){closest=animal.id;depth=hit;}
+      if(closest) continue;
+
+      const name=animal.name.hidden?null:animal.name.getBoundingClientRect();
+      const onName=Boolean(name&&event.clientX>=name.left&&event.clientX<=name.right&&
+        event.clientY>=name.top&&event.clientY<=name.bottom);
+      wildBounds.setFromObject(group).getCenter(wildCenter);
+      const worldPadding=camera.position.distanceTo(wildCenter)*worldPaddingPerUnit;
+      if(!onName&&!wildRay.ray.intersectsBox(wildBounds.expandByScalar(worldPadding))) continue;
+      // Check the model itself for occlusion even when the player clicked its label or outline.
+      wildCenter.project(camera);
+      wildAim.set(wildCenter.x,wildCenter.y);
+      wildRay.setFromCamera(wildAim,camera);
+      const surface=wildSurface(animal);
+      if(surface<Infinity&&(!fallback||(onName===fallback.onName?surface<fallback.depth:onName))){
+        fallback={id:animal.id,depth:surface,x:wildAim.x,y:wildAim.y,onName};
+      }
     }
-    if(!closest) return null;
+    if(!closest&&!fallback) return null;
+    if(closest) wildRay.setFromCamera(aim,camera);
+    else{
+      closest=fallback.id;depth=fallback.depth;
+      wildRay.setFromCamera(wildAim.set(fallback.x,fallback.y),camera);
+    }
 
     // The creature must be in front of terrain and opaque scenery or actors.
     wildRay.far=depth-.001;
@@ -1352,9 +1521,9 @@ export function createWorld(container,state,callback) {
     scene.traverseVisible(mesh=>{
       if(blocked||!mesh.isMesh||!mesh.layers.test(camera.layers)) return;
       if(mesh!==landscape.ground&&(!mesh.castShadow||!mesh.material.visible||mesh.material.transparent)) return;
-      hits.length=0;
-      wildRay.intersectObject(mesh,false,hits);
-      blocked=hits.length>0;
+      wildHits.length=0;
+      wildRay.intersectObject(mesh,false,wildHits);
+      blocked=wildHits.length>0;
     });
     return blocked?null:closest;
   }
@@ -1372,7 +1541,7 @@ export function createWorld(container,state,callback) {
     }
     if(!paused){
       elapsed+=dt;updateRelay();
-      state.time=(state.time+dt*.038)%24;
+      state.time=advanceClock(state.time,dt);
       if(gamepad){
         const [lookX,lookY]=gamepad.look;
         if(lookX||lookY){
@@ -1400,11 +1569,13 @@ export function createWorld(container,state,callback) {
       }
       cameraUpdate(dt);
       doorSignals.update(elapsed,p,camera);
+      updateStoryMark(elapsed);
       homestead?.update?.();
       combat.update(dt,{actor:player,buddy,camera,eligible:!building&&grounded});
       lootArt.update(elapsed,p,camera,combat.isFighting());
       updateItemTrail(elapsed);
       landscape.update(elapsed,p,state.time);
+      portalArt.update(elapsed);
       stream.update(state.time,elapsed);
       updateEffects(elapsed);
       const region=regionAt(p.x,p.z,realm);
@@ -1448,8 +1619,9 @@ export function createWorld(container,state,callback) {
   window.addEventListener('blur',()=>combat.action('guard-off'),options);
   canvas.addEventListener('pointerdown',e=>{
     if(!active||paused||gesture||e.button>2) return;
-    wildClick=false;
-    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,button:e.button};
+    wildTap=null;
+    const tapSlop=!building&&!combat.isFighting()&&e.button===0?(e.pointerType==='touch'?10:6):0;
+    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,button:e.button,tapSlop,dragging:false};
     canvas.setPointerCapture(e.pointerId);
   },options);
   function readPointer(e) {
@@ -1467,6 +1639,10 @@ export function createWorld(container,state,callback) {
     }
     if(!gesture||e.pointerId!==gesture.id||paused) return;
     const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+    if(gesture.tapSlop&&!gesture.dragging){
+      if(Math.hypot(dx,dy)<gesture.tapSlop) return;
+      gesture.dragging=true;
+    }
     gesture.x=e.clientX;gesture.y=e.clientY;gesture.travel+=Math.abs(dx)+Math.abs(dy);
     if(gesture.button===2||gesture.travel>3){
       state.player.yaw=(state.player.yaw-dx*.006)%TAU;
@@ -1476,7 +1652,7 @@ export function createWorld(container,state,callback) {
   },options);
   canvas.addEventListener('pointerup',e=>{
     if(!gesture||e.pointerId!==gesture.id) return;
-    const {button,travel}=gesture;
+    const {button,travel,tapSlop,dragging,x,y}=gesture;
     gesture=null;
     readPointer(e);
     if(travel>=6) return;
@@ -1484,14 +1660,17 @@ export function createWorld(container,state,callback) {
     else if(combat.isFighting()&&e.pointerType==='mouse'){
       if(button===0) combat.action('attack');
       if(button===2) combat.action('lock');
-    } else wildClick=button===0&&travel<=3&&Math.abs(pointer.x)<=1&&Math.abs(pointer.y)<=1;
+    } else if(tapSlop>0&&!dragging&&Math.hypot(e.clientX-x,e.clientY-y)<tapSlop&&Math.abs(pointer.x)<=1&&Math.abs(pointer.y)<=1){
+      wildTap=e;
+    }
   },options);
   canvas.addEventListener('click',e=>{
-    if(!wildClick||e.button!==0) return;
-    wildClick=false;
-    readPointer(e);
+    if(!wildTap||e.button!==0) return;
+    const tap=wildTap;
+    wildTap=null;
+    readPointer(tap);
     // Opening on pointerup makes touch browsers send the follow-up click to the new overlay.
-    const id=wildPick(pointer);
+    const id=wildPick(pointer,tap);
     if(id) callback.wildEncounter(id);
   },options);
   function cancelGesture(e){
@@ -1542,7 +1721,7 @@ export function createWorld(container,state,callback) {
       relayHud?.remove();cancelAnimationFrame(frameId);events.abort();
       for(const actor of [...agents,...wild,...santaActors]) actor.name.remove();
       scoutLabel.remove();
-      combat.destroy();lootArt.destroy();trail.destroy();
+      combat.destroy();lootArt.destroy();trail.destroy();portalArt.destroy();
       disposeHuman(scene);
       portraitTarget?.dispose();
       renderer.dispose();
@@ -1550,13 +1729,13 @@ export function createWorld(container,state,callback) {
       canvas.remove();
     },
     setActive(value) {active=value;combat.setActive(value);if(value) resetCamera();else {keys.clear();gamepad=null;}},
-    setPaused(value) {paused=value;combat.setPaused(value);needsRender=true;keys.clear();gesture=null;wildClick=false;gamepad=null;},
+    setPaused(value) {paused=value;combat.setPaused(value);needsRender=true;keys.clear();gesture=null;wildTap=null;gamepad=null;},
     setLost(value) {contextLost=value;needsRender=true;},
     setKey(key,on){if(on) keys.add(key);else keys.delete(key);},
     setGamepad(input){gamepad=input;if(input){mouseAim=false;combat.aim(null);}},
     clearKeys(){keys.clear();},
     jump(){if(active&&!paused&&grounded){grounded=false;speedY=7.0;}},
-    resetCamera,interaction,placeBlock,removeBlock,updateOutfit,drawOutfit,
+    drawGarment,ride,storyTarget,resetCamera,interaction,placeBlock,removeBlock,updateOutfit,drawOutfit,
     sproutPicture:spec=>figurePicture(creature(spec).group,spec.color),
     furniturePicture:gift=>figurePicture(homesteadItem(gift.id),gift.color),
     syncLighting(){updateLighting();needsRender=true;},

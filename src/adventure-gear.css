@@ -1,0 +1,105 @@
+.gear-group {border:1px solid #e6d6c9;border-radius:1rem;padding:.68rem;}
+.gear-group legend {padding:0 .4rem;color:#57404a;font-weight:800;}
+.gear-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 8rem),1fr));gap:.5rem;}
+.gear-grid button {display:flex;align-items:center;text-align:left;gap:.45rem;min-height:44px;background:#fff8eb;color:#543748;border:1px solid #e2cbbb;border-radius:.72rem;padding:.45rem;font:inherit;font-weight:800;}
+.gear-grid button[aria-pressed=true] {outline:2px solid #a85870;outline-offset:-2px;background:#f9e3df;}
+.gear-sample {width:1.55rem;height:1.55rem;flex:none;border-radius:50%;background:var(--cloth);border:4px solid var(--trim);box-shadow:0 0 0 1px #71526061;}
+.friend-xp {display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;font-size:.78rem;color:#5d4560;margin:.35rem 0;}
+.friend-xp progress {max-width:5rem;accent-color:#5a9383;}
+.dismount {position:absolute;justify-self:start;left:1.1rem;bottom:8.7rem;z-index:3;pointer-events:auto;}
+@media (max-width:690px){.dismount {bottom:13rem;left:.7rem;}}
+.story-cover {background:linear-gradient(115deg,color-mix(in srgb,var(--story-tint),#fff6e5 70%),#fff3df);}
+.story-select {display:grid;gap:.22rem;font-size:.81rem;font-weight:800;margin-left:auto;}
+.story-select select {max-width:13rem;min-height:40px;border:1px solid #cda8a1;border-radius:.64rem;background:#fffbef;color:#513744;padding:.3rem .6rem;}
+.story-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 16rem),1fr));gap:.75rem;margin:.75rem 0;}
+.story-card {display:grid;gap:.6rem;align-content:start;padding:.85rem;border:1px solid #e8d1c5;border-radius:1rem;background:#fff8ee;color:#4f3947;}
+.story-card header {display:grid;gap:.20rem;font-family:Fraunces,serif;font-size:1.16rem;}
+.story-card header span,.story-next {color:#824e64;font:800 .77rem Nunito,sans-serif;}
+.story-card p {margin:0;font-size:.86rem;}
+.story-card footer,.story-shortcuts {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;}
+.story-card footer small {flex-basis:100%;}
+.story-game {margin:0 auto;width:min(100%,33rem);padding:1rem;border-radius:1rem;background:#fff8ee;color:#4f3947;}
+.story-game h3,.story-game p {margin:.3rem 0 .70rem;}
+.story-signal {display:flex;flex-wrap:wrap;gap:.5rem;margin:.55rem 0;}
+.story-signal span {display:grid;place-items:center;gap:.3rem;min-width:3.5rem;padding:.45rem;background:#ecd9df;border-radius:.6rem;}
+.story-board {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;max-width:20rem;margin:.8rem auto;}
+.story-board button {min-height:3.5rem;display:grid;gap:.2rem;place-items:center;color:#5a3c48;background:#f5e1d3;border:1px solid #cda398;border-radius:.78rem;}
+.story-board button:enabled {outline:2px solid #b47859;outline-offset:-2px;}
+.story-board button[data-cell=wall] {background:#69586c;color:#fff2e0;}
+.story-board button[data-cell=route] {background:#d9ebe1;color:#2f6559;}
+.story-board button[data-cell=goal] {background:#f8df98;color:#61461a;}
+.story-progress {min-height:1.4rem;}
+@media (max-width:690px){.story-cover {flex-wrap:wrap;}.story-select {margin-left:0;}}
+
+.satchel-use {color:#624f58;font-size:.81rem;margin:.2rem 0;}
+.premium-wardrobe-overlay,.classic-wardrobe-overlay {padding:clamp(7px,2.4vw,25px);}
+.premium-wardrobe-drawer {width:min(1120px,100%);max-width:100%;}
+.classic-wardrobe-drawer {width:min(840px,100%);max-width:100%;}
+.premium-layout .wardrobe-tabs {margin-top:0;flex-wrap:wrap;}
+.premium-heading {display:grid;grid-template-columns:1fr minmax(65px,110px);align-items:center;margin:.45rem 0 .85rem;gap:.45rem;}
+.premium-heading h3 {margin:0;color:#505a46;}
+.premium-heading span {color:#755967;font-size:.81rem;font-weight:800;}
+.premium-heading progress {width:100%;accent-color:#77638f;}
+.premium-collections {display:flex;flex-wrap:wrap;gap:.34rem;margin-bottom:.75rem;}
+.premium-collections button {min-height:37px;border:1px solid #d6c3c4;border-radius:.65rem;background:#fff8ed;padding:.20rem .48rem;color:#614f60;font:800 .77rem Nunito,sans-serif;}
+.premium-collections button[aria-pressed=true] {background:#68587b;color:#fff4eb;border-color:#68587b;}
+.garment-workspace {display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1.30fr);gap:clamp(.65rem,1.8vw,1.4rem);align-items:start;}
+.garment-feature {position:sticky;top:.2rem;border:1px solid #72566d;border-radius:16px;overflow:hidden;background:#2c2035;color:#fff1e0;box-shadow:0 12px 26px #724c5e22;}
+.garment-stage {position:relative;background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--garment-accent),#28223c 57%),#191525 84%);aspect-ratio:680/548;isolation:isolate;}
+.garment-stage canvas {display:block;width:100%;height:100%;object-fit:contain;}
+.garment-try-on {background:#e9e0ec;}
+.garment-caption {padding:.78rem .93rem .95rem;}
+.garment-caption small {display:flex;align-items:center;gap:.35rem;color:#f5d6a5;font-weight:800;}
+.garment-caption h4 {margin:.27rem 0 .29rem;color:#fff2e4;font:600 clamp(1.38rem,2.7vw,2.22rem)/1.07 Fraunces,Georgia,serif;}
+.garment-caption p {margin:0;color:#eededc;font-size:.84rem;}
+.garment-actions {display:flex;flex-wrap:wrap;gap:.48rem;margin-top:.7rem;}
+.garment-actions .small-action {min-height:38px;border:1px solid #aa8795;background:#49364f;color:#fff5e7;padding:.28rem .7rem;}
+.garment-actions .premium-equip {background:#ecd3a9;color:#3b3038;border-color:#f6dfa9;}
+.premium-instruction {color:#614b56;font-size:.81rem;line-height:1.35;margin:.02rem 0 .65rem;}
+.premium-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.66rem;}
+.premium-card {color:#4d394c;min-width:0;}
+.premium-card button {display:block;width:100%;height:100%;padding:.28rem;border:1px solid #dbc3c5;border-radius:12px;background:#fffbf0;text-align:left;color:inherit;}
+.premium-card button[aria-pressed=true] {background:#f1e2e8;outline:2px solid #9777aa;outline-offset:-2px;border-color:#9777aa;}
+.premium-card button>span+span {padding:.31rem .25rem .25rem;display:block;}
+.premium-card strong {display:block;font:800 .84rem/1.26 Nunito,sans-serif;}
+.premium-card small {display:block;font-weight:800;color:#755969;margin-top:.16rem;}
+.garment-thumb {display:block;position:relative;overflow:hidden;border-radius:8px;aspect-ratio:250/182;background:radial-gradient(ellipse at center,#644661,#2b2034 72%);}
+.garment-thumb canvas {display:block;width:100%;height:100%;}
+.garment-thumb i {position:absolute;top:.24rem;right:.24rem;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#241b2de8;border:1px solid #f5ddb080;color:#f9e6c6;}
+.garment-particles {position:absolute;inset:0;pointer-events:none;overflow:hidden;}
+.garment-particles i {position:absolute;left:var(--x);top:var(--y);width:var(--glint);height:var(--glint);border-radius:50%;background:#ffeeb7;box-shadow:0 0 6px #fbbd8c,0 0 14px #c389e9;opacity:.68;animation:garment-shimmer 4.65s var(--delay) infinite;}
+.garment-particles .star {border-radius:0;clip-path:polygon(50% 0,58% 41%,100% 50%,58% 59%,50% 100%,42% 59%,0 50%,42% 41%);background:#fffaf0;}
+@keyframes garment-shimmer {0%,100%{opacity:.22;transform:translateY(4px) scale(.52);} 34%{opacity:1;transform:translateY(-2px) scale(1.14);} 64%{opacity:.47;transform:translateY(-6px) scale(.75);}}
+@media (prefers-reduced-motion:reduce) {.garment-particles i {animation:none;}}
+.classic-remove {margin:0 0 .45rem;}
+.classic-garments {grid-template-columns:repeat(3,minmax(0,1fr));gap:.66rem;}
+.classic-garments button {display:grid;align-content:start;padding:.32rem;gap:.36rem;text-align:left;}
+.classic-garments button:disabled {opacity:1;cursor:default;}
+.classic-garments small {font-size:.76rem;color:#745768;}
+@media (max-width:800px) {
+  .premium-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:680px) {
+  .garment-workspace {grid-template-columns:1fr;}
+  .garment-feature {position:static;}
+  .garment-stage {max-height:265px;}
+  .garment-caption {padding:.64rem .73rem .78rem;}
+  .premium-grid,.classic-garments {gap:.62rem;}
+  .classic-garments {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .premium-collections button {min-height:41px;}
+  .premium-layout .wardrobe-tabs {gap:4px;}
+  .premium-layout .wardrobe-tabs button {padding-inline:7px;min-height:32px;}
+}
+
+.fashion-reference {display:flex;justify-content:space-between;align-items:center;gap:.45rem .72rem;flex-wrap:wrap;
+  margin-top:.76rem;padding-top:.7rem;border-top:1px solid #fff4ea35;font-size:.81rem;color:#ffe9e4;}
+.fashion-reference small {font-size:.72rem;font-weight:900;color:#f5d6a5;}
+.fashion-reference span {display:block;margin-top:.11rem;line-height:1.28;}
+.fashion-reference a {display:inline-flex;align-items:center;min-height:34px;color:#ffe5bd;text-decoration:underline;
+  text-underline-offset:3px;font-weight:900;}
+.fashion-reference a:focus-visible {outline:2px solid #ffbdde;outline-offset:3px;border-radius:4px;}
+.classic-garment-card {display:grid;align-content:start;min-width:0;background:#fff8eb;border:1px solid #e2cbbb;border-radius:.72rem;}
+.classic-garment-card>button {border:none;background:none;border-radius:.68rem;}
+.fashion-reference.compact {padding:.1rem .49rem .3rem;margin:0;color:#685269;}
+.fashion-reference.compact small {color:#6b526a;font-weight:700;line-height:1.25;}
+.fashion-reference.compact a {color:#5f3e72;min-height:28px;}

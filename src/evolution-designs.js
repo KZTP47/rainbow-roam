@@ -1,3 +1,4 @@
+import {hollyEvolutions} from './holly-content.js';
 import {christmasEvolutions} from './christmas.js';
 
 // Each lineage has a final offering and two individually designed forms.
@@ -405,5 +406,6 @@ export const evolutionDesigns = {
   "hedwig": ["crystal",
     ["Snowletter Owl", "paper", "#ced7e7", "Envelope-white folds extend snowy flight feathers."],
     ["Moonpost Owl", "moon", "#aeb7dc", "Pale crescent tips spread from its wings for flights by moonlight."]],
+  ...hollyEvolutions,
   ...christmasEvolutions
 };

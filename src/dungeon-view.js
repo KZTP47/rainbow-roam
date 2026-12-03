@@ -1,6 +1,9 @@
 import {items,species} from './content.js';
 import {regionalMonster} from './dungeon-fauna.js';
 import {movableHotbar} from './hotbar-layout.js';
+import {receiveStock,rewardStock,wardrobeStock} from './adventure-gear.js';
+import {storyStep} from './story-trails.js';
+import {bossArt,bossHit,bossStrike} from './adventure-bosses.js';
 import * as T from 'three';
 import {padButton} from './gamepad.js';
 import {animate,branch,creature,part} from './models.js';
@@ -23,9 +26,10 @@ const hotbar=[
   {id:'blade',key:'1',name:'Blade',symbol:'sword',cooldown:.43},
   {id:'bolt',key:'2',name:'Arc bolt',symbol:'sparkles',cooldown:.94},
   {id:'ward',key:'3',name:'Ward',symbol:'lock',cooldown:2.35},
-  {id:'potion',key:'4',name:'HP potion',symbol:'heart',cooldown:.50}
+  {id:'potion',key:'4',name:'HP potion',symbol:'heart',cooldown:.50},
+  {id:'flare',key:'5',name:'Glowglass flare',symbol:'lamp',cooldown:.50}
 ];
-const padSlots={blade:'R2',bolt:'R1',ward:'L2',potion:'↓'};
+const padSlots={blade:'R2',bolt:'R1',ward:'L2',potion:'↓',flare:'↑'};
 const lampTints=['#ffdd9a','#9be8cf','#bdaaff','#90d2ff'];
 const tint=(value)=>new T.Color(value);
 const glow=(color)=>new T.MeshBasicMaterial({color});
@@ -436,7 +440,8 @@ function monsterArt(scene,layout,entry){
   const group=sceneGroup(scene,entry.cell),body=new T.Group();
   group.add(body);
   let flap;
-  if(entry.kind==='spirit'){
+  if(entry.kind==='guardian'&&layout.boss) flap=bossArt(body,layout.boss.kind);
+  else if(entry.kind==='spirit'){
     part(body,'diamond',layout.habitat.color,0,.74,0,.30,.50,.29);
     part(body,'soft',glow(layout.secondary),0,.97,.05,.23,.22,.24);
     for(const side of [-1,1]){
@@ -444,10 +449,18 @@ function monsterArt(scene,layout,entry){
       part(body,'diamond',layout.accent,side*.34,.77,0,.24,.16,.11,0,0,-side*.38);
     }
   }else flap=regionalMonster(body,layout.habitat,entry.kind==='guardian');
-  if(entry.kind==='guardian') body.scale.setScalar(1.38);
-  const warning=pointCirclet(group,entry.kind==='guardian'?1.06:.72,'#f39a90');
+  if(entry.kind==='guardian'&&!layout.boss) body.scale.setScalar(1.38);
+  const bossWarnings=entry.kind==='guardian'&&layout.boss?Array.from({length:layout.boss.kind==='dragon'?1:3},()=>{
+    if(layout.boss.kind==='hydra'){
+      const ring=pointCirclet(scene,1,'#6deaff');ring.visible=false;return ring;
+    }
+    const quad=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({color:'#ff6e58',transparent:true,opacity:.48,
+      side:T.DoubleSide,depthWrite:false}));
+    quad.rotation.x=-Math.PI*.5;quad.visible=false;scene.add(quad);return quad;
+  }):null;
+  const warning=pointCirclet(group,entry.kind==='guardian'?1.06:.72,layout.boss?.kind==='hydra'?'#6deaff':'#f39a90');
   warning.visible=false;
-  return {group,body,warning,flap};
+  return {group,body,warning,flap,bossWarnings};
 }
 
 function createWorld(stage,layout,state){
@@ -462,7 +475,8 @@ function createWorld(stage,layout,state){
   const sky=new T.HemisphereLight(layout.ambient,layout.stone[1],2.85);
   const moon=new T.DirectionalLight(layout.torch,2.03);
   moon.position.set(-2,8,5);
-  const lantern=new T.PointLight('#ffe7be',10,13,1.6);
+  const lantern=new T.PointLight('#ffe7be',8,11,1.6);
+  const flare=new T.PointLight('#b8eeff',0,17,1.35);scene.add(flare);
   scene.add(sky,moon,lantern);
   terrain(scene,layout);
   const tide=layout.underwater?reefLight(scene,layout):floodedChannels(scene,layout);
@@ -504,6 +518,7 @@ function createWorld(stage,layout,state){
   const tower=layout.tower?towerArt(scene,layout):null;
   const enemies=layout.enemies.map(entry=>({
     ...entry,...dungeonFoes[entry.kind],...monsterArt(scene,layout,entry),
+    ...(entry.kind==='guardian'&&layout.boss?{hp:layout.boss.hp,maxHP:layout.boss.hp,damage:layout.boss.damage,boss:layout.boss}:{}),
     name:entry.kind==='spirit'?layout.habitat.wisp:layout.habitat.hunter,
     speed:dungeonFoes[entry.kind].speed*layout.habitat.pace,
     x:entry.cell.wx,z:entry.cell.wz,attackTime:0,windup:0,blink:0,move:false
@@ -515,7 +530,7 @@ function createWorld(stage,layout,state){
     camera.aspect=clientWidth/clientHeight;camera.updateProjectionMatrix();
   });
   observed.observe(stage);
-  return {scene,renderer,camera,player,blade,tide,friends,bubbles,lantern,railPoint,bolt,strike,wardRing,chestArts,tower,enemies,exitMarker,seal,portals,cleanup(){
+  return {scene,renderer,camera,player,blade,tide,friends,bubbles,lantern,flare,railPoint,bolt,strike,wardRing,chestArts,tower,enemies,exitMarker,seal,portals,cleanup(){
     observed.disconnect();
     disposeHuman(player.group);
     const geos=new Set(),materials=new Set();
@@ -632,12 +647,28 @@ function moveEnemy(layout,enemy,position,field,dt,elapsed){
     enemy.windup=0;return false;
   }
   const range=distance(enemy,position),visible=visibleBetween(layout,enemy,position);
-  if(enemy.windup){
+  if(enemy.boss&&enemy.hp>0){
+    const enraged=enemy.hp<enemy.maxHP/2;
+    const attackRange=enemy.boss.range+(enraged?.8:0);
+    if(enemy.windup){
+      if(elapsed<enemy.windup) return false;
+      enemy.windup=0;enemy.attackTime=elapsed+enemy.boss.cooldown*(enraged?.74:1);
+      return bossHit(enemy.strikes,position)&&visible;
+    }
+    if(!enemy.attackTime||elapsed>=enemy.attackTime){
+      if(visible&&range<attackRange){
+        enemy.strikes=bossStrike(enemy.boss,position,enemy,enraged);
+        enemy.windup=elapsed+enemy.boss.windup*(enraged?.75:1);
+        return false;
+      }
+    }
+  }else if(enemy.windup){
     if(elapsed<enemy.windup) return false;
     enemy.windup=0;enemy.attackTime=elapsed+1.35;
     return range<enemy.reach+.16&&visible;
   }
   if(range<enemy.reach&&visible){
+    if(enemy.boss) return false;
     if(elapsed>=enemy.attackTime) enemy.windup=elapsed+(enemy.kind==='guardian'?.74:.50);
     return false;
   }
@@ -672,7 +703,7 @@ export function mountDungeon(host,state,callbacks={}){
   });
 }
 
-function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{},onBefriend},remount){
+function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{},onBefriend,onStory=()=>null},remount){
   const progress=state.dungeons,trip=progress.expeditions[progress.active];
   const {layout:floor,expedition,diving}=dungeonLayer(state);
   if(trip?.diving&&!diving)trip.diving=false;
@@ -755,6 +786,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     const stock=get('[data-underground="potion"] [data-slot-count]');
     stock.hidden=false;stock.textContent=state.inventory.hpPotion??0;
     get('[data-underground="potion"]').setAttribute('aria-label','HP potion');
+    const flare=get('[data-underground="flare"] [data-slot-count]');
+    flare.hidden=false;flare.textContent=state.inventory.caveLight??0;
   }
 
   function applyPerspective(){
@@ -805,12 +838,12 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       '<div><dt>V</dt><dd>Switch first-person view on or off. Drag to aim. Click or press 1 to swing your blade.</dd></div>'+
       '<div><dt>E</dt><dd>Open a chest, inspect a rune seal, or use a stairway, portal or exit.</dd></div>'+
       (layout.diveMouth||diving?'<div><dt>E</dt><dd>Mermaids dive and surface at rising bubbles. Bring petals and sunberries for reef friends.</dd></div>':'')+
-      (diving?'':'<div><dt>1–4</dt><dd>Use your blade, arc bolt, ward or HP potion.</dd></div>')+
+      (diving?'':'<div><dt>1–5</dt><dd>Use your blade, arc bolt, ward, HP potion or Glowglass flare.</dd></div>')+
       '<div><dt>M</dt><dd>See the passages you have explored.</dd></div>'+
       '<div><dt>'+jewelShortcut.label+'</dt><dd>Open or close Jewel Box.</dd></div></dl>'+
       '<h3>DualSense controller</h3><dl><div><dt>Sticks</dt><dd>Left moves, right looks.</dd></div>'+
       '<div><dt>□ / △</dt><dd>Interact / open tools.</dd></div><div><dt>D-pad ← / →</dt><dd>Map / switch camera.</dd></div>'+
-      (diving?'':'<div><dt>R2 / R1 / L2 / ↓</dt><dd>Blade / arc bolt / ward / potion.</dd></div>')+'</dl>'+
+      (diving?'':'<div><dt>R2 / R1 / L2 / ↓ / ↑</dt><dd>Blade / arc bolt / ward / potion / flare.</dd></div>')+'</dl>'+
       '<button class="underground-primary" type="button" data-underground="close">Keep exploring</button>');
   }
 
@@ -860,9 +893,36 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     runeSequence=[];
   }
 
+  const trailSign=new T.Group();
+  part(trailSign,'cyl','#805381',0,.31,0,.21,.56,.21);
+  part(trailSign,'diamond',glow('#ffe3a3'),0,.87,0,.21,.32,.21);
+  trailSign.visible=false;scene.add(trailSign);
+
+  function encounterPrompt(){
+    const next=storyStep(state);
+    let mark=null;
+    if(next?.type==='dungeon'&&next.cave===layout.id&&!layout.depth&&!diving){
+      if(next.section==='middle')mark=layout.tower;
+      else if(defeated.has('guardian'))mark=layout.chests.find(chest=>chest.id==='vault')?.cell;
+    }
+    trailSign.visible=Boolean(mark);
+    if(mark){
+      trailSign.position.set(mark.wx+.68,0,mark.wz+.52);
+      const p=expedition.position;
+      if(Math.hypot(mark.wx+.68-p.x,mark.wz+.52-p.z)<1.70)
+        return {kind:'story',token:next.token,label:next.label};
+    }
+    return dungeonPrompt(layout,expedition.position,progress,expedition,state);
+  }
+
   function interact(){
-    const current=dungeonPrompt(layout,expedition.position,progress,expedition,state);
+    const current=encounterPrompt();
     if(!current||activePanel||dead) return;
+    if(current.kind==='story'){
+      const result=onStory(current.token);
+      if(result) notify(result.reward?'Story complete':result.next.label);
+      renderPrompt();return;
+    }
     if(current.kind==='seal'){showSeal();return;}
     if(current.kind==='descend'||current.kind==='ascend'){
       if(changeDungeonFloor(state,current.kind==='descend'?1:-1)){persist();remount();}
@@ -906,10 +966,13 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     enemy.hp=Math.max(0,enemy.hp-amount);enemy.blink=elapsed+.21;
     if(enemy.hp>0) return;
     defeated.add(enemy.id);expedition.defeated.push(enemy.id);
-    const coins=enemy.kind==='guardian'?11:3;
+    const coins=enemy.boss?25:enemy.kind==='guardian'?11:3;
     state.wallet.coins+=coins;
     if(enemy.kind==='guardian') state.inventory.crystal=(state.inventory.crystal??0)+2;
-    notify((enemy.kind==='guardian'?layout.guardian:enemy.name)+' defeated · +'+coins+' Suncoins');
+    const stock=rewardStock(state,'monster',enemy.kind==='guardian'?2:1);
+    receiveStock(state,stock);
+    const finds=Object.entries(stock).map(([id,count])=>count+' '+items[id][0]).join(' · ');
+    notify((enemy.kind==='guardian'?layout.guardian:enemy.name)+' defeated · +'+coins+' Suncoins'+(finds?' · '+finds:''));
     persist();
   }
 
@@ -935,7 +998,12 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     if(diving||activePanel||dead||elapsed<(cooldowns.get(id)??0)) return;
     const slot=hotbar.find(entry=>entry.id===id);
     const p=expedition.position;
-    if(id==='potion'){
+    if(id==='flare'){
+      if(progress.flare>0){notify('Your flare is still shining.');return;}
+      if(!(state.inventory.caveLight>0)){notify('Craft or buy a Glowglass flare.');return;}
+      state.inventory.caveLight--;progress.flare=75;
+      notify('Glowglass flare lit · 75 seconds');reportHealth();persist();
+    }else if(id==='potion'){
       if(!drinkDungeonPotion(state)){
         notify(state.inventory.hpPotion?'Your health is full.':'You are out of HP potions.');return;
       }
@@ -988,14 +1056,14 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     for(const enemy of enemies){
       enemy.x=enemy.cell.wx;enemy.z=enemy.cell.wz;
       enemy.windup=0;enemy.attackTime=elapsed+1.6;
-      if(!defeated.has(enemy.id)) enemy.hp=dungeonFoes[enemy.kind].hp;
+      if(!defeated.has(enemy.id)) enemy.hp=enemy.maxHP??dungeonFoes[enemy.kind].hp;
     }
     dead=false;guardUntil=0;flashUntil=0;strikeUntil=0;bulletUntil=0;eyeHeight=null;
     closePanel();reportHealth();persist();
   }
 
   function renderPrompt(){
-    const candidate=dungeonPrompt(layout,expedition.position,progress,expedition,state);
+    const candidate=encounterPrompt();
     const label=candidate?.label??null;
     if(label===prompt) return;
     prompt=label;control.hidden=!label;
@@ -1127,6 +1195,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     if(pressed(padButton.r1)) useSlot('bolt');
     if(pressed(padButton.l2)) useSlot('ward');
     if(pressed(padButton.down)) useSlot('potion');
+    if(pressed(padButton.up)) useSlot('flare');
   }
 
   function discover(){
@@ -1150,13 +1219,14 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     if(!target) return;
     targetBadge.firstElementChild.textContent=target.kind==='guardian'?layout.guardian:target.name;
     const bar=targetBadge.lastElementChild;
-    bar.max=dungeonFoes[target.kind].hp;bar.value=target.hp;
+    bar.max=target.maxHP??dungeonFoes[target.kind].hp;bar.value=target.hp;
   }
 
   function fight(dt){
     const p=expedition.position;
     for(const enemy of enemies){
       enemy.group.visible=!defeated.has(enemy.id)&&distance(p,enemy)<21;
+      if(enemy.bossWarnings)for(const mesh of enemy.bossWarnings)mesh.visible=false;
       if(!enemy.group.visible) continue;
       const before={x:enemy.x,z:enemy.z};
       enemy.move=false;
@@ -1170,16 +1240,27 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       const fx=enemy.move?enemy.x-before.x:p.x-enemy.x;
       const fz=enemy.move?enemy.z-before.z:p.z-enemy.z;
       enemy.group.rotation.y=Math.atan2(fx,fz);
-      enemy.flap?.(elapsed+enemy.cell.index);
+      enemy.flap?.(elapsed+enemy.cell.index,enemy);
       enemy.body.position.y=Math.sin(elapsed*(enemy.move?9:3.1)+enemy.cell.index)*.064+(enemy.kind==='spirit'?.15:0);
       enemy.body.rotation.z=elapsed<enemy.blink?.16:enemy.windup?Math.sin(elapsed*31)*.074:0;
-      enemy.warning.visible=Boolean(enemy.windup);
-      if(enemy.warning.visible) enemy.warning.scale.setScalar(1+Math.sin(elapsed*20)*.14);
+      enemy.warning.visible=Boolean(enemy.windup&&!enemy.boss);
+      if(enemy.bossWarnings&&enemy.windup){
+        for(const [i,mark] of enemy.bossWarnings.entries()){
+          const {x,z,angle,reach,width,radius}=enemy.strikes[i];
+          mark.visible=true;
+          mark.position.set(x,.065,z);
+          if(radius){mark.scale.setScalar(radius);mark.rotation.y=elapsed*.45+i;}
+          else{mark.rotation.set(-Math.PI*.5,0,-angle);mark.scale.set(width,reach,1);}
+        }
+      }else if(enemy.warning.visible) enemy.warning.scale.setScalar(1+Math.sin(elapsed*20)*.14);
     }
   }
 
   function view(dt,moving){
     const p=expedition.position;
+    const bossInView=enemies.some(enemy=>enemy.boss&&enemy.hp>0&&!defeated.has(enemy.id)&&distance(p,enemy)<10);
+    const fov=T.MathUtils.damp(camera.fov,bossInView?(camera.aspect<.82?81:70):63,8,dt);
+    if(Math.abs(fov-camera.fov)>.015){camera.fov=fov;camera.updateProjectionMatrix();}
     const swimming=diving||cell?.flooded&&state.look?.morph===5;
     const ground=channelBed(layout,cell,p.x,p.z);
     const bodyY=diving?.72+Math.sin(elapsed*2.6)*.10:swimming?Math.max(ground,-.50)+Math.sin(elapsed*3)*.045:ground;
@@ -1199,8 +1280,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       const arm=dungeonCameraDistance(layout,p.x,p.z,backX,backZ);
       const tight=1-T.MathUtils.smoothstep(arm,.30,1.35);
       camera.position.set(p.x+backX*arm,1.60+bodyY*.65+arm*.17+tight*.60,p.z+backZ*arm);
-      camera.rotation.set(orbitPitch-.13-tight*.46,p.yaw+Math.PI,0,'YXZ');
-      player.group.visible=true;
+      camera.rotation.set(bossInView?orbitPitch-.06-tight*.06:orbitPitch-.13-tight*.46,p.yaw+Math.PI,0,'YXZ');
+      player.group.visible=!bossInView||arm>1.55;
     }
     const pitch=swimming?(moving?1.00:.55):0;
     player.model.rotation.x=T.MathUtils.damp(player.model.rotation.x,pitch,8,dt);
@@ -1210,6 +1291,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     if(world.tide)world.tide.uniforms.time.value=elapsed;
     animate(player,elapsed,moving);
     world.lantern.position.set(p.x,2.34,p.z);
+    world.flare.position.copy(world.lantern.position);
+    world.flare.intensity=progress.flare>0?23+Math.sin(elapsed*5)*1.4:0;
     world.wardRing.visible=elapsed<guardUntil;
     if(world.wardRing.visible) world.wardRing.position.set(p.x,.05,p.z);
     world.railPoint.visible=elapsed<bulletUntil;
@@ -1262,7 +1345,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     last=now;
     const moving=!activePanel&&!dead&&!controllerBlocked&&walk(dt);
     if(!activePanel&&!dead&&!controllerBlocked){
-      elapsed+=dt;discover();fight(dt);renderPrompt();drawTarget();
+      elapsed+=dt;progress.flare=Math.max(0,(progress.flare??0)-dt);discover();fight(dt);renderPrompt();drawTarget();
       if(!toast.hidden&&elapsed>=toastUntil) toast.hidden=true;
       shell.classList.toggle('underground-hit',elapsed<flashUntil);
       for(const {id,cooldown} of hotbar){
@@ -1324,7 +1407,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   return {
     panel:()=>activePanel?overlay:null,
     closePanel,drive,
-    tools:()=>[['Dungeon map',showMap],['Switch camera',togglePerspective],['Jewel Box',openJewelry],['Dungeon controls',showHelp]],
+    tools:()=>[['Dungeon map',showMap],['Switch camera',togglePerspective],['Glowglass flare',()=>useSlot('flare')],['Jewel Box',openJewelry],['Dungeon controls',showHelp]],
     destroy(){
       if(closed) return;
       closed=true;options.abort();cancelAnimationFrame(frame);jewelReveal.clear();

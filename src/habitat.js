@@ -195,7 +195,7 @@ export function plantHabitats(scene,decor,realm,land,isClear,reserved=[],compact
     for(let j=0;j<amount;j++){
       const a=rand()*TAU,r=3.6+Math.sqrt(rand())*(floating?12.3:17.9);
       const x=place.x+Math.cos(a)*r,z=place.z+Math.sin(a)*r;
-      if(!land.walkable(x,z)||!isClear(x,z)||pathOffset(x,z,place)<1.45) continue;
+      if(!land.walkable(x,z)||!isClear(x,z,.88)||pathOffset(x,z,place)<1.45) continue;
       if(reserved.some(([xx,zz])=>Math.hypot(x-xx,z-zz)<2)) continue;
       if(realm==='hogwarts'&&(Math.abs(x)<4||Math.abs(x)<12&&z>-31&&z<-6)) continue;
       const s=.39+rand()*.80, y=land.height(x,z),slot=j%12;
@@ -213,6 +213,7 @@ export function plantHabitats(scene,decor,realm,land,isClear,reserved=[],compact
         const rx=realm==='coast'?3.5+i*.86:4.4;
         const rz=realm==='coast'?rx:3.6;
         const x=xx+Math.sin(a)*rx*(.79+rand()*.28),z=zz+Math.cos(a)*rz*(.77+rand()*.27);
+        if(!isClear(x,z,.40))continue;
         const elev=land.height(x,z);
         if(realm==='delta'&&j%2===0&&elev<yy){
           const leaf=part(decor,'fine',mood.leaf,x,yy+.032,z,.31+rand()*.21,.05,.35+rand()*.17,0,a);

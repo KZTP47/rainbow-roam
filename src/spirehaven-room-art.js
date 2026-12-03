@@ -1,3 +1,4 @@
+import {decorateHollyRoom} from './holly-village.js';
 import * as T from 'three';
 import {animate,material,part,person} from './models.js';
 import {workshopFittings} from './workshop-art.js';
@@ -345,6 +346,7 @@ export function populateWalkInRooms(group,scene,height,blockers,roomList=rooms){
       if(room.feature===fixture[0]) updateWorkpiece=workpiece(interior,room,fixture);
       else furnish(interior,room,fixture);
     }
+    if(room.realm==='holly')decorateHollyRoom(interior,room);
     for(const direction of [-1,1]) bulb(interior,direction*(room.width*.5-.29),-.84,1.36);
     const actors=roomActors(interior,room);
     const updateStarMap=room.id==='starMap'?starMap(interior):null;

@@ -9,6 +9,7 @@ const mounts = {
   unicorn: ['head', 0, .62, -.06, .43],
   fox: ['tail', 0, .36, -.53, .38],
   hare: ['head', 0, .48, -.035, .31],
+  reindeer: ['head', 0, .50, -.14, .44],
   mouse: ['head', 0, .31, .027, .25],
   axolotl: ['head', .47, .16, -.11, .30],
   sprite: ['head', .52, .21, -.16, .31],

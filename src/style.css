@@ -323,7 +323,15 @@ kbd {display:inline-flex;justify-content:center;align-items:center;font:800 10px
 #buddy:hover {background:#fff7e6}
 #spellbook-link {position:absolute;right:var(--edge);bottom:calc(112px + env(safe-area-inset-bottom));box-shadow:0 3px 12px #4b3e5438}
 .menu-open #spellbook-link {visibility:hidden}
-.atlas-actions {display:flex;gap:8px;margin-bottom:10px}
+.atlas-actions {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.map-travel-note {color:#625747;font-size:.82rem;font-weight:800;margin:.75rem 0 .30rem}
+.aerie-map-pin {position:absolute;left:var(--mx);top:var(--my);transform:translate(-50%,-50%);z-index:2;
+  display:grid;place-items:center;width:25px;height:25px;border:2px solid #fff4e3;border-radius:50%;
+  color:#fff6ff;background:#7253a6;box-shadow:0 2px 6px #4e337b55;pointer-events:none;}
+.aerie-directory {margin:0 0 .65rem;padding:.54rem .73rem;border:1px solid #cab8dc;border-radius:.72rem;background:#f4edf9;color:#573c71;}
+.aerie-directory summary {font-weight:800;cursor:pointer;}
+.aerie-directory p {margin:.44rem 0;font-size:.80rem;}
+.aerie-map-key li {display:flex;align-items:center;gap:.32rem;color:#573c71;}
 .atlas-list {display:grid;gap:8px;margin-bottom:17px}
 .atlas-list button {display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid #e7dbce;background:#fff9ee;color:#554761;padding:9px 12px;border-radius:12px;min-height:58px}
 .atlas-list button:hover {background:#f7eadd}

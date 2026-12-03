@@ -1,5 +1,6 @@
+import {wardrobeStock} from './adventure-gear.js';
 import {icon} from './icons.js';
-import {items,recipes,species} from './content.js';
+import {items,recipes,species,villagers} from './content.js';
 import {atlas} from './horizons.js';
 import {home,nearHomestead,roomReady,crops,cropFood,furnishings,currencies,sellPrice,extensions} from './homestead.js';
 import {marketAt} from './market.js';
@@ -12,10 +13,21 @@ import {christmasTreats} from './christmas.js';
 import {currentFriend} from './evolutions.js';
 
 const categoryByItem=Object.fromEntries(Object.keys(items).map(id=>[id,
+  Object.hasOwn(wardrobeStock,id)?'wardrobe':
   Object.hasOwn(crops,id)||cropFood.includes(id)?'garden':
   recipes[id]?.build||Object.hasOwn(furnishings,id)?'building':
   items[id][1]==='cookie'||Object.hasOwn(christmasTreats,id)||Object.values(species).some(spec=>spec.favorite===id)?'treats':'supplies']));
-const storageTabs=[['all','All'],['supplies','Supplies'],['treats','Treats'],['garden','Garden'],['building','Decor']];
+const recipeUses=new Map(),offeringUses=new Map();
+for(const [recipe,{cost}] of Object.entries(recipes))for(const id of Object.keys(cost)){
+  if(!recipeUses.has(id))recipeUses.set(id,[]);
+  recipeUses.get(id).push(recipe);
+}
+for(const pet of Object.values(species)){
+  if(!offeringUses.has(pet.favorite))offeringUses.set(pet.favorite,[]);
+  offeringUses.get(pet.favorite).push(pet.name);
+}
+const questGoods=new Set(villagers.map(person=>person.goal.item).filter(Boolean));
+const storageTabs=[['all','All'],['supplies','Supplies'],['treats','Treats'],['garden','Garden'],['building','Decor'],['wardrobe','Wardrobe']];
 const money=(price,id='coins')=>price+' '+(price===1?currencies[id].singular:currencies[id].name);
 const tabRow=(group,choices,active)=>`<div class="tab-row">${choices.map(([id,label])=>
   `<button data-action="${group}:${id}" aria-pressed="${active===id}">${label}</button>`).join('')}</div>`;
@@ -39,6 +51,21 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
     const chosen=stock.includes(selected.item)?selected.item:stock[0];
     const description=chosen?items[chosen][0]:'Select a slot';
     const category=chosen?storageTabs.find(([id])=>id===categoryByItem[chosen])[1]:'';
+    const outfits=Object.hasOwn(wardrobeStock,chosen), canBuild=recipes[chosen]?.build;
+    const tools=outfits?action('Open wardrobe','wardrobe-stock:'+chosen,'shirt','','small-action'):
+      canBuild?action('Place '+description,'place-stock:'+chosen,'hammer','','small-action'):
+      chosen==='hpPotion'&&state.health<5&&!state.transit?action('Drink potion','use-potion','heart','','small-action'):'';
+    const usedIn=recipeUses.get(chosen), fav=offeringUses.get(chosen);
+    const purpose=outfits?'Equip from your Wardrobe collection.':
+      chosen==='trailBed'?'At night, sleep here until sunrise. It fits on any cottage furnishing spot.':
+      chosen==='caveLight'?'Light nearby dungeon passages for 75 seconds using the underground hotbar.':
+      chosen==='hpPotion'?'Restore up to 2½ hearts on the trail or 45 health underground.':
+      canBuild?'Place or retrieve it in Build mode.':
+      chosen==='trailMapScrap'?'Unfold it at Town life → Treasure chart to reveal a buried cache.':
+      usedIn?.length?'Craft '+usedIn.slice(0,3).map(id=>items[id][0]).join(', ')+(usedIn.length>3?' and other recipes.':'.'):
+      fav?.length?'An offering for '+fav.slice(0,2).join(' or ')+(fav.length>2?' and other creatures.':'.'):
+      questGoods.has(chosen)?'Bring it to the villager who requested it.':
+      cropFood.includes(chosen)||Object.hasOwn(kitchen,chosen)||Object.hasOwn(christmasTreats,chosen)?'Offer it to your roaming friend.':'';
     const vacancies=Math.max(0,24-stock.length);
     return jewelry+purse()+tabRow('bag-tab',tabs,selected.bag)+
       `<div class="satchel-grid" aria-label="Item slots">${stock.map(id=>
@@ -48,7 +75,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
         ${Array.from({length:vacancies},()=>'<span class="satchel-slot empty" aria-hidden="true"></span>').join('')}</div>
       <div class="satchel-inspect">${chosen?itemBadge(chosen):''}<div><strong>${description}</strong>
         <small>${chosen?category+' · '+state.inventory[chosen]+' in stock':'Gather or craft something to fill your satchel.'}</small></div>
-        ${chosen?trackItem(chosen):''}${state.active&&(cropFood.includes(chosen)||Object.hasOwn(kitchen,chosen)||Object.hasOwn(christmasTreats,chosen))?action('Feed friend','feed-crop:'+chosen,'heart','','small-action'):''}</div>`;
+        ${purpose?`<p class="satchel-use">${purpose}</p>`:''}${tools}${chosen?trackItem(chosen):''}${state.active&&(cropFood.includes(chosen)||Object.hasOwn(kitchen,chosen)||Object.hasOwn(christmasTreats,chosen))?action('Feed friend','feed-crop:'+chosen,'heart','','small-action'):''}</div>`;
   }
 
 
@@ -56,7 +83,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
     const store=marketAt(state,marketPlace);
     if(lastMarket!==store.name){lastMarket=store.name;selected.market='buy';}
     const buy=selected.market==='buy';
-    const stock=buy?store.goods:Object.keys(items).filter(id=>state.inventory[id]>0).map(id=>[id,sellPrice(id)+(state.townLife.blessings.trade>0?2:0),'coins']);
+    const stock=buy?store.goods:Object.keys(items).filter(id=>state.inventory[id]>0&&!Object.hasOwn(wardrobeStock,id)).map(id=>[id,sellPrice(id)+(state.townLife.blessings.trade>0?2:0),'coins']);
     const featured=store.goods.find(([id])=>Object.hasOwn(items,id))?.[0];
     return `<div class="folio-feature market-cover">${featured?itemBadge(featured):''}
       <div><h3>${store.name}</h3><p>${store.goods.length} local goods · Suncoins and Ranger badges in your wallet.</p></div>${purse()}</div>`+
@@ -64,7 +91,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
       `${state.transit?'<p class="folio-empty">Land before trading.</p>':''}
       <div class="folio-grid market-grid">${stock.filter(([id])=>Object.hasOwn(items,id)).map(([id,price,currency='coins'])=>{
         const [name]=items[id];
-        const available=!state.transit&&(!buy||state.wallet[currency]>=price);
+        const available=!state.transit&&(!buy||state.wallet[currency]>=price&&!(state.inventory[id]>0&&Object.hasOwn(wardrobeStock,id)));
         return `<article class="market-goods">${itemBadge(id)}<strong>${name}</strong>
           <small>${money(price,currency)} · ${state.inventory[id]??0} owned</small>
           <div class="item-market-actions">${trackItem(id)}${action(buy?'Buy':'Sell',(buy?'buy-stock:':'sell-stock:')+id,'',

@@ -45,6 +45,8 @@ function verifyRules(){
   assert.equal(defeat.result,'lost');
   assert.equal(catchWildPet(state,species,defeat),false);
 
+  assert.deepEqual(state.inventory,inventory,'Defeat awards no stock');
+  const expectedStock={...inventory};
   for(const [wild] of wildlife){
     if(state.companions.includes(wild)) continue;
     const bout=startWildPetBattle(state,species,'mint',wild);
@@ -56,12 +58,14 @@ function verifyRules(){
       assert(playPetTurn(state,bout,move));
     }
     assert.equal(bout.result,'won',wild);
+    for(const [id,count] of Object.entries(bout.stock))expectedStock[id]=(expectedStock[id]??0)+count;
     assert.equal(playPetTurn(state,bout,'strike'),false);
     assert(catchWildPet(state,species,bout));
     assert.equal(catchWildPet(state,species,bout),false);
     assert.equal(startWildPetBattle(state,species,'mint',wild),null);
   }
-  assert.deepEqual(state.inventory,inventory);
+  assert.deepEqual(state.inventory,expectedStock);
+  assert(state.petXP.mint>0);
   assert.equal(state.wallet.coins,coins);
   assert.deepEqual(state.petClub.wins,{});
   const loaded=normalizeSave(JSON.parse(JSON.stringify(state)));
@@ -77,7 +81,7 @@ function verifyRules(){
   assert.equal(catchWildPet(state,species,arena),false);
   assert.equal(state.petClub.wins.clover,true);
   assert.equal(state.wallet.coins,coins+8);
-  assert.equal(state.inventory.treat,inventory.treat+1);
+  assert.equal(state.inventory.treat,expectedStock.treat+1+(arena.stock.treat??0));
   console.log('WILD_BATTLE_RULES_PASSED');
 }
 
@@ -175,7 +179,7 @@ async function verifyBrowser(){
   const hosted=process.argv.find(arg=>arg.startsWith('--url='))?.slice(6);
   const server=offline||hosted?null:await preview({preview:{host:'127.0.0.1',port:4295,strictPort:true},logLevel:'error'});
   const url=hosted??(offline?new URL('../Rainbow Roam.html',import.meta.url).href:'http://127.0.0.1:4295/');
-  const directory=join('screenshots','wild-battle-arena',hosted?'live':offline?'offline':'local');
+  const directory=join(process.env.ROAM_CAPTURE_DIR??join('screenshots','wild-battle-arena'),hosted?'live':offline?'offline':'local');
   const errors=[];
   let browser;
   try {
@@ -212,6 +216,30 @@ async function verifyBrowser(){
       const box=await label(page).boundingBox();
       return {x:box.x+box.width/2,y:box.y+box.height+48};
     };
+    const atName=async page=>{
+      await label(page).waitFor();
+      const box=await label(page).boundingBox();
+      return {x:box.x+box.width/2,y:box.y+box.height/2};
+    };
+    const firstAttempt=async (page,input)=>{
+      await page.evaluate(()=>{
+        const overlay=document.querySelector('#overlay');
+        window.wildMenuLatency=null;
+        window.addEventListener('pointerup',event=>{
+          const observer=new MutationObserver(()=>{
+            if(overlay.hidden) return;
+            window.wildMenuLatency=performance.now()-event.timeStamp;
+            observer.disconnect();
+          });
+          observer.observe(overlay,{attributes:true,attributeFilter:['hidden']});
+        },{capture:true,once:true});
+      });
+      await input();
+      await encounter(page).waitFor({timeout:1500});
+      const latency=await page.evaluate(()=>window.wildMenuLatency);
+      assert(latency!==null&&latency<500,`The first attempt should open within 500 ms, got ${latency} ms`);
+      console.log('Wild chooser opened in '+Math.round(latency)+' ms');
+    };
     const win=async (page,press='click')=>{
       await button(page,'Strike')[press]();
       await page.getByText('Turn 2 · A big attack is coming.',{exact:true}).waitFor();
@@ -228,7 +256,8 @@ async function verifyBrowser(){
       assert.equal(after.companions.filter(id=>id===target).length,1);
       assert.equal(after.bonds[target],species[target].trust);
       assert.equal(after.active,before.active);
-      assert.deepEqual(after.inventory,before.inventory);
+      assert.deepEqual(after.inventory,{...before.inventory,berry:(before.inventory.berry??0)+1,tideSash:1,'atelier-soda-shop-satin-bomber':1});
+      assert(Object.values(after.petXP).some(xp=>xp>0));
       assert.deepEqual(after.petClub,before.petClub);
       assert.deepEqual(after.player,before.player);
       assert.equal(after.wallet.coins,before.wallet.coins);
@@ -260,9 +289,15 @@ async function verifyBrowser(){
     await desktop.mouse.move(point.x,point.y);
     await desktop.mouse.up();
     assert.equal(await encounter(desktop).count(),0);
+    const name=await atName(desktop);
+    await firstAttempt(desktop,()=>desktop.mouse.click(name.x,name.y));
+    await button(desktop,'Leave').click();
     const updated=await atCreature(desktop);
-    await desktop.mouse.click(updated.x,updated.y);
-    await encounter(desktop).waitFor();
+    await desktop.mouse.move(updated.x,updated.y);
+    await desktop.mouse.down();
+    await desktop.mouse.move(updated.x+2,updated.y);
+    await desktop.mouse.move(updated.x,updated.y);
+    await firstAttempt(desktop,()=>desktop.mouse.up());
     await capture(desktop,'desktop-select');
     const select=encounter(desktop).getByRole('combobox');
     await select.waitFor();
@@ -319,11 +354,27 @@ async function verifyBrowser(){
     await desktop.locator('.companion-card').getByText(targetName,{exact:true}).waitFor();
     await desktop.close();
 
+    const distantState=seed();
+    const [,wildX,wildZ]=wildlife.find(([id])=>id===target);
+    distantState.player={x:wildX-3,z:wildZ+10,yaw:0};
+    const distant=await open(distantState);
+    const distantName=await atName(distant);
+    await firstAttempt(distant,()=>distant.mouse.click(distantName.x,distantName.y));
+    await distant.close();
+
     const phone=await open(seed(),true);
-    const tap=await atCreature(phone);
     await capture(phone,'mobile-overworld');
-    await phone.touchscreen.tap(tap.x,tap.y);
-    await encounter(phone).waitFor();
+    const phoneName=await atName(phone);
+    await firstAttempt(phone,()=>phone.touchscreen.tap(phoneName.x,phoneName.y));
+    await button(phone,'Leave').tap();
+    const tap=await atCreature(phone);
+    const touch=await phone.context().newCDPSession(phone);
+    const touchInput=(type,touchPoints)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints});
+    await firstAttempt(phone,async ()=>{
+      await touchInput('touchStart',[tap]);
+      await touchInput('touchMove',[{x:tap.x+4,y:tap.y}]);
+      await touchInput('touchEnd',[]);
+    });
     await capture(phone,'mobile-select');
     const mobileBefore=await saved(phone);
     await button(phone,'Start battle').tap();

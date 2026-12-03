@@ -1,4 +1,5 @@
 import {skyCounterPoint,skyIslands,skyRim} from './sky-islands.js';
+import {hollyRooms} from './holly-content.js';
 import {wardWorkshops} from './ward-workshops.js';
 import {wards,wardRoads} from './city-wards.js';
 import {geography} from './overworld.js';
@@ -94,6 +95,11 @@ function locator(canvas,frame){
 export function routeLines(realm){
   if(wards[realm]) return wardRoads;
   if(realm==='silverrun') return silverrunPaths;
+  if(realm==='holly')return [
+    [[-24,18],[-18,9],[-8,6],[0,9],[7,9],[12,7],[18,4]],
+    [[-16,-7],[-14,-3],[-7,2],[-3,5],[0,9]],
+    [[1,-19],[7,-14],[8,-7],[6,0],[0,9]]
+  ];
   if(realm==='silvercoast') return coastPaths;
   if(realm==='valley') return [...paths,[[0,-8],[-29,-12],[-61,-4],[-96,0]],
     [[0,-8],[14,-34],[9,-51],[0,-96]],[[25,5],[54,7],[74,2],[96,0]],
@@ -439,6 +445,7 @@ export function paintRegion(canvas,realm,focus,state,height){
 
   const signals=realm==='hogwarts'?allCampusLandmarks:realm==='sky'&&focus?aeryLandmarks(focus):colonies.map(([,p])=>[p.name,p.x,p.z,
     realm==='sky'?'wind':realm==='frost'?'mountain':realm==='woods'?'tree':'hall']);
+  if(realm==='holly')for(const room of hollyRooms)signals.push([room.name,room.x,room.z,'hall']);
   if(focus){
     if(realm==='dyeward'){const room=wardWorkshops[realm];signals.push([room.name,room.x,room.z,'hall']);}
     if(wards[realm])signals.push([wards[realm].landmark,0,-5,'hall'],['Market lantern',-19,8,'wind'],[wards[realm].pet[1]+' trail',-34,13,'tree']);

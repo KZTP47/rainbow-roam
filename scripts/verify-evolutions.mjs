@@ -5,6 +5,7 @@ import {mkdir} from 'node:fs/promises';
 import {Box3,Vector3} from 'three';
 import {chromium} from 'playwright';
 import {items,newGame,questReady,SAVE_KEY,species,villagers} from '../src/content.js';
+import {levelXP,evolutionLevels} from '../src/adventure-gear.js';
 import {currentFriend,evolutionIds,evolutionRequirement,evolveFriend,friendForm} from '../src/evolutions.js';
 import {creature} from '../src/models.js';
 import {decodeSave,encodeSave,normalizeSave} from '../src/save-files.js';
@@ -55,6 +56,8 @@ for (const id of baseIds) {
     state.bounties.abducted={pet:id};
     assert.equal(evolveFriend(state,id,stage),null,'Missing friends cannot evolve');
     state.bounties.abducted=null;
+    assert.equal(evolveFriend(state,id,stage),null,'Friend must reach the required battle level');
+    state.petXP[id]=levelXP(evolutionLevels[stage-1]);
     assert.equal(evolveFriend(state,id,stage).name,form.name);
     assert.equal(state.inventory[item],1);
     assert.equal(evolveFriend(state,id,stage),null,'Repeated action must be inert');
@@ -89,7 +92,7 @@ async function playtest() {
   const offline=!target;
   const browser=await chromium.launch({executablePath,args:['--enable-unsafe-swiftshader']});
   const errors=[],requests=[];
-  const output='screenshots/evolutions';
+  const output=process.env.ROAM_SCREENSHOT_DIR||'screenshots/evolutions';
   await mkdir(output,{recursive:true});
   async function open(mobile=false,seed=null){
     const page=await browser.newPage({offline,viewport:mobile?{width:393,height:852}:{width:1360,height:850},
@@ -114,6 +117,7 @@ async function playtest() {
   try{
     const seed=newGame();
     seed.companions=['pearly'];seed.active='pearly';seed.sound=false;
+    seed.petXP.pearly=levelXP(evolutionLevels[1]);
     seed.care.pearly={affinity:3};seed.inventory={treat:8,charm:2};
     const page=await open(false,seed);
     await page.clock.install();
@@ -126,6 +130,10 @@ async function playtest() {
       const missing=[];
       for(const entry of entries){
         const tile=entry.querySelector('.friend-plate .art-tile');
+        if(tile instanceof HTMLImageElement){
+          if(!await tile.decode().then(()=>true,()=>false)) missing.push(entry.querySelector('.friend-description strong').textContent);
+          continue;
+        }
         const source=tile&&getComputedStyle(tile).backgroundImage.match(/^url\("([^"]+)"\)$/)?.[1];
         if(source&&!sheets.has(source)){
           const image=new Image();

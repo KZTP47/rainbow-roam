@@ -1,4 +1,9 @@
 import './frontier-ui.css';
+import {premiumClothes} from './premium-clothes.js';
+import {unlockPremium} from './premium-progress.js';
+import './adventure-gear.css';
+import {advanceStory,followStory,signalNames,storyIndex,storyPuzzle,storyStep,validPuzzleMove} from './story-trails.js';
+import {equipStock,sleepThroughNight} from './adventure-gear.js';
 import './property-map.css';
 import './property-walk.css';
 import './property-entry.css';
@@ -21,7 +26,7 @@ import {makeAudio} from './audio.js';
 import {items,recipes,species,regions,villagers,restTimes,newGame,canAfford,questReady,regionAt} from './content.js';
 
 import {sideConversations} from './dialogue.js';
-import {wardrobe,defaultLook} from './wardrobe.js';
+import {wardrobe,defaultLook,supportsFacialHair} from './wardrobe.js';
 import {atlas,homeland,houses,spells} from './horizons.js';
 import {loadGame,saveGame,readSaveFile,downloadSave} from './save-files.js';
 import {currentFriend,evolveFriend} from './evolutions.js';
@@ -55,9 +60,11 @@ const travelPoints={village:[0,10],grove:[-24,-10],lake:[14,-6],ridge:[29,-41],f
 const propertyView=()=>propertyArea(state.player,state.realm,state.homestead);
 let world,createWorld,active=false,building=false,starting=false,importing=false,propertyEntry=propertyView();
 let dungeonCleanup=null,dungeonInput=null,dungeonLoading=false,physicalHome=false,autoPropertyView=null;
+let puzzleSession=null,puzzleTimer=null;
 let saveMode,petBattle=null,wildEncounter=null,wildTurn=false;
 const ui=createUI(app,state,{start,action,mapHeight:(realm,x,z)=>world?.mapHeight(realm,x,z),
-  drawOutfit:(canvas,framing)=>world?.drawOutfit(canvas,framing),sproutPicture:spec=>world?.sproutPicture(spec),
+  drawGarment:(canvas,id,back)=>world?.drawGarment(canvas,id,back),
+  drawOutfit:(canvas,framing,preview)=>world?.drawOutfit(canvas,framing,preview),sproutPicture:spec=>world?.sproutPicture(spec),
   walkRenderer:()=>world?.renderer,propertyPreview:view=>world?.propertyPreview(view),
   furniturePicture:gift=>world?.furniturePicture(gift),
   trackingJourney:()=>world?.trackingJourney(),activityContext,importFile},Boolean(loaded));
@@ -68,7 +75,13 @@ const trailGames=createTrailGames(state,{menu,persist,play:kind=>audio.play(kind
 function persist(show=true) {
   if(!ownsGameWindow()) return null;
   const previous=saveMode;
+  const wardrobeRewards=unlockPremium(state);
   saveMode=saveGame(state);
+  if(show&&wardrobeRewards.length){
+    ui.toast(wardrobeRewards.length===1?'Premium garment unlocked':wardrobeRewards.length+' premium garments unlocked',
+      wardrobeRewards.length===1?wardrobeRewards[0].name:'See Wardrobe → Premium','shirt');
+    if(ui.opened==='wardrobe'||ui.opened==='bag')ui.refresh();
+  }
   if(show||previous!==saveMode) ui.saveStatus(saveMode);
   return saveMode;
 }
@@ -114,7 +127,7 @@ async function start() {
 
 async function openDungeon(id,{atTower=false,resume=false}={}){
   if(dungeonLoading||!dungeonEntrances.some(entry=>entry.id===id)) return;
-  const before=structuredClone(state.dungeons);
+  const before=structuredClone(state.dungeons),beforeRiding=state.riding;
   dungeonLoading=true;
   menu(null);world.setPaused(true);
   const host=document.createElement('section');
@@ -122,10 +135,11 @@ async function openDungeon(id,{atTower=false,resume=false}={}){
   app.append(host);
   try{
     const {mountDungeon}=await import('./dungeon-view.js');
+    state.riding=null;
     if(!resume) enterDungeon(state,id,{atTower});
     if(state.dungeons.active!==id) throw new Error('Dungeon destination is unavailable.');
     const unmount=mountDungeon(host,state,{
-      save:persist,onBefriend:bond,
+      save:persist,onBefriend:bond,onStory:(token)=>advanceTrail(token,'dungeon'),
       onExit:()=>leaveDungeon(),
       onTravel:target=>{if(target==='home') leaveDungeon(true);else if(state.dungeons.towers[target]) openDungeon(target,{atTower:true});}
     });
@@ -138,7 +152,7 @@ async function openDungeon(id,{atTower=false,resume=false}={}){
     if(!resume) audio.play('travel');
     persist();
   }catch(error){
-    host.remove();Object.assign(state.dungeons,before);
+    host.remove();Object.assign(state.dungeons,before);state.riding=beforeRiding;
     if(!dungeonCleanup){
       world.setPaused(false);
       ui.toast('The passage could not open','Your progress on the surface was kept.','compass');
@@ -162,7 +176,7 @@ function leaveDungeon(goHome=false){
     catch(error){Object.assign(state,before);console.error(error);return;}
     world.destroy();world=destination;
   }
-  state.dungeons.active=null;
+  state.dungeons.active=null;state.dungeons.flare=0;
   dungeonCleanup();dungeonCleanup=null;
   app.classList.remove('dungeon-mode');
   physicalHome=goHome;propertyEntry=propertyView();
@@ -200,7 +214,7 @@ function mountWorld() {
     makeHomestead:(scene,realm,height)=>makeHomestead(scene,realm,height,state),
     relayTimeout(){ui.toast('The lanterns dimmed','Return to the market lantern to try again.','sparkles');},
     combatReport({title,detail,icon}){ui.toast(title,detail,icon);ui.refresh();persist();},
-    update(candidate,elapsed,landing,room){ui.update(currentRegion.id,candidate,state.time,elapsed,landing,room);},
+    update(candidate,elapsed,landing,room){ui.update(currentRegion.id,candidate,state.time,elapsed,landing,room,world?.storyTarget());},
     aim:ui.setReticle,wildEncounter:meetWildPet,
     place:placeBlock,remove:removeBlock,
     lost(value){
@@ -222,9 +236,10 @@ function travel(id,allowUndiscovered=false,arrival=null) {
   const [x,z]=arrival??travelPoints[id]??destination.travel;
   const yaw=destination.yaw??0;
   const previousTransit=state.transit;
-  state.transit=null;
+  const previousRide=state.riding;
+  state.transit=null;state.riding=null;
   if(realm===state.realm){
-    if(!world.canWalk(x,z)) {state.transit=previousTransit;return;}
+    if(!world.canWalk(x,z)) {state.transit=previousTransit;state.riding=previousRide;return;}
     Object.assign(state.player,{x,z,yaw});
     delete state.player.belowDeck;
   } else {
@@ -234,7 +249,7 @@ function travel(id,allowUndiscovered=false,arrival=null) {
     state.realm=realm;
     try { world=mountWorld(); }
     catch(error) {
-      state.realm=previousRealm;state.player=previousPosition;state.transit=previousTransit;
+      state.realm=previousRealm;state.player=previousPosition;state.transit=previousTransit;state.riding=previousRide;
       console.error(error);
       ui.toast('The voyage could not start','Your current location was kept.','compass');
       return;
@@ -249,8 +264,10 @@ function travel(id,allowUndiscovered=false,arrival=null) {
 }
 
 function menu(id, detail) {
+  world?.setPaused(true);
   controller.close();controller.reset();
   if(id!=='homestead') autoPropertyView=null;
+  if(id!=='storyGame'){clearTimeout(puzzleTimer);puzzleSession=null;}
   if(id!=='wildEncounter'||!detail?.battle){
     world?.closeWildArena();
     wildTurn=false;
@@ -262,6 +279,7 @@ function menu(id, detail) {
 }
 function refresh() {
   ui.refresh();
+  if(state.riding!==state.active) state.riding=null;
   if(building) ui.renderBuild(true,false);
   persist();
 }
@@ -331,6 +349,14 @@ function talk(id) {
     }
     return;
   }
+  const trail=storyStep(state);
+  if(trail?.type==='talk'&&trail.id===id){
+    const event=advanceTrail(trail.token,'talk');
+    audio.play('talk');
+    menu('dialog',{npc,text:event.reward?'You’ve brought this trail all the way home. Thank you.':event.next.detail,
+      note:event.reward?event.story.title+' · Completed':event.next.label,button:'Continue',command:'close'});
+    return;
+  }
   if(npc.id==='mcgonagall'&&!state.magic.house) {menu('sorting');return;}
   if(npc.goal.spell&&!state.magic.house){
     menu('dialog',{npc,text:'You’re looking for a first lesson? McGonagall will want to see you in the Great Hall first. She’ll get your house sorted. Come back afterwards.',
@@ -370,7 +396,7 @@ function playWildTurn(move) {
   const playback={hp,rivalHP,step:null};
   const steps=[];
   if(!playPetTurn(state,petBattle,move,steps)) return;
-  if(petBattle.jewel) persist();
+  if(petBattle.result==='won') persist();
   wildTurn=true;
   world.playWildArenaTurn(steps,step=>{
     playback.step=step;
@@ -397,7 +423,13 @@ function interact(challenge=false) {
     if(target.kind==='wild') meetWildPet(target.id);
     return;
   }
-  if(target.kind==='npc') talk(target.id);
+  if(target.kind==='story-object'){
+    const step=storyStep(state);
+    if(step?.token!==target.id)return;
+    if(step.type==='game')openStoryPuzzle(step);
+    else advanceTrail(step.token,'field');
+  }else if(target.kind==='sleep') sleep();
+  else if(target.kind==='npc') talk(target.id);
   else if(target.kind==='christmas'&&christmasDate().active){audio.play('talk');menu('christmas');}
   else if(target.kind==='trail-landmark') trailGames.visit('landmark');
   else if(target.kind==='dungeon') openDungeon(target.id);
@@ -407,6 +439,10 @@ function interact(challenge=false) {
   else if(target.kind==='ward-relay'){world.lightLantern();audio.play('gather');}
   else if(target.kind==='wild') bond(target.id);
   else if(target.kind==='gate') menu('atlas');
+  else if(target.kind==='aerie-portal'){
+    const {place,x,z}=target.portal.destination;
+    travel(place,true,[x,z+1.63]);
+  }
   else if(target.kind==='loot'){
     const dropped=world.collectLoot(target.id);
     if(!dropped) return;
@@ -654,6 +690,57 @@ function clearTracking(){
   world?.syncTracking();showTracking(null);
 }
 
+function advanceTrail(token,type){
+  const event=advanceStory(state,token,type);
+  if(!event) return null;
+  if(event.reward){
+    const list=Object.entries(event.reward).map(([id,n])=>n+' '+(id==='coins'?'Suncoins':items[id][0]));
+    ui.toast(event.story.title,list.join(' · '),'sparkles');
+  }else if(type!=='talk'&&type!=='dungeon') ui.toast('Story updated',event.next.label,'book');
+  audio.play(event.reward?'success':'gather');
+  refresh();
+  return event;
+}
+
+function openStoryPuzzle(step){
+  const puzzle=storyPuzzle(step);
+  const session={step,puzzle,answers:[],show:puzzle.mode==='echo',message:''};
+  puzzleSession=session;
+  menu('storyGame',session);
+  clearTimeout(puzzleTimer);
+  if(session.show)puzzleTimer=setTimeout(()=>{
+    if(puzzleSession!==session)return;
+    session.show=false;ui.refresh();
+  },4200);
+}
+
+function solveStoryPuzzle(id){
+  const session=puzzleSession;
+  if(ui.opened!=='storyGame'||!session||session.show||session.step.token!==storyStep(state)?.token)return;
+  if(id==='replay'){openStoryPuzzle(session.step);return;}
+  if(id==='reset'){session.answers=[];session.message='';ui.refresh();return;}
+  const number=Number(id);
+  const {puzzle,answers,step}=session;
+  if(!validPuzzleMove(puzzle,answers,number))return;
+  answers.push(number);
+  if(puzzle.mode==='route'?number===8:answers.length===puzzle.order.length&&answers.every((n,i)=>n===puzzle.order[i])){
+    menu(null);advanceTrail(step.token,'game');return;
+  }
+  if(puzzle.mode!=='route'&&answers.length===puzzle.order.length){
+    session.message=answers.map(n=>signalNames[n]).join(' → ')+' did not match. Try again.';
+    session.answers=[];
+  }else session.message='';
+  ui.refresh();
+}
+
+function sleep() {
+  if(world?.inCombat()||state.transit) return;
+  if(!sleepThroughNight(state)){
+    ui.toast('Rest after dusk','Your bed skips the night until sunrise.','moon');return;
+  }
+  world.syncLighting();menu(null);ui.toast('Good morning','You rested until sunrise.','sun');audio.play('success');refresh();
+}
+
 function action(type,id) {
   switch(type) {
     case 'christmas-door': {
@@ -667,6 +754,20 @@ function action(type,id) {
       ui.showChristmasGift(result);
       return;
     }
+    case 'stories':
+      menu(ui.opened==='stories'?null:'stories');return;
+    case 'story-region':
+      if(ui.opened==='stories'&&Object.hasOwn(regions,id))menu('stories',id);
+      return;
+    case 'story-follow':
+      if(ui.opened==='stories'&&followStory(state,id)){menu(null);persist();ui.refresh();}
+      return;
+    case 'story-map': {
+      const step=storyStep(state);
+      if(step)menu('map',{storyPlace:step.place});
+      return;
+    }
+    case 'story-play':solveStoryPuzzle(id);return;
     case 'petArena':case 'petNursery':
       if(active&&ui.opened==='companions') menu(type);
       return;
@@ -676,6 +777,7 @@ function action(type,id) {
       const [pet,rival]=id.split('/');
       petBattle=startPetBattle(state,pet,rival);
       if(petBattle) menu('petArena',petBattle);
+      else ui.toast('That match is locked','Pick an eligible pet and win the preceding bracket.','sword');
       return;
     }
     case 'pet-turn':
@@ -757,12 +859,51 @@ function action(type,id) {
     case 'craft':
       if(id) {craft(id);return;}
       menu(ui.opened===type?null:type);return;
+    case 'region-progress':menu('map',{progress:true});return;
     case 'jewelry':case 'bag':case 'map':case 'companions':case 'journal':case 'settings':case 'wardrobe':case 'atlas':case 'care':case 'spells':case 'time':case 'market':case 'homestead':case 'bounties':case 'activities':
       menu(ui.opened===type?null:type,type==='homestead'?propertyView():null);return;
+    case 'wear': {
+      if(ui.opened!=='wardrobe') return;
+      const [slot,gear]=id.split('/');
+      if(equipStock(state,slot,gear)){world.updateOutfit();refresh();}
+      return;
+    }
+    case 'wardrobe-stock':
+      menu('wardrobe',Object.hasOwn(premiumClothes,id)?{premium:id}:'collection');return;
+    case 'ride-current':
+      if(state.riding) action('ride',state.riding);
+      return;
+    case 'ride':
+      if(!active||dungeonCleanup||!id) return;
+      if(world.ride(id)){
+        menu(null);
+        ui.toast(state.riding?'In the saddle':'Back on the trail',currentFriend(state,id).name,'paw');
+        refresh();
+      }else ui.toast('Find open ground','Move outside and clear of water or combat to mount.','paw');
+      return;
+    case 'place-stock':
+      if(ui.opened==='bag'&&recipes[id]?.build&&state.inventory[id]>0&&!world?.inCombat()){
+        if(!building) toggleBuild();
+        else menu(null);
+        if(building) selectPiece(id);
+      }
+      return;
+    case 'use-potion':
+      if(ui.opened==='bag'&&state.inventory.hpPotion>0&&!state.transit&&state.health<5){
+        menu(null);
+        world.combat('potion');
+      }
+      return;
+    case 'sleep-home': {
+      const room=id??'house';
+      const furniture=room==='house'?state.homestead.decor:state.homestead.extensions[room]?.decor;
+      if(state.homestead.owned&&nearHomestead(state)&&furniture?.some(item=>item==='trailBed'||item==='cloudBed')) sleep();
+      return;
+    }
     case 'look':{
       const [part,value]=id.split('-');
       const choice=Number(value);
-      if(!wardrobe[part]?.choices[choice]) return;
+      if(!wardrobe[part]?.choices[choice]||(part==='beard'&&!supportsFacialHair(state.look.morph))) return;
       state.look[part]=choice;
       if(part==='morph'){
         if(choice===0) Object.assign(state.look,{style:4,outfit:2,accessory:3,beard:0});
@@ -853,10 +994,10 @@ function action(type,id) {
       return;
     }
     case 'voyage':
-      if(atlas[id]) travel(atlas[id].entry,true);
+      if(ui.opened==='atlas'&&Object.hasOwn(atlas,id)) travel(atlas[id].entry,true);
       return;
     case 'ferry':
-      if(regions[id]?.realm==='sky') travel(id,true);
+      if(ui.opened==='atlas'&&state.realm==='sky'&&regions[id]?.realm==='sky') travel(id,true);
       return;
     case 'title':
       persist();ui.clearJewelReveal();menu(null);active=false;world.setActive(false);building=false;world.setBuild(false,state.selected);
@@ -944,7 +1085,9 @@ function action(type,id) {
       state.quests[id]='active';menu(null);ui.toast('Quest added',npc.quest,'book');refresh();return;
     }
     case 'finish':finishQuest(id);return;
-    case 'travel':travel(id);return;
+    case 'travel':
+      if(ui.opened==='map') travel(id);
+      return;
   }
 }
 
@@ -952,7 +1095,7 @@ let controllerMode=false,guardWorld=null;
 const controllerTools=[
   ['Bag','bag'],['Jewel Box','jewelry'],['Friends','companions'],['Craft','craft'],['Journal','journal'],
   ['World atlas','map'],['Voyage atlas','atlas'],['Build','build'],['Wardrobe','wardrobe'],
-  ['Companion care','care'],['Spellbook','spells'],['Change time','time'],['Market','market'],
+  ['Story trails','stories'],['Companion care','care'],['Spellbook','spells'],['Change time','time'],['Market','market'],
   ['Homestead','homestead'],['Bounties','bounties'],['Town life','activities'],['Settings','settings']
 ];
 
@@ -985,6 +1128,7 @@ function openControllerTools() {
   for(const button of document.querySelectorAll('#item-trail-status button,#build-tip .item-track')) {
     if(button.getClientRects().length) tools.push([button.getAttribute('aria-label')||button.textContent,()=>button.click()]);
   }
+  if(state.riding) tools.push(['Dismount',()=>action('ride-current')]);
   if(!document.querySelector('#leave-tower').hidden) tools.push(['Leave tower',()=>action('leave-tower')]);
   world.setPaused(true);
   controller.openTools(tools,()=>world.setPaused(Boolean(ui.opened)));
@@ -1088,6 +1232,7 @@ window.addEventListener('keydown',e=>{
   else if(key==='f'){e.preventDefault();action('flight');}
   else if(key==='b') action('build');
   else if(key==='r'&&building) world.rotate();
+  else if(key==='r'&&state.riding) action('ride-current');
   else if(key===' '){e.preventDefault();world.jump();}
   else if(building&&/^[1-9]$/.test(key)) selectPiece(buildTypes[Number(key)-1]);
   else if(!building&&/^[1-4]$/.test(key)) action('quick-slot',['attack','bow','dodge','potion'][Number(key)-1]);

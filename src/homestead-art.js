@@ -45,10 +45,10 @@ export function homesteadItem(id){
       part(model,'cyl','#ca9682',x,y,0,.085,.19,.086);
       part(model,'fine',i%2?'#b1b188':'#85a893',x,y+.14,0,.113,.13,.085);
     }
-  }else if(id==='cloudBed'){
+  }else if(id==='cloudBed'||id==='trailBed'){
     box(model,wood,0,.21,0,1.15,.32,1.59);
-    box(model,'#a0b9c8',0,.42,.10,1.13,.20,1.39);
-    box(model,'#e9b4be',0,.55,.39,1.13,.085,.61);
+    box(model,id==='trailBed'?'#437677':'#a0b9c8',0,.42,.10,1.13,.20,1.39);
+    box(model,id==='trailBed'?'#e3ab80':'#e9b4be',0,.55,.39,1.13,.085,.61);
     box(model,'#a88278',0,.52,-.77,1.19,.61,.103);
     part(model,'fine','#f7e7cb',0,.53,-.44,.43,.12,.21,0,0,.08);
   }

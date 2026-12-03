@@ -1,3 +1,4 @@
+import {bossProfiles} from './adventure-bosses.js';
 import {undertowReef} from './undertow-reef.js';
 import {skyIslands} from './sky-islands.js';
 import {atlas} from './horizons.js';
@@ -16,7 +17,7 @@ export const dungeonEntrances=Object.freeze([
   {id:'mossvault',name:'Mossvault Burrows',realm:'valley',x:-34,z:-18,yaw:0},
   {id:'prismfault',name:'Prismfault Caverns',realm:'valley',x:36,z:-34,yaw:0},
   {id:'bellhollow',name:'Bellhollow Depths',realm:'silverrun',x:-42,z:-13,yaw:0},
-  ...dungeonSites.map(([place,label,realm,x,z,yaw])=>{
+  ...[...dungeonSites,['hollyworkshop','Hearthbell','holly',15,-15,.15]].map(([place,label,realm,x,z,yaw])=>{
     const seed=siteSeed(place),style=seed%styles.length;
     const name=place==='corsairCove'?'Smuggler’s Undertow':label+' '+caveNames[style];
     return {id:'deep-'+place,name,place,realm,x,z,yaw,seed,style:styles[style]};
@@ -239,6 +240,13 @@ function createLayout(entrance,theme,depth=0){
     chests[1].name=habitat.landmark+' Cache';
     chests[2].name=habitat.boss+'’s Hoard';
   }
+  if(depth===0&&bossProfiles[entrance.id]){
+    layout.boss=bossProfiles[entrance.id];
+    layout.guardian=layout.boss.name;
+    layout.chambers[5]=layout.boss.kind==='hydra'?'The Tidal Crown':'The Furnace Throne';
+    chests[2].name=layout.boss.hoard;
+    chests[2].rewards[layout.boss.reward]=1;
+  }
   const cargo=skyIslands[entrance.place]?.item[0]??region.material??(habitat.family==='tide'?'salt':'wood');
   chests[1].rewards[cargo]=(chests[1].rewards[cargo]??0)+3;
   chests[2].rewards['relic-'+habitat.family]=1;
@@ -321,12 +329,12 @@ function atCell(cell){
 }
 
 export function newDungeons(){
-  return {active:null,firstPerson:false,health:dungeonMaxHealth,towers:{},expeditions:{}};
+  return {active:null,firstPerson:false,health:dungeonMaxHealth,flare:0,towers:{},expeditions:{}};
 }
 
 function newExpedition(layout){
   return {position:atCell(layout.entry),visited:[],opened:[],defeated:[],...(layout.puzzle?{seal:false}:{}),
-    ...(layout.depth?{layoutVersion:lowerLayoutVersion}:{})};
+    ...(layout.depth?{layoutVersion:lowerLayoutVersion}:{}),...(layout.boss?{bossRevision:layout.boss.revision}:{})};
 }
 
 function migrateLowerExpedition(layout,expedition){
@@ -349,6 +357,7 @@ function migrateLowerExpedition(layout,expedition){
 function normalizeExpedition(layout,expedition){
   if(layout.depth&&expedition.layoutVersion!==lowerLayoutVersion) expedition=migrateLowerExpedition(layout,expedition);
   const filter=(list,allowed)=>Array.isArray(list)?[...new Set(list.filter(id=>allowed.has(id)))]:[];
+  const versionChanged=layout.boss&&expedition.bossRevision!==layout.boss.revision;
   const position=expedition.position;
   const seal=layout.puzzle&&expedition.seal===true;
   const blocked=layout.puzzle&&!seal;
@@ -360,8 +369,9 @@ function normalizeExpedition(layout,expedition){
   return {
     position:safe?{x:position.x,z:position.z,yaw:Number.isFinite(position.yaw)?position.yaw%(Math.PI*2):Math.PI}:atCell(layout.entry),
     visited:filter(expedition.visited,new Set(layout.tiles.filter(cell=>cell&&!beyond(cell)).map(cell=>cell.index))),
-    opened:filter(expedition.opened,new Set(layout.chests.filter(chest=>seal||!chest.sealed).map(chest=>chest.id))),
-    defeated:filter(expedition.defeated,new Set(layout.enemies.map(enemy=>enemy.id))),
+    opened:filter(expedition.opened,new Set(layout.chests.filter(chest=>(seal||!chest.sealed)&&!(versionChanged&&chest.id==='vault')).map(chest=>chest.id))),
+    defeated:filter(expedition.defeated,new Set(layout.enemies.filter(enemy=>!(versionChanged&&enemy.kind==='guardian')).map(enemy=>enemy.id))),
+    ...(layout.boss?{bossRevision:layout.boss.revision}:{}),
     ...(layout.puzzle?{seal}:{}),
     ...(layout.depth?{layoutVersion:lowerLayoutVersion}:{})
   };
@@ -370,6 +380,7 @@ function normalizeExpedition(layout,expedition){
 export function normalizeDungeons(raw){
   const clean=newDungeons();
   clean.firstPerson=raw?.firstPerson===true;
+  if(raw?.active&&Number.isFinite(raw.flare))clean.flare=Math.max(0,Math.min(75,raw.flare));
   if(Number.isFinite(raw?.health)) clean.health=Math.min(dungeonMaxHealth,Math.max(0,Math.floor(raw.health)));
   for(const {id} of dungeonEntrances){
     const expedition=raw?.expeditions?.[id];

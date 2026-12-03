@@ -15,6 +15,7 @@ export const furnishings={
   patchRug:{name:'Patchwork rug',icon:'heart',color:'#d88ba1',price:10},
   moonLamp:{name:'Moonflower lamp',icon:'lamp',color:'#b6a4cf',price:13},
   herbShelf:{name:'Herb shelf',icon:'sprout',color:'#90ac83',price:11},
+  trailBed:{name:'Trail bed',icon:'armchair',color:'#437677',price:17},
   cloudBed:{name:'Cloud quilt bed',icon:'armchair',color:'#9dbacd',price:18}
 };
 export const rooms=['By the window','Beside the hearth','Under the eaves','Reading corner'];

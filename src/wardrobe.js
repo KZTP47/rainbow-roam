@@ -1,3 +1,5 @@
+import {wardrobeSlots,wardrobeStock} from './adventure-gear.js';
+
 export const wardrobe = {
   morph: {label:'Traveler', choices:[['Male'],['Female'],['Angel'],['Teddy bear'],['Moonling alien'],['Mermaid']]},
   style: {label:'Hairstyle', choices:[['Side swept'],['Top knot'],['Twin braids'],['Soft curls'],['Short crop'],['Chin-length bob'],['Textured fringe'],['Long waves'],['Curtain bangs'],['Ponytail'],['Close curls'],['Long braids']]},
@@ -25,13 +27,23 @@ export const wardrobe = {
 const extras=['scales','glowSkin','feather','halo','wingShape','fur','ears','toy'];
 export const defaultLook=Object.fromEntries(Object.keys(wardrobe).filter(id=>!extras.includes(id)).map(id=>[id,0]));
 
+export function supportsFacialHair(morph) {
+  return morph===0;
+}
+
 export function normalizeLook(look) {
-  return Object.fromEntries(Object.entries(wardrobe).filter(([id])=>!extras.includes(id)||look?.[id]!==undefined).map(([id,{choices}])=>{
+  const normalized=Object.fromEntries(Object.entries(wardrobe).filter(([id])=>!extras.includes(id)||look?.[id]!==undefined).map(([id,{choices}])=>{
     const choice=look?.[id];
     return [id,Number.isInteger(choice)&&choice>=0&&choice<choices.length?choice:0];
   }));
+  if(!supportsFacialHair(normalized.morph)) normalized.beard=0;
+  for(const slot of wardrobeSlots){
+    const id=look?.[slot];
+    if(Object.hasOwn(wardrobeStock,id)&&wardrobeStock[id].slot===slot) normalized[slot]=id;
+  }
+  return normalized;
 }
 
 export function outfitColors(look) {
-  return ['skin','coat','hair'].map(id=>wardrobe[id].choices[look[id]][1]);
+  return ['skin','coat','hair'].map(id=>(id==='skin'&&wardrobeStock[look.finish]?.color)||wardrobe[id].choices[look[id]][1]);
 }
