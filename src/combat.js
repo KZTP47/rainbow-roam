@@ -651,6 +651,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     if(rescueModel)animate(rescueModel,t,false);
   }
   function update(dt,{actor,buddy,camera,eligible}){
+    if(paused||!active)return;
     t+=dt;
     noticeTimer=Math.max(0,noticeTimer-dt);
     if(hit&&t-hit.at>.76) hit=null;

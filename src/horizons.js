@@ -1,3 +1,4 @@
+import {hollyPets,hollyWildlife} from './holly-content.js';
 import {frontierChapters,frontierPlaces} from './frontier.js';
 import {townResidents} from './town-data.js';
 import {skyOrigin,skyIslands} from './sky-islands.js';
@@ -96,16 +97,31 @@ export const atlas={
     tagline:'Spirehaven · '+w.landmark,colors:w.colors,food:'berry',material:'wood'}])),
   silverrun,
   silvercoast,
+  holly:{name:'Hollybell Country',entry:'hollyworkshop',tagline:'Santa’s workshop and the year-round giftmakers',height:2.6,
+    colors:['#e1eff5','#f8fbff','#a6c5dc','#be304c'],food:'treat',material:'wood'},
   hogwarts:{name:'Hogwarts',entry:'hogwarts',tagline:'Castle grounds, Great Hall and magical lessons',height:1.65,colors:['#819789','#acbc9e','#7b7e95','#efc47a']}
 };
 
 export const horizonRegions={};
-export const horizonSpecies={};
-export const horizonWildlife=[];
+export const horizonSpecies=Object.fromEntries(Object.entries(hollyPets).map(([id,pet])=>[id,{...pet,place:'Santa’s Workshop'}]));
+export const horizonWildlife=[...hollyWildlife];
 export const horizonVillagers=[];
 export const horizonItems=Object.fromEntries(Object.values(wardWorkshops).map(({reward:[id,name,icon]})=>[id,[name,icon]]));
 export const horizonRecipes={};
-export const horizonResources={};
+export const horizonResources={holly:[['wood',-11,6],['petal',6,10],['berry',9,12],['crystal',-4,-18]]};
+horizonRegions.hollyworkshop={name:'Santa’s Workshop',note:'HOLLYBELL COUNTRY',realm:'holly',x:0,z:0,travel:[0,10],gate:[7,9],marker:[-12,9],color:'#edf3fb'};
+horizonVillagers.push(
+  {id:'holly-fia',name:'Fia Ribbon',role:'Head giftmaker',x:-2.6,z:2.45,realm:'holly',region:'hollyworkshop',colors:['#d49c76','#c62442','#8a4538'],
+    quest:'Put a light in the window',find:'Craft a Glowglass flare',goal:{craft:'caveLight'},reward:{frostWrap:1},
+    intro:'We leave the workshop windows lit so the last sleigh knows which hill to land on. Could you make a spare glowglass flare for the ground crew?',
+    done:'That will make a fine landing light. Here’s the extra courier wrap I made for the longest route.',
+    after:'Try the story trails in your journal. We keep the gift room running all year.'},
+  {id:'holly-nik',name:'Nik Pine',role:'Sleighwright',x:4.9,z:4.5,realm:'holly',region:'hollyworkshop',colors:['#ac785a','#1a7d54','#51364e'],
+    quest:'A spare seat',find:'Craft a Trail bed',goal:{craft:'trailBed'},reward:{caveLight:2},
+    intro:'I keep a spare quilt under the sleigh bench for late nights. Try making your own trail bed.',
+    done:'A traveler who’s slept well finds all sorts of things we miss after dark.',
+    after:'I’m putting brass runners on the littlest sleigh. It belonged to my grandfather.'}
+);
 
 for(const [realm,ch] of Object.entries(chapters)){
   const sky=realm==='sky';

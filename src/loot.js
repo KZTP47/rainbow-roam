@@ -1,3 +1,4 @@
+import {receiveStock,rewardStock,wardrobeStock} from './adventure-gear.js';
 import {geography} from './overworld.js';
 
 const spoils={
@@ -6,7 +7,7 @@ const spoils={
   guard:{stone:2,crystal:1},
   rush:{berry:2,wood:1}
 };
-const itemIds=new Set([...Object.values(spoils).flatMap(items=>Object.keys(items)),'trailMapScrap']);
+const itemIds=new Set([...Object.keys(wardrobeStock),...Object.values(spoils).flatMap(items=>Object.keys(items)),'trailMapScrap']);
 const typeId=/^trail-[a-z0-9]{1,24}-[a-z0-9]{1,12}$/;
 const maxDrops=1024;
 const pickupRadius=2.48;
@@ -33,7 +34,7 @@ export function normalizeLoot(raw){
 }
 
 export function leaveBanditLoot(state,enemy,realm,coins,bounty){
-  const {data,x,z}=enemy,items={...spoils[data.style]};
+  const {data,x,z}=enemy,items={...spoils[data.style],...rewardStock(state,'bandit')};
   const captured=Object.keys(state.bounties?.captured??{}).length;
   if(bounty&&(captured===1||data.badges>=3||captured%4===0)) items.trailMapScrap=1;
   const drop={id:'trail-'+Date.now().toString(36)+'-'+(++serial).toString(36),realm,x,z,coins,items};
@@ -50,7 +51,7 @@ export function leaveBanditLoot(state,enemy,realm,coins,bounty){
 
 function award(state,drop){
   state.wallet.coins+=drop.coins;
-  for(const [id,count] of Object.entries(drop.items)) state.inventory[id]=(state.inventory[id]??0)+count;
+  receiveStock(state,drop.items);
 }
 
 export function nearbyLoot(state,realm,range=pickupRadius){

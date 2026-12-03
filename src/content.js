@@ -1,3 +1,4 @@
+import {wardrobeItems,fieldItems,petCurveVersion} from './adventure-gear.js';
 import {activityItems,newTownLife} from './town-life.js';
 import {withDialogue} from './dialogue.js';
 import {newItems,newRecipes,newSpecies,newWildlife,newVillagers,newRegions,newResources} from './expansion.js';
@@ -7,6 +8,7 @@ import {farmItems,farmRecipes,newHomestead} from './homestead.js';
 import {dungeonRelics} from './dungeon-habitats.js';
 import {newDungeons} from './dungeons.js';
 import {newPetClub} from './pet-club.js';
+import {christmasPets,christmasTreats} from './christmas.js';
 
 export const SAVE_KEY = 'rainbow-roam-celshade-v1';
 export const restTimes={sunrise:6.35,sunset:18.05,night:22.15};
@@ -14,11 +16,13 @@ export const WORLD_LIMIT = 94;
 export const START = { x: 0, z: 10, yaw: 0 };
 
 export const items = {
+  ...fieldItems,
   ...newItems,
   ...horizonItems,
   ...farmItems,
   ...activityItems,
   ...dungeonRelics,
+  ...Object.fromEntries(Object.entries(christmasTreats).map(([id,treat])=>[id,[treat.name,treat.icon]])),
   nautilusLocket:['Nautilus Locket','gem'],
   moonDial:['Moon-Tide Dial','compass'],
   tideCompass:['Saltglass Tide Compass','compass'],
@@ -27,7 +31,8 @@ export const items = {
   charm: ['Rainbow charm', 'sparkles'], plank: ['Timber block', 'box'], brick: ['Stone block', 'brick-wall'],
   fence: ['Garden fence', 'fence'], lantern: ['Bloom lantern', 'lamp'], planter: ['Flower box', 'sprout'],
   roof: ['Rose roof', 'house'], stool: ['Wooden bench', 'armchair'],
-  hpPotion:['Heartleaf potion','heart']
+  hpPotion:['Heartleaf potion','heart'],
+  ...wardrobeItems
 };
 
 export const recipes = {
@@ -43,7 +48,9 @@ export const recipes = {
   ...newRecipes,
   ...horizonRecipes,
   ...farmRecipes,
-  hpPotion:{cost:{berry:2,petal:1},count:1}
+  hpPotion:{cost:{berry:2,petal:1},count:1},
+  caveLight:{cost:{crystal:1,wood:1},count:3},
+  trailBed:{cost:{wood:5,petal:3},count:1,build:true}
 };
 
 export const species = {
@@ -61,7 +68,8 @@ export const species = {
   dew: { name: 'Dewdrop', family: 'Glimmer axolotl', kind: 'axolotl', color: '#91dee3', accent: '#b587ed', favorite: 'treat', trust: 2, place: 'Mirrormere', lore: 'When it shakes its frills, they scatter drops that look like stars.' },
   thimble: { name: 'Thimblewing', family: 'Meadow sprite', kind: 'sprite', color: '#c8aff0', accent: '#ffc5ec', favorite: 'petal', trust: 2, place: 'Starglass Ridge', lore: 'This shy little sprite lands on anything the same color as its wings.' },
   ...newSpecies,
-  ...horizonSpecies
+  ...horizonSpecies,
+  ...christmasPets
 };
 
 export const wildlife = [
@@ -122,7 +130,7 @@ export const resourceSpots = [
 export function newGame() {
   return {
     version:1, realm:homeland, transit:null, stamp:{}, care:{}, magic:{house:null,known:[],mastered:{}}, look:{...defaultLook}, player:{...START}, inventory:{ treat:1, wood:4, berry:2 }, bonds:{},
-    companions:[], evolutions:{}, petClub:newPetClub(), jewelry:[], active:null, quests:{poppy:'active'}, crafted:{}, placed:{}, blocks:[],
+    companions:[], petCurve:petCurveVersion, petXP:{}, styleSpoils:{}, riding:null, stories:{}, evolutions:{}, petClub:newPetClub(), jewelry:[], christmas:{}, active:null, quests:{poppy:'active'}, crafted:{}, placed:{}, blocks:[],
     wallet:{coins:30,badges:0},homestead:newHomestead(),loot:[],townLife:newTownLife(),bounties:{target:null,captured:{},abducted:null,raidClock:0},
     spirehaven:{dials:{},aligned:false},roomActivities:{},trails:{},dungeons:newDungeons(),health:5,
     discoveries:['village'], harvested:{}, selected:'plank', trackingItem:null, trackingQuest:null, sound:true, time:8

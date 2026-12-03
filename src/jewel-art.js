@@ -118,6 +118,60 @@ export function paintJewel(canvas,jewel){
   }
 
   const motifs={
+    snowflake(){
+      for(let arm=0;arm<6;arm++) at(0,0,1,arm*tau/6,()=>{
+        metalLine('M0,0 V-30 M0,-17 L-7,-24 M0,-17 L7,-24',3.4);
+        stud(0,-29,2.4,diamond);
+      });
+      stud(0,0,6,diamond);
+    },
+    holly(){
+      for(const s of [-1,1]) at(s*8,-6,.90,s*.78,()=>{
+        inset('M0,21 L-11,9 -8,1 -15,-8 -8,-12 0,-25 8,-12 15,-8 8,1 11,9Z',jewelStones.emerald,22,true,1.2);
+        metalLine('M0,15 V-19',1.25);
+      });
+      for(const x of [-7,7])stud(x,10,5.6,stone);
+      stud(0,18,5.9,stone);
+    },
+    candycane(){
+      const hook='M-10,23 V-11 C-10,-33 20,-34 20,-12';
+      metalLine(hook,10);
+      line(hook,5.3,stone[2]);
+      for(const y of [-12,0,12,22])line('M-13,'+y+' l6,-4',2.4,diamond[3]);
+      line('M-4,-23 l5,4 M7,-26 l0,5 M16,-23 l-4,4 M20,-16 l-4,2',2.2,diamond[3]);
+    },
+    wreath(){
+      metalLine(oval(0,0,22,22,0),4.4);
+      for(let i=0;i<14;i++){
+        const a=i*tau/14;
+        at(22*Math.cos(a),22*Math.sin(a),.34,a+.65,()=>inset(pearPath,stone,23,true,2.15));
+        if(i%3===0)stud(17*Math.cos(a),17*Math.sin(a),2.5,jewelStones.ruby);
+      }
+      metalLine('M0,20 Q-18,9 -13,22 Q-9,28 0,20 Q15,11 13,21 Q9,28 0,20 L-7,30 M0,20 L7,30',2.25);
+    },
+    sleighbell(){
+      mountShape('M-20,12 Q-12,7 -12,-7 A12,12 0 0 1 12,-7 Q12,7 20,12 Q0,23 -20,12Z');
+      metalLine('M-14,4 Q0,12 14,4 M-16,12 Q0,17 16,12',1.75);
+      stud(0,-9,4.6,stone);
+      stud(0,20,3.8,stone);
+      metalLine(oval(0,-21,5,5,0),2.2);
+    },
+    winterstar(){
+      inset('M0,-33 5,-8 21,-19 12,-4 29,0 12,5 20,17 5,11 0,33 -5,11 -20,17 -12,5 -29,0 -12,-4 -21,-19 -5,-8Z',stone,31);
+      stud(0,0,6,diamond);
+    },
+    bauble(){
+      inset(oval(0,4,20,22,0),stone,21);
+      mountShape('M-8,-21 H8 L7,-15 H-7Z');
+      metalLine('M-18,-1 Q0,6 18,-1 M-18,9 Q0,18 18,9',1.65);
+      for(const x of [-9,0,9]) stud(x,7-Math.abs(x)*.2,2.4,diamond);
+    },
+    mistletoe(){
+      metalLine('M0,-24 Q-4,-5 -18,17 M0,-24 Q4,-5 18,17',2.8);
+      for(const s of [-1,1]) at(s*15,2,.75,s*.75,()=>inset(pearPath,jewelStones.malachite,23,false,1.2));
+      for(const x of [-7,7])stud(x,9,5.9,stone);
+      stud(0,17,6.1,stone);
+    },
     fan(){
       inset(fanPath,stone,29,true,2.4);
       const rays=[[-17,16],[-10,22],[0,26],[10,22],[17,16]];

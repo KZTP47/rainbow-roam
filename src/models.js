@@ -49,6 +49,42 @@ function eyes(parent, x,y,z, size, side = false) {
   }
 }
 
+function decorateChristmasPet({head,model},style){
+  const red='#bd314a',cream='#fff0d9',green='#4e8d55',gold='#eeb856';
+  if(style==='scarf'){
+    part(head,'fine',red,0,-.262,-.003,.329,.096,.313);
+    part(head,'fine',cream,0,-.243,.082,.313,.031,.24);
+    part(head,'cube',red,.21,-.343,.185,.126,.205,.048,0,0,.37);
+    part(head,'cube',cream,.237,-.393,.202,.107,.041,.046,0,0,.37);
+  }else if(style==='cap'){
+    part(head,'fine',cream,0,.294,.035,.275,.047,.263);
+    part(head,'cone',red,.052,.428,.035,.221,.28,.218,0,0,-.35);
+    part(head,'fine',cream,.111,.558,.034,.069,.069,.068);
+  }else if(style==='bell'){
+    part(head,'fine',red,0,-.223,.044,.252,.051,.23);
+    part(head,'cone',gold,0,-.254,.258,.108,.142,.107);
+    part(head,'fine',cream,0,-.329,.258,.043,.039,.037);
+  }else if(style==='holly'){
+    for(const s of [-1,1]){
+      part(head,'fine',green,.29+s*.084,.319,.19,.134,.045,.089,0,0,s*.39);
+      part(head,'sphere',red,.294+s*.041,.303,.276,.052,.055,.049);
+    }
+    part(head,'sphere',gold,.295,.245,.272,.052,.052,.049);
+  }else if(style==='halo'){
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      part(head,'diamond',i%2?gold:cream,.29*Math.sin(a),.468,.095+.21*Math.cos(a),.05,.075,.05,0,0,-a);
+    }
+    part(head,'diamond','#fff5ba',0,.553,.063,.078,.115,.068);
+  }else if(style==='tinsel'){
+    for(let i=0;i<10;i++){
+      const a=.31+i*.286;
+      part(model,'fine',i%2?gold:green,.454*Math.cos(a),.40+.21*Math.sin(a),-.21-i*.042,.072,.062,.083);
+    }
+    part(head,'diamond',gold,-.15,.282,.122,.075,.093,.063,0,0,.22);
+  }
+}
+
 export function creature(spec) {
   const group = new T.Group();
   const model = new T.Group();
@@ -63,9 +99,55 @@ export function creature(spec) {
   const finish = (extras={}) => {
     const actor={group,model,legs,tail,head,kind,...extras};
     addEvolutionShape(actor,spec,part,material,branch);
+    if(spec.festive) decorateChristmasPet(actor,spec.festive);
     inkSilhouette(model);
     return actor;
   };
+  if(kind==='reindeer'){
+    const fur='#fae1ba',hooves='#54404b',antler='#e1bb87';
+    part(model,'fine',color,0,.93,-.105,.405,.365,.655);
+    part(model,'fine',fur,0,.87,.363,.27,.325,.247,.24);
+    part(model,'fine',color,0,1.20,.373,.260,.414,.272,-.21);
+    part(model,'fine','#e0ba8e',0,1.19,.535,.184,.302,.111,-.22);
+    head.position.set(0,1.57,.538);
+    part(head,'fine',color,0,.055,.092,.290,.274,.315);
+    part(head,'fine',fur,0,-.091,.312,.238,.151,.216);
+    eyes(head,.196,.064,.305,.078,true);
+    for(const side of [-1,1]){
+      const ear=.255*side;
+      part(head,'fine',color,ear,.187,-.055,.126,.222,.085,.16,0,side*-.78);
+      part(head,'fine','#f1b9a2',ear+side*.04,.207,-.001,.083,.162,.039,.14,0,side*-.78);
+      const points=[[side*.123,.236,-.083],[side*.21,.409,-.149],[side*.35,.583,-.204],[side*.40,.730,-.207]];
+      for(let i=1;i<points.length;i++)branch(head,antler,points[i-1],points[i],.039-i*.005,.72);
+      branch(head,antler,points[1],[side*.31,.479,.054],.028,.45);
+      branch(head,antler,points[2],[side*.486,.671,-.263],.024,.43);
+      for(const [x,y,z] of [[.263,1.082,-.39],[.302,1.124,-.18],[.318,1.098,.013]])
+        part(model,'soft',fur,side*x,y,z,.041,.046,.039);
+    }
+    const noseTint=spec.nose??'#564250';
+    const noseMaterial=spec.nose?material(noseTint,{emissive:'#ff1036',emissiveIntensity:1.55}):noseTint;
+    const nose=part(head,'fine',noseMaterial,0,-.017,.520,.107,.079,.062);
+    nose.name=spec.nose?'rudolf-nose':'reindeer-nose';
+    if(spec.nose){
+      const glint=part(head,'sphere',material('#ffada2',{emissive:'#ff313e',emissiveIntensity:.75}),-.024,.008,.574,.025,.018,.009);
+      glint.castShadow=false;
+    }
+    const ribbon=part(model,'fine',accent,0,1.26,.352,.269,.093,.265,-.20);
+    ribbon.castShadow=false;
+    part(model,'sphere','#e9b65b',0,1.179,.610,.062,.071,.047);
+    part(model,'diamond','#fff0ad',0,1.245,.613,.037,.039,.021);
+    for(const side of [-1,1])for(const z of [-.47,.37]){
+      const leg=new T.Group();model.add(leg);legs.push(leg);
+      leg.position.set(side*.205,.794,z);
+      part(leg,'fine',color,0,-.28,0,.091,.337,.094);
+      part(leg,'fine','#e0b889',0,-.52,.012,.059,.208,.064);
+      part(leg,'fine',hooves,0,-.711,.038,.073,.080,.102);
+    }
+    tail.position.set(0,1.072,-.684);
+    part(tail,'soft',color,0,.007,-.072,.097,.083,.172,-.36);
+    part(tail,'soft',fur,0,-.029,-.096,.075,.042,.127,-.36);
+    return finish();
+  }
   if(kind==='belljelly'){
     head.position.y=.84;
     part(head,'fine',color,0,0,0,.48,.37,.46);
@@ -423,6 +505,7 @@ export function animate(model,t,moving) {
   if(model.tail) model.tail.rotation.y=Math.sin(t*4.5)*.22;
   model.head.rotation.z=Math.sin(t*1.65)*.042;
   model.pose?.(t,moving);
+  model.garmentEffect?.(t);
   if(model.expression){
     const {face,open,closed}=model.expression;
     face.material=Math.abs(t%4.17-3.88)<.075?closed:open;
@@ -459,6 +542,16 @@ export function buildPiece(type) {
     }
   } else if(type==='roof') {
     for(let i=0;i<5;i++) box(['#b86a82','#c37b91'][i%2],0,.12+i*.18,.48-i*.22,1.193,.235,.245);
+  } else if(type==='trailBed') {
+    for(const x of [-.40,.40]) for(const z of [-.43,.43])box('#84514a',x,.13,z,.096,.26,.092);
+    box('#a76d52',0,.22,0,.96,.20,1.13);
+    box('#683b4e',0,.38,-.50,.97,.56,.14);
+    box('#f3e5cd',0,.35,0,.86,.14,1.04);
+    box('#437677',0,.43,.134,.87,.099,.78);
+    box('#e3ab80',0,.48,-.161,.88,.036,.089);
+    part(g,'fine','#fff4d9',0,.45,-.352,.288,.091,.143);
+    for(const dx of [-.27,0,.27])for(const dz of [.003,.234,.43])
+      part(g,'diamond','#e6bb82',dx,.482,dz,.026,.008,.040);
   } else if(type==='stool') {
     for(const x of [-.43,.43]) for(const z of [-.21,.21]) box('#a46d50',x,.23,z,.13,.46,.14);
     box('#d59b64',0,.49,0,1.14,.105,.58);

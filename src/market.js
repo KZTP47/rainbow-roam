@@ -1,3 +1,4 @@
+import {tailoring,festiveTailoring,wardrobeStock} from './adventure-gear.js';
 import {atlas} from './horizons.js';
 import {takeBlessing} from './town-life.js';
 import {frontierStores} from './frontier.js';
@@ -6,7 +7,7 @@ import {items,regionAt,regions} from './content.js';
 import {skyCounterPoint,skyShops} from './sky-islands.js';
 import {spirehavenRoomAt,spirehavenRooms} from './spirehaven-rooms.js';
 
-const physicalStalls={...frontierStores,...skyShops};
+const physicalStalls={...frontierStores,...skyShops,hollyworkshop:{name:'Giftmakers’ counter',goods:[['treat',4],['petal',3]]}};
 export function marketStalls(realm){
   return Object.entries(physicalStalls).flatMap(([place,store])=>{
     const region=regions[place];
@@ -17,9 +18,10 @@ export function marketStalls(realm){
 }
 import {starterMarket,supplies,currencies,sellPrice} from './homestead.js';
 
-export function marketAtPlace(realmId,place){
+function goodsAt(realmId,place){
   const room=regionalRoomById(place);
   if(room?.realm===realmId){
+    if(realmId==='holly'&&room.service==='market') return {name:room.name,goods:[['treat',3],['berryCompote',5],['berry',2]]};
     const stock=room.service==='inn'?[[atlas[realmId].food,6],['honeyStew',8],['berryCompote',5]]:
       physicalStalls[room.place].goods;
     return {name:room.name,goods:stock};
@@ -32,6 +34,13 @@ export function marketAtPlace(realmId,place){
     name:realm.name+' trading cart',
     goods:[...(native?[[native,4],[realm.food,7]]:[]),...supplies.slice(0,4),['lantern',9]]
   };
+}
+
+export function marketAtPlace(realmId,place){
+  const market=goodsAt(realmId,place);
+  if(!market?.goods) return market;
+  const additions=[['trailBed',17],['caveLight',5],...(place==='hollyworkshop'?festiveTailoring:tailoring)];
+  return {...market,goods:[...market.goods,...additions.filter(([id])=>!market.goods.some(([stock])=>stock===id))]};
 }
 
 export function marketAt(state,atPlace){
@@ -48,12 +57,13 @@ export function transact(state,type,id,atPlace){
     (state.realm!=='silverrun'||spirehavenRoomAt(state.player.x,state.player.z)?.id!==atPlace)) return null;
   const inventory=state.inventory;
   if(type==='sell'){
-    if(!(inventory[id]>0)) return null;
+    if(Object.hasOwn(wardrobeStock,id)||!(inventory[id]>0)) return null;
     const price=sellPrice(id)+takeBlessing(state,'trade');
     inventory[id]--;
     state.wallet.coins+=price;
     return {name:items[id][0],price,currency:'coins'};
   }
+  if(Object.hasOwn(wardrobeStock,id)&&inventory[id]>0) return null;
   const listing=marketAt(state,atPlace).goods.find(([stock])=>stock===id);
   if(!listing) return null;
   const [,price,currency='coins']=listing;

@@ -1,4 +1,6 @@
 import {items,recipes,species,regions,villagers,newGame,SAVE_KEY} from './content.js';
+import {normalizeStories} from './story-trails.js';
+import {wardrobeSlots,migratePetXP,levelXP,petLevelCap,petCurveVersion} from './adventure-gear.js';
 import {evolutionIds} from './evolutions.js';
 import {atlas,homeland,houses,spells} from './horizons.js';
 import {normalizeLook} from './wardrobe.js';
@@ -13,6 +15,7 @@ import {normalizeRoomActivities} from './regional-interiors.js';
 import {normalizeDungeons} from './dungeons.js';
 import {normalizePetClub} from './pet-club.js';
 import {normalizeJewels} from './jewelry.js';
+import {normalizeChristmas} from './christmas.js';
 
 const format='rainbow-roam-save';
 const checkpointKey='rainbowRoamCheckpoint';
@@ -68,14 +71,23 @@ export function normalizeSave(saved){
   const mount=saved.transit?.mount;
   const townLife=normalizeTownLife(saved.townLife,regions,species,companions);
   const active=companions.includes(saved.active)&&saved.active!==bounties.abducted?.pet&&saved.active!==townLife.trip?.pet?saved.active:null;
+  const look=normalizeLook(saved.look);
+  for(const slot of wardrobeSlots) if(!(saved.inventory[look[slot]]>0)) delete look[slot];
+  const petXP=Object.fromEntries(companions.map(id=>{
+    const xp=counter(saved.petXP?.[id]);
+    const amount=saved.petCurve===petCurveVersion?xp:migratePetXP(xp,saved.evolutions?.[id]);
+    return [id,Math.min(levelXP(petLevelCap),amount)];
+  }));
+  const styleSpoils=filtered(saved.styleSpoils,['pet','bandit','monster'],counterValue);
+  const riding=!mode&&active&&(saved.riding===active)&&species[active]?.kind==='unicorn'?active:null;
   return {
-    ...fresh,realm,companions,petClub,jewelry:normalizeJewels(saved.jewelry),active,blocks,discoveries,bounties,townLife,loot:normalizeLoot(saved.loot),
+    ...fresh,...normalizeStories(saved.stories,saved.storyTrack),realm,petXP,styleSpoils,riding,companions,petClub,jewelry:normalizeJewels(saved.jewelry),christmas:normalizeChristmas(saved.christmas),active,blocks,discoveries,bounties,townLife,loot:normalizeLoot(saved.loot),
     player:{x:number(saved.player.x,0,-480,480),z:number(saved.player.z,10,-480,480),yaw:number(saved.player.yaw,0,-1e6,1e6),
       ...(realm==='silvercoast'&&!mode&&saved.player.belowDeck===true&&inHold(saved.player.x,saved.player.z)?{belowDeck:true}:{})},
     transit:['fly','swim'].includes(mode)&&Number.isFinite(saved.transit.y)
       ? {mode,y:number(saved.transit.y,0,-100,110),mount:companions.includes(mount)&&mount!==bounties.abducted?.pet&&mount!==townLife.trip?.pet?mount:null}
       : null,
-    look:normalizeLook(saved.look),time:number(saved.time,8,0,24)%24,sound:saved.sound!==false,
+    look,time:number(saved.time,8,0,24)%24,sound:saved.sound!==false,
     evolutions:filtered(saved.evolutions,companions.filter(id=>evolutionIds.includes(id)),
       stage=>stage===1||stage===2?stage:undefined),
     stamp:filtered(saved.stamp,regionIds,v=>v===true||v===1?true:undefined),

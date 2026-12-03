@@ -8,6 +8,9 @@ import {skyLight,sunDirection,eveningLights,celestialFragment} from './daylight.
 import {trimHeight} from './overworld.js';
 import {lake,paths,seeded} from './map-data.js';
 import {home as cloverCottage} from './homestead.js';
+import {townsByPlace} from './town-data.js';
+import {footprint,mapPlacements,valleyHouses as homes} from './map-placement.js';
+export {homes};
 
 const tau = Math.PI*2;
 const cottageGarden=(x,z)=>Math.hypot((x-cloverCottage.x-3)*.80,(z-cloverCottage.z)*1.08)<8.9;
@@ -25,15 +28,6 @@ const ridge = [
   [51,-25,15,18],[49,-57,13,21],[-60,-55,17,18],[71,67,23,26],[-36,85,18,22]
 ];
 
-export const homes = [
-  [-8,-15,0.1,'#aa788f','#ffe0a4',1.07],
-  [7,-17,-.22,'#cc817d','#f9dcac',.91],
-  [-3,-23,.14,'#6c9f9e','#ffda9d',.88],
-  [-13,-8,.33,'#aa829c','#f4cba1',.72],
-  [-28,-16,.31,'#8e789f','#fbe2af',.76],
-  [-5,36,-.14,'#d49970','#ffdfad',.83],
-  [36,-45,.24,'#8289ad','#e7d4aa',.74]
-];
 
 
 
@@ -42,7 +36,7 @@ export function lakeValue(x,z) {
   return Math.hypot(a,b)+Math.sin(a*6+b*4)*.033+Math.sin(b*11)*.019;
 }
 
-export function terrainHeight(x,z) {
+function naturalValleyHeight(x,z) {
   const d = lakeValue(x,z);
   const quiet = T.MathUtils.smoothstep(Math.hypot(x,z*.72),9,39);
   let y = Math.sin(x*.09+z*.035)*.86 + Math.cos(z*.12-x*.04)*.71-.26;
@@ -57,6 +51,24 @@ export function terrainHeight(x,z) {
   const cottageSlope=Math.hypot((x-cloverCottage.x-2.7)*.74,(z-cloverCottage.z)*1.16);
   y=T.MathUtils.lerp(.63,y,T.MathUtils.smoothstep(cottageSlope,5.6,11.8));
   return trimHeight('valley',x,z,y);
+}
+
+const petalwickFoundations=townsByPlace.village.buildings.map(building=>({
+  ...footprint(building),height:naturalValleyHeight(building.x,building.z)
+}));
+
+export function terrainHeight(x,z){
+  let nearest=null,influence=0;
+  for(const site of petalwickFoundations){
+    const dx=x-site.x,dz=z-site.z;
+    if(Math.abs(dx)>7||Math.abs(dz)>7)continue;
+    const edge=Math.max(Math.abs(site.c*dx-site.s*dz)-site.halfX,Math.abs(site.s*dx+site.c*dz)-site.halfZ);
+    const amount=1-T.MathUtils.smoothstep(edge,.64,2.1);
+    if(amount>influence){nearest=site;influence=amount;}
+  }
+  if(influence===1)return nearest.height;
+  const ground=naturalValleyHeight(x,z);
+  return nearest?T.MathUtils.lerp(ground,nearest.height,influence):ground;
 }
 
 export function walkable(x,z) {
@@ -319,11 +331,12 @@ function flower(parent,x,z,h,petal,rand) {
   part(parent,'low','#f9d784',x+bend,y+h+.028,z,h*.13,h*.1,h*.13).castShadow=cast;
 }
 
-function grass(parent,rand) {
+function grass(parent,rand,clearScenery) {
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute([-.08,0,0,.08,0,0,.055,.34,0,-.043,0,.055,.055,0,.093,-.11,.265,.04,-.058,0,-.043,.058,0,-.07,.13,.235,-.11],3));
   geo.computeVertexNormals();
   const count=23000, blade=new T.InstancedMesh(geo,new T.MeshLambertMaterial({color:'white',side:T.DoubleSide}),count);
+  blade.name='Valley grass';
   const dummy=new T.Object3D();
   let i=0;
   const colors=['#8ea761','#71965b','#a8b96f','#9bbd74','#c3c486'];
@@ -332,7 +345,7 @@ function grass(parent,rand) {
     const x=(rand()-.5)*(near?45:175), z=(rand()-.49)*(near?52:169);
     const y=terrainHeight(x,z);
     const path=pathDistance(x,z);
-    if(cottageGarden(x,z)||path<1.45 || lakeValue(x,z)<1.04 || y>13 || !walkable(x,z)) continue;
+    if(!clearScenery(x,z)||cottageGarden(x,z)||path<1.45 || lakeValue(x,z)<1.04 || y>13 || !walkable(x,z)) continue;
     const s=.5+rand()*1.13;
     dummy.position.set(x,y-.012,z); dummy.rotation.y=rand()*tau;
     dummy.scale.set(s,s*(.7+rand()*.6),s);
@@ -622,7 +635,7 @@ function districtLandmarks(parent, scene, blockers) {
   };
 }
 
-export function populate(scene) {
+export function populate(scene,{clearScenery}=mapPlacements('valley')) {
   const ground=terrain(scene);
   const setDay=sky(scene);
   const trailLights=[[1.9,8],[-3.6,1],[2.3,-7],[-4.2,-13],[2,-20],[-22,-12],[-35,-15],[14,-5],
@@ -648,7 +661,7 @@ export function populate(scene) {
   ];
   const discarded=new T.Group();
   function plantTree(x,z,s,tone,conifer){
-    if(cottageClearing(x,z)){
+    if(cottageClearing(x,z)||!clearScenery(x,z,.85)){
       tree(discarded,x,z,s,tone,conifer,rand);discarded.clear();return;
     }
     tree(staticSet,x,z,s,tone,conifer,rand);
@@ -698,27 +711,28 @@ export function populate(scene) {
   const flowers=['#eb98aa','#ffc58d','#fff2c5','#c5a2dc','#f4b8ce','#eab663'];
   for(let i=0;i<1500;i++){
     const x=(rand()-.5)*112,z=(rand()-.5)*118;
-    if(cottageGarden(x,z)||lakeValue(x,z)<1.05 || pathDistance(x,z)<1.5 || !walkable(x,z) || terrainHeight(x,z)>7) continue;
+    if(!clearScenery(x,z,.42)||cottageGarden(x,z)||lakeValue(x,z)<1.05 || pathDistance(x,z)<1.5 || !walkable(x,z) || terrainHeight(x,z)>7) continue;
     if(Math.abs(x)>28&&rand()<.42) continue;
     flower(staticSet,x,z,.19+rand()*.49,flowers[i%flowers.length],rand);
   }
   for(let i=0;i<147;i++){
     const z=-19+rand()*34,x=(rand()<.5?-1:1)*(1.95+rand()*5);
-    if(pathDistance(x,z)>1.62&&walkable(x,z))
+    if(clearScenery(x,z,.42)&&pathDistance(x,z)>1.62&&walkable(x,z))
       flower(staticSet,x,z,.33+rand()*.46,flowers[i%flowers.length],rand);
   }
   for(let i=0;i<11;i++){
     const z=-17+i*2.1,x=-4.3+Math.sin(i*.46)*.55,y=terrainHeight(x,z);
+    if(!clearScenery(x,z,.14))continue;
     branch(staticSet,'#ae8565',[x,y,z],[x,y+.79,z],.086);
     if(i>0) {
       const zz=z-2.1,xx=-4.3+Math.sin((i-1)*.46)*.55;
-      branch(staticSet,'#b78f6b',[x,y+.52,z],[xx,terrainHeight(xx,zz)+.52,zz],.064);
+      if(clearScenery(xx,zz,.14))branch(staticSet,'#b78f6b',[x,y+.52,z],[xx,terrainHeight(xx,zz)+.52,zz],.064);
     }
   }
   for(let i=0;i<205;i++){
     const z=-29+rand()*48,x=(rand()-.5)*9+Math.sin(z*.17)*.6;
     const d=pathDistance(x,z);
-    if(d<.65||d>1.97||!walkable(x,z)) continue;
+    if(d<.65||d>1.97||!walkable(x,z)||!clearScenery(x,z,.16)) continue;
     const w=.025+rand()*.103;
     part(staticSet,'low',i%3?'#b5a488':'#d6bc8f',x,terrainHeight(x,z)+.026,z,w,.028+rand()*.037,w*.74,0,rand()*tau).castShadow=false;
   }
@@ -747,20 +761,20 @@ export function populate(scene) {
     for(let i=0;i<80;i++){
       const a=scatter()*tau,r=Math.sqrt(scatter())*district.radius*.91;
       const x=district.x+Math.cos(a)*r,z=district.z+Math.sin(a)*r;
-      if(!walkable(x,z)||pathDistance(x,z)<1.85) continue;
+      if(!clearScenery(x,z,.36)||!walkable(x,z)||pathDistance(x,z)<1.85) continue;
       flower(staticSet,x,z,.2+scatter()*.38,i%5===0?'#f6d9a7':district.color,scatter);
     }
   }
   const districtPalette={mushroom:'woods',willow:'woods',cloud:'frost',shell:'coast',
     amber:'mesa',kite:'coast',fernbank:'delta',moon:'sky'};
-  const clearPlants=(x,z)=>pathDistance(x,z)>1.63&&trunks.every(([px,pz,r])=>Math.hypot(x-px,z-pz)>r+.19);
+  const clearPlants=(x,z,margin)=>clearScenery(x,z,margin)&&pathDistance(x,z)>1.63&&trunks.every(([px,pz,r])=>Math.hypot(x-px,z-pz)>r+.19);
   const animateDistrictPlants=Object.entries(newRegions).map(([id,place])=>plantHabitats(
     scene,staticSet,districtPalette[id],{
       places:[place],height:terrainHeight,walkable:(x,z)=>walkable(x,z)&&Math.hypot(x-place.x,z-place.z)<place.radius+2
     },clearPlants,[place.travel],true
   ));
   batchStatic(scene,staticSet);
-  grass(scene,rand);
+  grass(scene,rand,clearScenery);
 
   const moteCount=105, motes=new Float32Array(moteCount*3);
   const seeds=Array.from({length:moteCount},()=>[(rand()-.5)*105,rand()*10,(rand()-.47)*96,rand()*tau]);

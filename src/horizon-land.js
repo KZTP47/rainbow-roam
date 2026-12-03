@@ -3,6 +3,8 @@ import {part,branch,material,creature,animate} from './models.js';
 import {celMaterial} from './cel.js';
 import {atlas,houses,spells,horizonRegions,realmRegions} from './horizons.js';
 import {seeded} from './map-data.js';
+import {mapPlacements} from './map-placement.js';
+import {hollyVillage} from './holly-village.js';
 import {batchStatic,sky} from './landscape.js';
 import {castleAnnex,blackLake,campusPlantClear,houseCrest} from './castle.js';
 import {trimHeight} from './overworld.js';
@@ -96,6 +98,11 @@ export function horizonTerrain(realm){
       const place=nearestIsland(places,x,z);
       const d=Math.hypot(x-place.x,z-place.z);
       return d<skyRim+1?level(place)+.63*Math.cos(d*.18)+Math.sin(x*.31-z*.39)*.16+terrainRelief(realm,x,z):-30;
+    }
+    if(realm==='holly'){
+      const d=Math.hypot(x*.70,z+2);
+      const hills=T.MathUtils.smoothstep(d,14,39)*(1.7+.90*Math.sin(x*.15+z*.10)+.70*Math.cos(z*.13-x*.10));
+      return trimHeight(realm,x,z,data.height+hills);
     }
     const noise=Math.sin(x*.103+z*.046)*.56+Math.cos(z*.085-x*.053)*.37;
     if(realm==='silverrun'){
@@ -319,7 +326,7 @@ function blossom(g,x,y,z,s,color,center){
   part(g,'fine',center,x,y+s+.035,z,.14*s,.089*s,.14*s);
 }
 
-function buildBiome(g,data,realm,land,rng,blockers){
+function buildBiome(g,data,realm,land,rng,blockers,clearScenery){
   const {x,z}=data, y=land.height(x,z);
   const slot=land.places.indexOf(data);
   const [base,light,shade,accent]=atlas[realm].colors;
@@ -445,7 +452,7 @@ function buildBiome(g,data,realm,land,rng,blockers){
   for(let i=0;i<84;i++){
     const a=rng()*TAU,r=4+Math.sqrt(rng())*12;
     const dx=Math.cos(a)*r,dz=Math.sin(a)*r;
-    if(Math.abs(dx)<2 || r>16 || !land.walkable(x+dx,z+dz)) continue;
+    if(Math.abs(dx)<2 || r>16 || !land.walkable(x+dx,z+dz)||!clearScenery(x+dx,z+dz,.75)) continue;
     const fy=floor(dx,dz)-y;
     if(blockers.some(([px,pz,rr])=>Math.hypot(px-x-dx,pz-z-dz)<rr+.55)) continue;
     if(realm==='mesa') {
@@ -654,7 +661,7 @@ export function travelArch(group,height,x,z,sky=false){
   return g;
 }
 
-function schoolGrounds(g,scene,land,blockers){
+function schoolGrounds(g,scene,land,blockers,clearScenery){
   const stone='#92919b', pale='#c5b7ab', slate='#616781';
   const hallY=land.height(0,-13);
   const hall=new T.Group();hall.position.y=hallY;g.add(hall);
@@ -789,7 +796,7 @@ function schoolGrounds(g,scene,land,blockers){
   finial(hall,25.7,0,-17,3.45,stone,slate);
   blockers.push([25.7,-17,1.3]);
   for(const [x,z] of [[-31,-17],[30,-27],[19,17],[22,25],[-13,24],[-25,18],[-35,-25]]){
-    if(!campusPlantClear(x,z,4.7)) continue;
+    if(!clearScenery(x,z,2.7)||!campusPlantClear(x,z,4.7)) continue;
     willow(hall,x,land.height(x,z)-hallY,z,1.51,timber,'#78977f');
     blockers.push([x,z,.54]);
   }
@@ -802,7 +809,7 @@ function schoolGrounds(g,scene,land,blockers){
   for(let i=0;i<108;i++){
     const a=seeds()*TAU,r=12+Math.sqrt(seeds())*35;
     const x=Math.cos(a)*r,z=Math.sin(a)*r;
-    if(Math.abs(x)<13||z<-11&&Math.abs(x)<15||!campusPlantClear(x,z,3.4)) continue;
+    if(Math.abs(x)<13||z<-11&&Math.abs(x)<15||!clearScenery(x,z,2.7)||!campusPlantClear(x,z,3.4)) continue;
     const base=land.height(x,z)-hallY;
     if(i%8===0) willow(hall,x,base,z,.64+seeds()*.46,timber,'#799684');
     else if(i%4===0) part(hall,'fine','#829579',x,base+.28,z,.36+seeds()*.56,.38,.54);
@@ -839,9 +846,10 @@ function schoolGrounds(g,scene,land,blockers){
 }
 
 const creamColor='#f0e0cf';
-export function populateHorizon(scene,realm,land,state,preview=false,visiblePlaces=land.places){
+export function populateHorizon(scene,realm,land,state,preview=false,visiblePlaces=land.places,placement=mapPlacements(realm)){
+  const {clearScenery}=placement;
   const profile=townProfiles[realm];
-  const skyColors=skies[realm]??(profile?.biome==='frost'?skies.frost:profile?.biome==='coast'?skies.coast:
+  const skyColors=(realm==='holly'?skies.frost:skies[realm])??(profile?.biome==='frost'?skies.frost:profile?.biome==='coast'?skies.coast:
     profile?.biome==='mesa'?skies.mesa:profile?.biome==='woods'?skies.woods:skies.orchards);
   const setDay=preview?null:sky(scene,{colors:skyColors,rainbow:realm==='sky'||realm==='coast'||profile?.biome==='coast'});
   const ground=coloredGround(scene,realm,land,visiblePlaces);
@@ -852,22 +860,23 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
   const waterfalls=[],sails=[],flocks=[];
   let updateSchool,updateCampus;
   const town=campus||floating?null:populateTown(group,atlas[realm].entry,land.height,atlas[realm].colors);
-  const townRooms=(newRegions[realm]||wards[realm])&&!preview
+  const townRooms=(newRegions[realm]||wards[realm]||realm==='holly')&&!preview
     ?populateWalkInRooms(group,scene,land.height,blockers,regionalRoomsFor(realm)):null;
-  const animateFrontier=populateTownLandscape(group,scene,realm,land.height,rand,blockers,waterMaterial);
+  const animateFrontier=populateTownLandscape(group,scene,realm,land.height,rand,blockers,waterMaterial,clearScenery);
   const updateNewRegion=newRegions[realm]?buildNewRegion(group,scene,realm,land,rand,blockers,preview):null;
   const wardUpdate=wards[realm]?populateWard(group,scene,realm,blockers,land.height):null;
   const animateSilverrun=silverrun?populateSilverrun(group,scene,land.height,blockers,waterMaterial):null;
   if(silvercoast) populateSilvercoast(group,scene,land.height,blockers,waterMaterial);
+  const updateHolly=realm==='holly'?hollyVillage(group,scene,land.height,blockers,preview):null;
   if(campus) {
-    updateSchool=schoolGrounds(group,scene,land,blockers);
+    updateSchool=schoolGrounds(group,scene,land,blockers,clearScenery);
     updateCampus=castleAnnex(group,scene,land,blockers);
   }
   const regionIds=realmRegions(realm).map(([id])=>id);
   for(const place of visiblePlaces){
     const index=land.places.indexOf(place),id=regionIds[index],island=skyIslands[id];
     if(!campus){
-      if(!wards[realm]&&!silverrun&&!silvercoast&&!newRegions[realm]) buildBiome(group,place,realm,land,rand,blockers);
+      if(!wards[realm]&&!silverrun&&!silvercoast&&!newRegions[realm]&&realm!=='holly') buildBiome(group,place,realm,land,rand,blockers,clearScenery);
       if(island) buildSkyLandmark(group,place,island,land.height,blockers);
       const [sx,sz]=place.marker;
       const y=land.height(sx,sz);
@@ -959,9 +968,9 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
   const isClear=(x,z)=>!town?.blocks(x,z)&&blockers.every(([px,pz,r,depth])=>
     depth?Math.abs(x-px)>r||Math.abs(z-pz)>depth:Math.hypot(x-px,z-pz)>r);
   const reserved=realmRegions(realm).flatMap(([id,place])=>[place.travel,voyageGate(realm,id),...(place.marker?[place.marker]:[])]);
-  const habitat=silverrun||wards[realm]?'woods':silvercoast?'coast':frontierHabitat[realm]??(profile&&(['heath','meadow','orchards'].includes(profile.biome)?'woods':profile.biome))??realm;
+  const habitat=realm==='holly'?'frost':silverrun||wards[realm]?'woods':silvercoast?'coast':frontierHabitat[realm]??(profile&&(['heath','meadow','orchards'].includes(profile.biome)?'woods':profile.biome))??realm;
   const ownPath=newRegions[realm]?regionalPath(newRegions[realm]):null;
-  const animateGrass=preview?null:plantHabitats(scene,group,habitat,land,(x,z)=>isClear(x,z)&&!town?.isPaved(x,z)&&(!wards[realm]||wardRoads.every(path=>pathDistance(path,x,z)>2.6))&&
+  const animateGrass=preview?null:plantHabitats(scene,group,habitat,land,(x,z,margin)=>clearScenery(x,z,margin)&&(!campus||campusPlantClear(x,z,margin))&&isClear(x,z)&&!town?.isPaved(x,z)&&(realm!=='holly'||Math.hypot(x,z)>22)&&(!wards[realm]||wardRoads.every(path=>pathDistance(path,x,z)>2.6))&&
     (!ownPath||pathDistance(ownPath,x,z)>1.22)&&
     (!silvercoast||(land.walkable(x,z)&&!pierAt(x,z)&&!onShip(x,z)&&coastRoadDistance(x,z)>2.5))&&(!silverrun||
     (land.walkable(x,z)&&silverrunRoadDistance(x,z)>2.6&&
@@ -990,7 +999,7 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
   const flecks=new T.BufferGeometry();
   const attribute=new T.BufferAttribute(coords,3);attribute.setUsage(T.DynamicDrawUsage);
   flecks.setAttribute('position',attribute);
-  const cloud=new T.Points(flecks,new T.PointsMaterial({color:realm==='frost'?'#fff8f4':'#fff0bd',size:.10,opacity:.71,transparent:true,depthWrite:false}));
+  const cloud=new T.Points(flecks,new T.PointsMaterial({color:realm==='frost'||realm==='holly'?'#fff8f4':'#fff0bd',size:.10,opacity:.71,transparent:true,depthWrite:false}));
   cloud.frustumCulled=false;scene.add(cloud);
 
   return {
@@ -1002,6 +1011,7 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
       town?.update(state.time);animateFrontier(t);
       townRooms?.update(t,player,null,state.roomActivities);
       updateNewRegion?.(t);
+      updateHolly?.(t,player);
       wardUpdate?.(t,state.time);
       animateSilverrun?.(t,player,state.spirehaven);
       lightTrails(state.time,player);

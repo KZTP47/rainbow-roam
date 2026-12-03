@@ -308,3 +308,10 @@
 .underground-runes button:hover { background: #594365; }
 .underground-sheet .rune-feedback { min-height: 2.9em; }
 .underground-legend .rune-legend { color: #f0aade; }
+
+@media (max-width:480px) {
+  .underground-hotbar {gap:4px;padding-inline:3px;}
+  .underground-hotbar button {min-width:53px;padding:12px 6px 6px;font-size:.66rem;}
+  .underground-hotbar .hotbar-grip {min-width:22px;}
+  .underground-title h1 {font-size:clamp(.83rem,3.8vw,1.05rem);}
+}

@@ -132,11 +132,11 @@ function furniture(p,id,x,y){
         [['#fbd1bc','#df9cab','#f4cf8e','#c88eaa'][(row*2+col)%4],'#a47986','#a47986']);
     return;
   }
-  if(id==='cloudBed'){
+  if(id==='cloudBed'||id==='trailBed'){
     p.box(x+.04,y+.02,1.20,1.20,0,15,['#a16865','#98675a','#795753']);
     p.box(x+.08,y+.02,1.12,1.15,15,8,['#f3ead5','#d6dac6','#bfd0c5']);
-    p.box(x+.073,y+.47,1.15,.71,23,5,['#b9c8ed','#9ba7c9','#819bb3']);
-    for(const d of [.57,.77,1.0])p.line([x+.10,y+d,29],[x+1.19,y+d,29],'#d0d7ea',3.2);
+    p.box(x+.073,y+.47,1.15,.71,23,5,id==='trailBed'?['#5e9995','#487576','#365e61']:['#b9c8ed','#9ba7c9','#819bb3']);
+    for(const d of [.57,.77,1.0])p.line([x+.10,y+d,29],[x+1.19,y+d,29],id==='trailBed'?'#e4ad85':'#d0d7ea',3.2);
     p.box(x+.20,y+.1,.85,.29,23,7,['#fff1d7','#e2d0b7','#dcc6af']);
     p.box(x,y-.037,1.28,.14,0,51,['#d2a380','#bc8d76','#986663']);
     return;
@@ -394,6 +394,7 @@ function houseInspector(state,helpers,slot,view){
     <div class="property-item-detail">${current?helpers.itemBadge(current):`<span class="property-outline-icon">${icon('armchair',24)}</span>`}
       <div><strong>${current?title(current):'Open floor spot'}</strong><small>${current?'Placed in the cottage':'Select a piece from your satchel.'}</small></div></div>
     ${current?helpers.action('Put away','homestead-remove:'+globalSlot,'x','','small-action')+(helpers.trackItem?.(current)??''):''}
+    ${current==='trailBed'||current==='cloudBed'?helpers.action('Sleep until sunrise','sleep-home:'+view,'moon','','primary'):''}
     <h4>Furniture in your satchel</h4>
     ${eligible.length?`<div class="property-stock">${eligible.map(id=>stockChoice(helpers,
       'Place '+title(id)+(view==='house'&&slot===3?' in the ':' ')+slotName.toLowerCase(),'homestead-decorate:'+globalSlot+'.'+id,id,state.inventory[id])).join('')}</div>`:

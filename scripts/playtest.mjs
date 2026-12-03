@@ -9,6 +9,7 @@ import {trails} from '../src/town-trails.js';
 import {wardWorkshops} from '../src/ward-workshops.js';
 
 const origin='http://127.0.0.1:4176';
+const screenshotDir=process.env.ROAM_SCREENSHOT_DIR||'screenshots';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4176','--strictPort'],{stdio:['ignore','pipe','pipe'],windowsHide:true});
 let serverLog='';
 server.stdout.on('data',chunk=>{serverLog+=chunk;});
@@ -52,7 +53,7 @@ async function openPage(viewport, touch=false) {
   return page;
 }
 async function snapshot(page,name){
-  await page.screenshot({path:'screenshots/'+name+'.png',timeout:75000,animations:'disabled'});
+  await page.screenshot({path:join(screenshotDir,name+'.png'),timeout:75000,animations:'disabled'});
 }
 async function start(page, continuation=false) {
   await page.getByRole('button',{name:continuation?'Continue roaming':'Begin adventure'}).click();
@@ -78,7 +79,7 @@ async function clickCenter(page,button='left') {
 
 try {
   await waitForServer();
-  await mkdir('screenshots',{recursive:true});
+  await mkdir(screenshotDir,{recursive:true});
   browser=await chromium.launch({
     executablePath:await browserPath(),
     args:process.env.ROAM_SOFTWARE==='1'?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:['--enable-unsafe-swiftshader']

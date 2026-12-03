@@ -2,6 +2,7 @@ import {townRealmLayout} from './overworld.js';
 import {newRegions} from './new-regions.js';
 import {regionalDesigns} from './regional-designs.js';
 import {buildRegionalInterior} from './regional-interiors.js';
+import {hollyRooms} from './holly-content.js';
 import {wardWorkshops} from './ward-workshops.js';
 import {inRoom} from './spirehaven-rooms.js';
 
@@ -178,7 +179,7 @@ const regionalRoomList=Object.values(townsByPlace).filter(town=>town.design).fla
       people:people.map(([px,pz],index)=>[px,pz,index?'#d3a381':'#ba8166',index?accent:tone])};
   });
 });
-regionalRoomList.push(...Object.values(wardWorkshops));
+regionalRoomList.push(...Object.values(wardWorkshops),...hollyRooms);
 const regionalRoomIndex=new Map(regionalRoomList.map(room=>[room.id,room]));
 const roomsByRealm=new Map();
 for(const room of regionalRoomList){

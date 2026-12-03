@@ -1,3 +1,4 @@
+import {hollyWildlife} from './holly-content.js';
 import {wards} from './city-wards.js';
 import {newRegions} from './new-regions.js';
 import {regionalDesigns} from './regional-designs.js';
@@ -77,7 +78,7 @@ export const clearings={
   stellarcairn:{id:'starcups',name:'Starcup Terrace',x:33,z:26,flower:'#bda1ea',pet:'Nebble',kind:'fox',color:'#82799f',accent:'#dec8ec',food:'berry',lore:'It follows the pale starcups until their tips catch the last light.'}
 };
 
-export const friendHabitats={...Object.fromEntries(Object.values(wards).map(w=>[w.pet[0],w.place])),dewbutton:'village',...Object.fromEntries(
+export const friendHabitats={...Object.fromEntries(hollyWildlife.map(([id])=>[id,'hollyworkshop'])),...Object.fromEntries(Object.values(wards).map(w=>[w.pet[0],w.place])),dewbutton:'village',...Object.fromEntries(
   Object.values(clearings).map(g=>['pet-'+g.id,g.id]))};
 
 // Only the current table round is transient. Clues and prizes use the regular save.

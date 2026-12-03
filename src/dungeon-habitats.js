@@ -15,7 +15,7 @@ const families={
 };
 const regions={
   tide:'coast silvercoast reef bellport seabloom pearldrift shellmirror saltbanner',
-  ice:'frost hushsnow larkspur belltarn',grove:'woods gloam brambleglass inkroot coppercap',
+  ice:'frost hushsnow larkspur belltarn holly',grove:'woods gloam brambleglass inkroot coppercap',
   kiln:'mesa cinder safflower claycup sunhammer redfan',fen:'delta tamarack amberfen reedwatch rainchain fernwick',
   harvest:'valley orchards goldgraft honeywarden fennel',sky:'sky windmere windspool thornpost',
   forge:'silverrun cooperward verdigris',stars:'hogwarts starward stellarcairn',silk:'dyeward linen',moor:'heath',prism:'opalreach'

@@ -37,6 +37,7 @@ export const geography={
   silverrun:{x:0,z:391,rx:59,rz:59,title:'Silverrun',tone:'#aab987'},
   silvercoast:{x:0,z:509,rx:59,rz:59,title:'Silverrun Coast',tone:'#c2bb91'},
   ...newRealmLayouts,
+  holly:{x:0,z:-391,rx:59,rz:59,title:'Hollybell Country',tone:'#e0eef4'},
   sky:{...skyOrigin,rx:Math.ceil(Math.max(...Object.values(skyIslands).map(i=>Math.abs(i.world[0]-skyOrigin.x)))+skyRim+8),
     rz:Math.ceil(Math.max(...Object.values(skyIslands).map(i=>Math.abs(i.world[1]-skyOrigin.z)))+skyRim+8),title:'The Aerie',tone:'#a4b2c6'}
 };

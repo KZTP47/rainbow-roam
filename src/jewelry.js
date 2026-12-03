@@ -1,3 +1,5 @@
+import {christmasJewels} from './christmas.js';
+
 const cartier='https://www.quality.cartier.com/en-gb';
 const vanCleef='https://www.vancleefarpels.com/en/collections/jewelry/flora.html';
 const vcaGifts='https://www.vancleefarpels.com/en/e-boutique/gifts/engravable-creations.html';
@@ -14,7 +16,8 @@ export const jewelKinds={
 export const jewelSources={
   pet:{label:'Pet battles',hint:'Win a wild challenge or a Pet Arena match.'},
   dungeon:{label:'Dungeon chests',hint:'Explore beyond the entrance and open treasure chests.'},
-  bandit:{label:'Bandit spoils',hint:'Defeat a bandit and pick up the sparkling loot bundle.'}
+  bandit:{label:'Bandit spoils',hint:'Defeat a bandit and pick up the sparkling loot bundle.'},
+  christmas:{label:'Santaâ€™s gifts',hint:'Open Christmas Calendar doors in December.'}
 };
 
 export const jewelMetals={
@@ -196,10 +199,10 @@ const featured=['auroral-fans','cloverlight','moonwater-aigrette','orchid-wings'
 const catalog=ateliers.flatMap(([motif,reference,url,entries])=>entries.map(([id,name,kind,metal,stone,mount,source])=>
   ({id,name,kind,metal,stone,mount,source,motif,reference,url})));
 
-export const jewelsById=Object.fromEntries(catalog.map(jewel=>[jewel.id,jewel]));
+export const jewelsById=Object.fromEntries([...catalog,...christmasJewels].map(jewel=>[jewel.id,jewel]));
 const curated=new Set(featured);
 const routeStarters={pet:'auroral-fans',dungeon:'cloverlight',bandit:'gilded-panther'};
-export const jewels=[...featured.map(id=>jewelsById[id]),...catalog.filter(jewel=>!curated.has(jewel.id))];
+export const jewels=[...featured.map(id=>jewelsById[id]),...catalog.filter(jewel=>!curated.has(jewel.id)),...christmasJewels];
 
 export function normalizeJewels(raw){
   if(!Array.isArray(raw)) return [];
@@ -208,7 +211,7 @@ export function normalizeJewels(raw){
 
 export function awardJewel(state,source,random=Math.random){
   const owned=new Set(state.jewelry??=[]);
-  const remaining=jewels.filter(jewel=>!owned.has(jewel.id));
+  const remaining=jewels.filter(jewel=>jewel.source!=='christmas'&&!owned.has(jewel.id));
   const preferred=remaining.filter(jewel=>jewel.source===source);
   const pool=preferred.length?preferred:remaining;
   if(!pool.length) return null;

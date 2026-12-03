@@ -253,6 +253,7 @@ export function buildRegionalInterior(realm,width,depth,inn){
   return {...interiorLayout(spec,width,depth,inn),feature:spec.feature,carpet:spec.rug,activity:spec.activity};
 }
 
+import {hollyRooms} from './holly-content.js';
 import {wardWorkshops} from './ward-workshops.js';
 
 export function normalizeRoomActivities(raw){
@@ -264,7 +265,7 @@ export function normalizeRoomActivities(raw){
       if(Number.isInteger(value)&&value>0&&value<=spec.activity.steps.length) entries.push([id,value]);
     }
   }
-  for(const room of Object.values(wardWorkshops)){
+  for(const room of [...Object.values(wardWorkshops),...hollyRooms]){
     const value=raw?.[room.id];
     if(Number.isInteger(value)&&value>0&&value<=room.activity.steps.length)entries.push([room.id,value]);
   }

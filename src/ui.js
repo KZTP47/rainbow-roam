@@ -1,9 +1,22 @@
+import {hollyPets} from './holly-content.js';
+import {aeriePortals} from './aerie-portals.js';
+import {mapPlacements} from './map-placement.js';
+import {regionProgressPanel} from './region-progress-ui.js';
+import {regionalProgress} from './region-progress.js';
+import {fashionReferenceCard} from './fashion-reference.js';
+import {premiumClothes,premiumCollections} from './premium-clothes.js';
+import {premiumProgress,premiumRoutes} from './premium-progress.js';
+import {signalNames,storyChapters,storyIndex,storyLocked,storyStep,validPuzzleMove} from './story-trails.js';
+import {fitToRide,petProgress,wardrobeSlots,wardrobeStock} from './adventure-gear.js';
 import {wardWorkshops} from './ward-workshops.js';
 import {movableHotbar} from './hotbar-layout.js';
 import {icon} from './icons.js';
-import {createJewelBox,createJewelReveal,jewelDialog} from './jewel-ui.js';
+import {createJewelBox,createJewelReveal,jewelDialog,jewelShortcut} from './jewel-ui.js';
+import {paintJewels} from './jewel-art.js';
+import {christmasCalendar} from './christmas-ui.js';
+import {christmasPets,christmasPetDays,christmasTreats} from './christmas.js';
 import {items, recipes, species, villagers, regions, regionAt, canAfford, questReady} from './content.js';
-import {wardrobe} from './wardrobe.js';
+import {wardrobe,supportsFacialHair} from './wardrobe.js';
 import {chartPins,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
 import {geography,worldPoint,groundRealmAt} from './overworld.js';
 import {mapItemRoute,mapTrackingCard} from './map-item-route.js';
@@ -23,12 +36,15 @@ import './pet-club.css';
 import {currentFriend,evolutionColumns,evolutionIds,evolutionRequirement,friendForm,friendStage} from './evolutions.js';
 
 const panels={
+  storyGame:['sparkles','Story challenge'],
+  stories:['book','Story trails','Follow local stories across the world'],
   journal:['book','Quest journal','Find leads and track active quests'],
   companions:['paw','Field guide','Offerings and friendship'],
   petArena:['sword','Pet Arena','Friendly turn-based matches'],
   petNursery:['heart','Pet Nursery','Breed a new companion'],
   craft:['hammer','Crafting bench','Ingredients from your satchel'],
   bag:['bag','Satchel','Everything you’ve gathered and made'],
+  jewelry:['gem','Jewel Box'],
   map:['map','World atlas',Object.keys(regions).length+' places across '+Object.keys(atlas).length+' expeditions'],
   wardrobe:['shirt','Wardrobe','Change your look anytime'],
   atlas:['compass','Voyage atlas','Choose a destination'],
@@ -47,7 +63,8 @@ const stageMoves={
   strike:'uses Strike.', counter:'guards and counters!', guard:'takes a defensive stance.',
   focus:'gathers energy.', jab:'dashes in!', heavy:'charges!', brace:'braces.'
 };
-const nav=[['bag','Bag','I'],['companions','Friends','C'],['craft','Craft','K'],['journal','Journal','J'],['map','Map','M']];
+const nav=[['bag','Bag','I'],['jewelry','Jewel Box',jewelShortcut.label,jewelShortcut.badge],
+  ['companions','Friends','C'],['craft','Craft','K'],['journal','Journal','J'],['map','Map','M']];
 const quickSlots=[['attack','Strike','sword'],['bow','Bow','bow'],['dodge','Dodge','wind'],['potion','Heartleaf potion','heart']];
 const itemIcon=(id)=>icon(items[id][1]);
 const pictureSets={...portraitIds,wanted:BANDITS.map(b=>b.id)};
@@ -61,16 +78,35 @@ const itemPictures=typeof __ROAM_ITEM_PICTURES__==='string'
 
 const evolutionPictures=typeof __ROAM_EVOLUTION_PICTURES__==='string'
   ?__ROAM_EVOLUTION_PICTURES__:new URL(import.meta.env.BASE_URL+'evolution-portraits.webp',document.baseURI).href;
+const christmasPictures=typeof __ROAM_CHRISTMAS_PICTURES__==='string'
+  ?__ROAM_CHRISTMAS_PICTURES__:new URL(import.meta.env.BASE_URL+'christmas-portraits.webp',document.baseURI).href;
+const christmasPortraitIds=Object.keys(christmasPets);
+const evolutionPortraitIds=evolutionIds.filter(id=>!Object.hasOwn(christmasPets,id));
 const wantedPictures=typeof __ROAM_WANTED_PICTURES__==='string'
   ?__ROAM_WANTED_PICTURES__:new URL(import.meta.env.BASE_URL+'wanted-portraits.webp',document.baseURI).href;
 
+function galleryParticles(total=22){
+  return `<span class="garment-particles" aria-hidden="true">${Array.from({length:total},(_,i)=>{
+    const angle=i*2.39996,spread=38+(i*19)%57;
+    const left=50+Math.cos(angle)*spread*.48,top=49+Math.sin(angle)*spread*.47;
+    return `<i class="${i%4===0?'star':''}" style="--x:${left.toFixed(2)}%;--y:${top.toFixed(2)}%;--glint:${i%4===0?8+i%6:2+i%4}px;--delay:${(i*.41%4).toFixed(2)}s"></i>`;
+  }).join('')}</span>`;
+}
+
+const clothingCanvas=(id,large=false,back=false)=>`<canvas width="${large?680:250}" height="${large?548:182}"
+  data-garment-art="${id}" data-garment-side="${back?'back':'front'}" role="img" aria-label="${wardrobeStock[id].name} illustration${back?', back view':''}"></canvas>`;
+
 function evolutionPortrait(id,stage,extra=''){
-  const index=evolutionIds.indexOf(id)*3+stage;
-  const rows=Math.ceil(evolutionIds.length*3/evolutionColumns);
+  const christmas=Object.hasOwn(christmasPets,id);
+  const ids=christmas?christmasPortraitIds:evolutionPortraitIds;
+  const at=ids.indexOf(id);
+  if(at<0)return `<span class="art-tile art-icon ${extra}" aria-hidden="true">${icon('paw',24)}</span>`;
+  const index=at*3+stage;
+  const rows=Math.ceil(ids.length*3/evolutionColumns);
   const x=index%evolutionColumns/(evolutionColumns-1)*100;
   const y=Math.floor(index/evolutionColumns)/(rows-1)*100;
   return `<span class="art-tile evolution-art ${extra}" aria-hidden="true"
-    style="--art-x:${x}%;--art-y:${y}%;--art-c:${evolutionColumns*100}%;--art-r:${rows*100}%"></span>`;
+    style="${christmas?'background-image:var(--christmas-pictures);':''}--art-x:${x}%;--art-y:${y}%;--art-c:${evolutionColumns*100}%;--art-r:${rows*100}%"></span>`;
 }
 
 function portrait(id,set,extra=''){
@@ -113,7 +149,16 @@ export function createUI(root, state, actions, hasSave) {
   root.style.setProperty('--item-pictures','url("'+itemPictures+'")');
   root.style.setProperty('--wanted-pictures','url("'+wantedPictures+'")');
   root.style.setProperty('--evolution-pictures','url("'+evolutionPictures+'")');
-  const sproutPictures=new Map();
+  root.style.setProperty('--christmas-pictures','url("'+christmasPictures+'")');
+  const sproutPictures=new Map(),furniturePictures=new Map();
+  const picturedForm=(id,stage,extra='')=>{
+    if(!Object.hasOwn(hollyPets,id))return evolutionPortrait(id,stage,extra);
+    const key=id+'/'+stage;
+    const picture=sproutPictures.get(key)??actions.sproutPicture(friendForm(id,stage));
+    if(!picture)return evolutionPortrait(id,stage,extra);
+    sproutPictures.set(key,picture);
+    return `<img class="art-tile pet-sprout ${extra}" src="${picture}" alt="" draggable="false">`;
+  };
   const friendPortrait=(id,extra='')=>{
     const parents=state.petClub.offspring[id];
     if(parents){
@@ -123,8 +168,14 @@ export function createUI(root, state, actions, hasSave) {
       return `<img class="art-tile pet-sprout ${extra}" src="${picture}" alt="" draggable="false">`;
     }
     const stage=friendStage(state,id);
-    return stage?evolutionPortrait(id,stage,extra):portrait(id,'field',extra);
+    return stage||Object.hasOwn(hollyPets,id)?picturedForm(id,stage,extra):portrait(id,'field',extra);
   };
+  function furniturePortrait(gift){
+    const picture=furniturePictures.get(gift.id)??actions.furniturePicture(gift);
+    if(!picture) return icon(gift.icon,35);
+    furniturePictures.set(gift.id,picture);
+    return `<img class="christmas-furniture-art" src="${picture}" alt="" draggable="false">`;
+  }
   root.innerHTML=`
     <div id="view" aria-label="Rainbow Roam game world"></div>
     <main id="welcome">
@@ -150,6 +201,7 @@ export function createUI(root, state, actions, hasSave) {
         <button data-action="wardrobe" class="round" aria-label="Wardrobe" title="Wardrobe (O)">${icon('shirt',20)}</button>
         <button data-action="settings" class="round" aria-label="Settings">${icon('settings',21)}</button>
       </div>
+      <button data-action="ride-current" class="small-action dismount" title="Dismount (R)" hidden>Dismount</button>
       <button id="objective" data-action="journal" aria-label="Open quest journal"></button>
       <div id="intro-hint"><div class="keyboard-label"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span>${icon('mouse',17)} Drag to look</span><span><kbd>E</kbd> Interact</span><span><kbd>M</kbd> World atlas</span></div><div class="controller-label"><span><kbd>Left stick</kbd> Move</span><span><kbd>Right stick</kbd> Look</span><span><kbd>□</kbd> Interact</span></div></div>
       <nav id="field-links" aria-label="Frontier tools">
@@ -187,7 +239,7 @@ export function createUI(root, state, actions, hasSave) {
       </div>
       <nav id="toolbar" aria-label="Game tools">
         <span class="controller-label controller-toolbar"><kbd>△</kbd> Tools <kbd>Options</kbd> Settings</span>
-        ${nav.map(([id,label,key])=>`<button data-action="${id}" class="tool" title="${label} (${key})">${icon(panels[id][0],22)}<span>${label}</span><kbd>${key}</kbd></button>`).join('')}
+        ${nav.map(([id,label,key,badge])=>`<button data-action="${id}" class="tool" title="${label} (${key})"${badge?` aria-label="${label}" aria-keyshortcuts="${key}"`:''}>${icon(panels[id][0],22)}<span>${label}</span><kbd>${badge??key}</kbd></button>`).join('')}
         <i></i><button data-action="build" class="tool build" title="Build (B)">${icon('hammer',22)}<span>Build</span><kbd>B</kbd></button>
       </nav>
       <button id="spellbook-link" class="round" data-action="spells" title="Spellbook (T)" aria-label="Spellbook" hidden>${icon('sparkles',20)}</button>
@@ -208,12 +260,15 @@ export function createUI(root, state, actions, hasSave) {
   const town=createTownPanel(state,{action,itemBadge,trackItem,fieldBadge:id=>portrait(id,'field'),friendPortrait,activityContext:actions.activityContext});
   let mini=null, prompt=null, promptHint='', dateText=null, regionKey=null, lastMap=0;
   let trackedMapSource=null;
+  let progressRealm=state.realm;
   let mapTab='world',mapRealm=state.realm,mapPlace=null,craftTab='all',wardrobeTab='appearance',portraitView='full';
-  const outfitSections={appearance:['morph','skin','eyes','beard'],hair:['style','hair'],clothes:['outfit','coat','accessory']};
+  let premiumCollection='tailoring',premiumPreview=null,premiumTryOn=false;
+  let garmentPaint=0,garmentBack=false;
+  const outfitSections={appearance:['morph','skin','eyes'],hair:['style','hair'],clothes:['outfit','coat','accessory']};
   movableHotbar(el('toolbar'),'tools');
   movableHotbar(el('adventure-hotbar'),'adventure');
-  const controls=[['W A S D','Move'],['Drag mouse','Look around'],['Shift','Run'],['Space','Jump'],['E','Talk, gather or offer a treat'],['Left click / Tap','Challenge a nearby wild friend'],['Shift + E','Challenge the wild friend at the interaction prompt'],['B','Toggle build mode'],['Left click','Place in build mode or strike in combat'],['Right click','Retrieve a building piece or lock on in combat'],['R','Rotate a building piece'],['1–7','Select a building piece'],['I / C / K / J / M','Bag / Friends / Craft / Journal / Map'],['V / P / T','Voyage atlas / Companion care / Spellbook'],['L / U / Y / N','Market / Homestead / Bounties / Town life'],['Z / H / Q','Strike / Bow / Lock target'],['Hold G / X','Guard / Dodge on land'],['Esc','Close the current panel']];
-  const padControls=[['Left / right stick','Move / look'],['L3 (hold)','Run'],['× / □','Jump / interact'],['L1 + □','Challenge a wild friend at the prompt'],['△ / Options','Tools / Settings'],['D-pad / left stick','Move selection in menus'],['× / ○','Select / back'],['Right stick','Scroll a panel'],['D-pad ↑','Take off or land'],['× / ○ (hold)','Climb / descend in flight'],['R1 / L1','Zoom in / out while roaming'],['R2 / R1','Strike / bow in combat'],['L2 (hold) / ○ / R3','Guard / dodge / lock on in combat'],['D-pad ↓','Use HP potion'],['D-pad ← →','Choose a building piece'],['R2 / L2 / R1','Place / remove / rotate in Build mode']];
+  const controls=[['W A S D','Move'],['Drag mouse','Look around'],['Shift','Run'],['Space','Jump'],['E','Talk, gather or offer a treat'],['Left click / Tap','Challenge a nearby wild friend'],['Shift + E','Challenge the wild friend at the interaction prompt'],['B','Toggle build mode'],['Left click','Place in build mode or strike in combat'],['Right click','Retrieve a building piece or lock on in combat'],['R','Rotate a building piece or dismount'],['1–9','Select a building piece'],['I / C / K / J / M','Bag / Friends / Craft / Journal and story trails / Map'],[jewelShortcut.label,'Open or close Jewel Box'],['V / P / T','Voyage atlas / Companion care / Spellbook'],['L / U / Y / N','Market / Homestead / Bounties / Town life'],['Z / H / Q','Strike / Bow / Lock target'],['Hold G / X','Guard / Dodge on land'],['Esc','Close the current panel']];
+  const padControls=[['Left / right stick','Move / look'],['L3 (hold)','Run'],['× / □','Jump / interact'],['L1 + □','Challenge a wild friend at the prompt'],['△ / Options','Tools / Settings'],['△ → Jewel Box','Open your jewelry collection'],['D-pad / left stick','Move selection in menus'],['× / ○','Select / back'],['Right stick','Scroll a panel'],['D-pad ↑','Take off or land'],['× / ○ (hold)','Climb / descend in flight'],['R1 / L1','Zoom in / out while roaming'],['R2 / R1','Strike / bow in combat'],['L2 (hold) / ○ / R3','Guard / dodge / lock on in combat'],['D-pad ↓','Use HP potion'],['D-pad ← →','Choose a building piece'],['R2 / L2 / R1','Place / remove / rotate in Build mode']];
 
   function sound() {
     for(const id of ['sound','cover-audio']) {
@@ -240,6 +295,14 @@ export function createUI(root, state, actions, hasSave) {
   }
 
   function objective() {
+    const next=storyStep(state);
+    el('objective').dataset.action=next?'stories':'journal';
+    el('objective').setAttribute('aria-label',next?'Open story trails':'Open quest journal');
+    if(next){
+      const quest=storyIndex[state.storyTrack];
+      el('objective').innerHTML=`<span class="quest-icon">${icon('book',18)}</span><span><small>STORY TRAIL</small><strong>${quest.title.split(' · ')[0]}</strong><em>${next.label} · <span class="story-bearing">${regions[next.place].name}</span></em></span>`;
+      return;
+    }
     const here=state.realm??homeland;
     const found=villagers.find(v=>v.id===state.trackingQuest&&state.quests[v.id]!=='done') ??
       villagers.find(v=>(v.realm??homeland)===here&&state.quests[v.id]==='active');
@@ -293,14 +356,69 @@ export function createUI(root, state, actions, hasSave) {
     }).join('')||'<p class="folio-empty">Gather ingredients or choose another recipe category.</p>'}</div>`;
   }
 
-  const chapterIcon={valley:'flower-2',coast:'compass',woods:'trees',frost:'mountain',mesa:'sun',
+  const chapterIcon={holly:'gift',valley:'flower-2',coast:'compass',woods:'trees',frost:'mountain',mesa:'sun',
     delta:'sprout',sky:'rainbow',hogwarts:'sparkles',heath:'flower-2',cinder:'lamp',reef:'gem',
     verdigris:'mountain',orchards:'cherry'};
   let journalScope='current';
+  function stories(){
+    const stage=storyStep(state);
+    const place=regions[detail]?detail:stage?storyIndex[state.storyTrack].place:regionKey;
+    const stories=storyChapters[place];
+    if(!stories)return '';
+    const done=stories.filter(story=>state.stories[story.id]===story.steps.length).length;
+    const related=[...new Set([regionKey,...Object.keys(state.stories).filter(id=>state.stories[id]<storyIndex[id].steps.length).map(id=>storyIndex[id].place)])];
+    const picks=Object.keys(regions).sort((a,b)=>regions[a].name.localeCompare(regions[b].name));
+    return `<div class="folio-feature story-cover" style="--story-tint:${regions[place].color}"><span class="chapter-illustration">${icon('book',34)}</span>
+      <div><h3>${regions[place].name}</h3><p>${done} / ${stories.length} trails completed</p></div>
+      <label class="story-select">Choose a region<select id="story-region-select">${picks.map(id=>`<option value="${id}" ${place===id?'selected':''}>${regions[id].name}</option>`).join('')}</select></label></div>
+      ${related.some(id=>id!==place)?`<div class="story-shortcuts">${related.filter(id=>id!==place).map(id=>action(regions[id].name,'story-region:'+id,'pin','','small-action')).join('')}</div>`:''}
+      <div class="story-list">${stories.map(story=>{
+        const progress=state.stories[story.id], locked=storyLocked(state,story), next=story.steps[progress], finished=progress===story.steps.length;
+        const following=state.storyTrack===story.id;
+        const caption=finished?'Completed':locked?'Prerequisite':following?'Following':next?'In progress':'Available';
+        return `<article class="story-card"><header><span>${caption}</span><strong>${story.title.split(' · ')[0]}</strong></header>
+          <p>${next?next.detail:story.summary}</p>
+          ${next?`<p class="story-next">${icon('pin',15)} ${next.label} · ${regions[next.place].name} · ${progress+1} / ${story.steps.length}</p>`:''}
+          ${locked?`<p class="story-next">Finish ${story.requires.map(id=>storyIndex[id].title.split(' · ')[0]).join(' and ')} first.</p>`:''}
+          <footer><small>${Object.entries(story.reward).map(([id,n])=>n+' '+(id==='coins'?'Suncoins':items[id][0])).join(' · ')}</small>
+           ${locked||finished?'':action(following?'Resume trail':next?'Follow trail':'Begin trail','story-follow:'+story.id,'compass','','small-action')}
+           ${following?action('See destination','story-map','map','','small-action'):''}</footer></article>`;
+      }).join('')}</div>`;
+  }
+
+  function storyGame(){
+    if(!detail)return '';
+    const {step,puzzle,answers,show,message}=detail;
+    const glyphs=['sun','moon','sparkles','sprout','gift','droplet'];
+    let sheet;
+    if(puzzle.mode==='route'){
+      const cells=['Northwest','North','Northeast','West','Center','East','Southwest','South','Southeast'];
+      sheet=`<p>Step to adjacent open squares. Start at the post and reach the lamp.</p>
+        <div class="story-board">${cells.map((name,i)=>{
+          const visited=i===0||answers.includes(i), blocked=puzzle.walls.includes(i);
+          const tone=blocked?'wall':visited?'route':i===8?'goal':'plain';
+          const symbol=blocked?'lock':i===8?'lamp':visited?'pin':'circle';
+          return `<button data-action="story-play:${i}" data-cell="${tone}" aria-label="${name}${i===0?', start':i===8?', goal':blocked?', blocked':''}"
+            ${validPuzzleMove(puzzle,answers,i)?'':'disabled'}>${icon(symbol,21)}${i===0?'<span>Start</span>':i===8?'<span>Lamp</span>':''}</button>`;
+        }).join('')}</div>`;
+    }else{
+      const names=ids=>ids.map(i=>signalNames[i]).join(' → ');
+      sheet=(puzzle.mode==='logic'?`<ul class="story-clues">${puzzle.clues.map(clue=>`<li>${clue}</li>`).join('')}</ul>`:
+        `<p>${show?'Memorize the signal in order.':'Send the signal back in the same order.'}</p>`)+
+        (show?`<div class="story-signal">${puzzle.order.map(i=>`<span>${icon(glyphs[i],23)}${signalNames[i]}</span>`).join('')}</div>`:
+        `<div class="story-signal">${(puzzle.choices??signalNames.map((_,i)=>i)).map(i=>action(signalNames[i],'story-play:'+i,glyphs[i],'','small-action')).join('')}</div>
+          <p class="story-progress" role="status">${message||(answers.length?names(answers):'Choose the first signal.')}</p>`);
+    }
+    return `<section class="story-game"><h3>${step.label}</h3>${sheet}
+      <div class="story-shortcuts">${!show?action('Start over','story-play:reset','rotate','','small-action'):''}
+      ${!show&&puzzle.mode==='echo'?action('Show signal again','story-play:replay','eye','','small-action'):''}</div></section>`;
+  }
+
+
   function journal() {
     const visible=villagers.filter(v=>journalScope==='all'||(journalScope==='active'?
       state.quests[v.id]==='active':(v.realm??homeland)===state.realm));
-    const finished=Object.values(state.quests).filter(x=>x==='done').length;
+    const {quests:{done,total}}=regionalProgress(state,state.realm);
     const commissions=Object.values(wardWorkshops).filter(room=>{
       const n=state.roomActivities[room.id]??0;
       return journalScope==='all'||(journalScope==='active'?n>0&&n<room.activity.steps.length:room.realm===state.realm);
@@ -311,8 +429,8 @@ export function createUI(root, state, actions, hasSave) {
     const chapter=atlas[state.realm],color=chapter.colors?.[0]??'#a9bb8e';
     return `<div class="folio-feature journal-cover" style="--chapter:${color}">
       <span class="chapter-illustration" aria-hidden="true">${icon(chapterIcon[state.realm],40)}</span>
-      <div><strong>${chapter.name}</strong><p>${finished} of ${villagers.length} stories complete</p><progress max="${villagers.length}" value="${finished}" aria-label="Stories completed"></progress></div>
-      ${action('View map','map','map','','small-action')}</div>
+      <div><strong>${chapter.name}</strong><p>${done} of ${total} local quests complete</p><progress max="${total}" value="${done}" aria-label="Local quests completed"></progress></div>
+      ${action('Story trails','stories','book','','small-action')} ${action('View map','map','map','','small-action')} ${action('Region progress','region-progress','rainbow','','small-action')}</div>
       <div class="tab-row folio-tabs">${[['active','Active quests'],['current','This expedition'],['all','All stories']].map(([id,label])=>
       `<button data-action="journal-scope:${id}" aria-pressed="${journalScope===id}">${label}</button>`).join('')}</div>
       <div class="journal-list folio-grid">${commissions}${Object.entries(trails).filter(([realm])=>journalScope==='all'||(journalScope==='active'?state.trails[realm]>0&&state.trails[realm]<5:realm===state.realm)).map(([realm,trail])=>{
@@ -364,32 +482,34 @@ export function createUI(root, state, actions, hasSave) {
       </div>
       <section class="evolution-lineage" aria-labelledby="lineage-title" data-lineage="${id}">
         <div class="lineage-header"><div><h3 id="lineage-title" tabindex="-1">${forms[0].name}’s evolution line</h3>
-          <p>${forms[0].family} · ${forms[0].place}</p></div>
+          <p>${forms[0].family} · ${forms[0].place}${owned?' · Level '+petProgress(state,id).level:''}</p></div>
           ${careAvailable&&stage<2?action('Companion care','care-for:'+id,'heart','','small-action'):''}</div>
         <ol class="evolution-stages">
         ${forms.map((form,index)=>{
           const req=evolutionRequirement(state,id,index);
           const obtained=owned&&index<=stage;
           const current=owned&&index===stage;
-          const status=current?'Current form':obtained?'Unlocked':index===0?'Wild form':req.ready?'Ready to evolve':'Locked';
+          const status=current?'Current form':obtained?'Unlocked':index===0?(christmasPetDays[id]?'Calendar gift':'Wild form'):req.ready?'Ready to evolve':'Locked';
           const offering=req&&items[req.item][0];
           return `<li class="evolution-stage" data-stage="${index+1}" ${current?'aria-current="step"':''} style="--form-accent:${form.accent}">
             ${index?`<span class="evolution-arrow" aria-hidden="true">${icon('arrow-right',17)}</span>`:''}
-            ${evolutionPortrait(id,index,'evolution-stage-art')}
+            ${picturedForm(id,index,'evolution-stage-art')}
             <div class="evolution-stage-copy"><small>Stage ${index+1} · ${status}</small>
               <h4${current?' tabindex="-1"':''}>${form.name}</h4><p>${form.lore}</p></div>
             <div class="evolution-requirements">
               ${req?`<strong>From ${forms[index-1].name}</strong>
+                <span>${icon('sparkles',14)} Level ${req.level}${owned&&!obtained?' · '+req.petLevel+' now':''}</span>
                 <span>${icon('heart',14)} ${req.affinity} friendship${owned&&!obtained?` · ${Math.min(req.friendship,req.affinity)}/${req.affinity}`:''}</span>
                 <span>${icon(items[req.item][1],14)} Offer ${req.count} × ${offering}${owned&&!obtained?` · ${req.stock} in bag`:''}</span>
                 ${req.away&&!obtained?'<span>Wait for your friend to return.</span>':''}
                 ${owned&&index===stage+1?action('Evolve','evolve-friend:'+id+'/'+index,'sparkles',`aria-label="Evolve into ${form.name}" ${req.ready?'':'disabled'}`,'small-action evolution-button'):''}`
+                :christmasPetDays[id]?`<strong>Santa’s Christmas Calendar</strong><span>Open the December ${christmasPetDays[id]} door</span>`
                 :`<strong>Befriend in ${form.place}</strong><span>Offer ${form.trust} × ${items[form.favorite][0]}</span>`}
             </div>
           </li>`;
         }).join('')}
         </ol>
-        <p class="evolution-hint">Pet, feed, or play with your friend to raise friendship. Evolving uses the listed offering.</p>
+        <p class="evolution-hint">Win battles to gain XP. Pet, feed, or play with your friend to raise friendship. Evolving uses the listed offering.</p>
       </section>
       <section class="evolution-browser" aria-label="Browse evolution lines">
         <ul class="evolution-index">${rows}</ul>
@@ -434,17 +554,26 @@ export function createUI(root, state, actions, hasSave) {
       const spec=currentFriend(state,id);
       const befriended=state.companions.includes(id),missing=state.bounties.abducted?.pet===id;
       const away=state.townLife.trip?.pet===id;
+      const level=befriended?petProgress(state,id):null;
       return `<article class="companion-card folio-friend" style="--fur:${spec.color};--accent:${spec.accent}">
         <div class="friend-plate">${friendPortrait(id,'specimen')}${befriended?`<span class="friend-attached">${icon(missing?'pin':'heart',14)}</span>`:''}</div>
         <div class="friend-description"><strong>${spec.name}</strong><small>${spec.family} · ${spec.place}</small>
-        ${befriended?`<p>${spec.lore}</p>`:`<p class="offering">${portrait(spec.favorite,'item','ingredient-art')}
+        ${befriended?`<p>${spec.lore}</p>`:christmasPetDays[id]?`<p>Open Santa’s December ${christmasPetDays[id]} door.</p>`:`<p class="offering">${portrait(spec.favorite,'item','ingredient-art')}
           Likes ${items[spec.favorite][0].toLowerCase()} · ${spec.trust} ${spec.trust===1?'offering':'offerings'} ${trackItem(spec.favorite)}</p>`}
         ${!befriended&&Object.hasOwn(friendHabitats,id)?action('Visit '+spec.place,'visit-friend:'+id,'map','','small-action'):''}
+        ${level?`<div class="friend-xp"><span>Level ${level.level}</span>${level.next?
+          `<progress value="${level.current}" max="${level.next}" aria-label="XP to next level"></progress><small>${level.current}/${level.next} XP</small>`:'<small>Max level</small>'}</div>`:''}
         ${friendStage(state,id)>0?`<small>Stage ${friendStage(state,id)+1} · ${species[id].name} line</small>`:''}
         ${evolutionIds.includes(id)?action('Evolution line','show-lineage:'+id,'sparkles','','small-action friend-line-button'):''}
         ${missing?'<strong class="missing-friend">Missing · See the bounty board</strong>':away?'<strong>Out foraging · Check expeditions</strong>':befriended?`<div class="companion-actions"><button data-action="buddy:${id}" class="small-action companion-button" aria-label="${state.active===id?'Send to rest':'Roam together'}">${icon(state.active===id?'moon':'paw',14)} ${state.active===id?'Rest':'Roam'}</button>
-          <button data-action="care-for:${id}" class="small-action" aria-label="Care for ${spec.name}">${icon('heart',14)} Care</button></div>`:''}</div></article>`;
+          <button data-action="care-for:${id}" class="small-action" aria-label="Care for ${spec.name}">${icon('heart',14)} Care</button>${fitToRide(state,id,species)?action(state.riding===id?'Dismount':'Ride','ride:'+id,'paw','','small-action'):''}</div>`:''}</div></article>`;
     }).join('')||'<p class="folio-empty">No creatures are listed here. Try a different tab or explore another place.</p>'}</div>`;
+  }
+
+  function mapTravel(id,label=regions[id].name,style='atlas-place'){
+    const unlocked=state.discoveries.includes(id);
+    return action(label,'travel:'+id,unlocked?'pin':'lock',
+      unlocked?'':'disabled title="Visit this place to unlock fast travel"',style);
   }
 
   function worldChart(journey,routeKey,tracking){
@@ -459,24 +588,21 @@ export function createUI(root, state, actions, hasSave) {
       ${Object.entries(points).map(([id,[x,y]])=>`<button data-action="inspect-map:${id}" aria-label="View map of ${atlas[id].name}"
         ${state.realm===id?'aria-current="location"':''} style="--wx:${x}%;--wy:${y}%;--realm:${atlas[id].colors?.[0]??'#c8bf94'}">
         ${icon(stamp[id]??'compass',16)}<span>${atlas[id].name}</span></button>`).join('')}</div>${routeKey}
-      <div class="atlas-quick-links">${action('Visit Hogwarts','voyage:hogwarts','sparkles','','small-action')}
-        ${action('Visit the floating islands','voyage:sky','rainbow','','small-action')}</div>
+      <p class="map-travel-note">Visit a place to unlock fast travel on the map.</p>
+      <div class="atlas-quick-links">${mapTravel(atlas.hogwarts.entry,'Visit Hogwarts','small-action')}
+        ${mapTravel(atlas.sky.entry,'Visit the floating islands','small-action')}</div>
       <div class="atlas-index"><h3>All ${Object.keys(regions).length} places</h3>
         ${ordered.map(id=>{
           const entries=placeEntries(id);
           return `<details><summary><strong>${atlas[id].name}</strong><span>${entries.length} ${entries.length===1?'place':'places'}</span></summary>
-            <p>${atlas[id].tagline}</p><div class="map-regions">${entries.map(([place,r])=>{
-              const first=atlas[id].entry===place, ferry=id==='sky', unlocked=state.discoveries.includes(place);
-              const command=ferry?'ferry:'+place:first?'voyage:'+id:'travel:'+place;
-              return action(r.name,command,ferry?'rainbow':unlocked||first?'pin':'lock',
-                unlocked||first||ferry?'':'disabled title="Discover on foot"','atlas-place');
-            }).join('')}</div></details>`;
+            <p>${atlas[id].tagline}</p><div class="map-regions">${entries.map(([place])=>mapTravel(place)).join('')}</div></details>`;
         }).join('')}</div>`;
   }
 
   function map() {
-    const tabs=`<div class="tab-row map-tabs">${[['world','World atlas'],['local','Local map']].map(([id,label])=>
+    const tabs=`<div class="tab-row map-tabs">${[['world','World atlas'],['local','Local map'],['progress','Region progress']].map(([id,label])=>
       `<button data-action="map-tab:${id}" aria-pressed="${mapTab===id}">${label}</button>`).join('')}</div>`;
+    if(mapTab==='progress') return tabs+regionProgressPanel(state,progressRealm,regionKey);
     const tracking=trackingSelection(state);
     const journey=tracking?actions.trackingJourney():null;
     const tools=mapTrackingCard(tracking,journey);
@@ -485,11 +611,17 @@ export function createUI(root, state, actions, hasSave) {
     const local=localPlaces(mapRealm);
     const focus=regions[mapPlace];
     const title=focus?.name??atlas[mapRealm].name;
+    const featured=mapRealm===state.realm?null:mapPlace??atlas[mapRealm].entry;
+    const safePortals=mapPlacements(mapRealm).portals;
+    const portals=safePortals.filter(portal=>!mapPlace||portal.place===mapPlace);
     return tabs+tools+`<div class="atlas-actions">
        ${mapPlace?action('Full regional map','inspect-map:'+mapRealm,'map','','small-action'):''}
-       ${mapRealm!==state.realm?action('Travel to '+atlas[mapRealm].name,'voyage:'+mapRealm,'compass','','small-action'):''}
+       ${featured?mapTravel(featured,'Travel to '+regions[featured].name,'small-action'):''}
        ${mapRealm==='hogwarts'||state.magic.known.length?action('Spellbook','spells','sparkles','','small-action'):''}</div>
       <h3 class="regional-map-title">${title}</h3>
+      ${mapRealm==='sky'?`<details class="aerie-directory"><summary>Aerie portal locations</summary>
+        <p>Find a ground portal to reach an island and unlock fast travel.</p><div class="map-regions">${aeriePortals.filter(({id})=>safePortals.some(portal=>portal.id===id)).map(({id,ground})=>
+          action(regions[id].name+' · '+regions[ground.place].name,'inspect-portal:'+id,'rainbow','','atlas-place')).join('')}</div></details>`:''}
       ${mapRealm==='sky'?'':`<div class="map-sky-adjacent">${realmRegions('sky').filter(([,p])=>{
         const below=worldPoint('sky',p.x,p.z);
         return groundRealmAt(below.x,below.z)===mapRealm;
@@ -497,6 +629,11 @@ export function createUI(root, state, actions, hasSave) {
       <div class="regional-map">
         <canvas id="bigmap" width="1050" height="660" aria-label="Map of ${title}"></canvas>
         ${mapItemRoute(journey,tracking,mapRealm,mapPlace)}
+        ${portals.map(portal=>{
+          const pin=mapPinStyle(mapRealm,portal,mapPlace);
+          const tip='Aerie portal to '+regions[portal.destination.place].name;
+          return `<span class="aerie-map-pin" role="img" aria-label="${tip}" title="${tip}" style="--mx:${pin.x}%;--my:${pin.y}%">${icon('rainbow',17)}</span>`;
+        }).join('')}
         ${dungeonEntrances.filter(cave=>cave.realm===mapRealm&&(!mapPlace||regionAt(cave.x,cave.z,mapRealm)===mapPlace)).map(cave=>{
           const pin=mapPinStyle(mapRealm,cave,mapPlace);
           return `<span class="cave-map-pin" style="--mx:${pin.x}%;--my:${pin.y}%" title="${cave.name}">${icon('mountain',15)}<span>${cave.name}</span></span>`;
@@ -509,11 +646,10 @@ export function createUI(root, state, actions, hasSave) {
       </div>
       <div class="map-legend"><i></i> You <i></i> Quest giver <span>${journey?.points?routeKey:'Dashed lines mark trails'}</span></div>
       ${mapPlace||mapRealm==='hogwarts'?`<ul class="map-features">${mapFeatures(mapRealm,mapPlace).map(label=>`<li>${label}</li>`).join('')}</ul>`:''}
-      <div class="map-regions">${local.map(([id,r])=>{
-        const ferry=mapRealm==='sky';
-        const reachable=state.discoveries.includes(id)||ferry;
-        return `<button data-action="${ferry?'ferry':'travel'}:${id}" ${reachable?'':'disabled'}><i style="background:${r.color}"></i>${r.name}${icon(reachable?'pin':'lock',14)}</button>`;
-      }).join('')}</div>`;
+      ${portals.length?`<ul class="map-features aerie-map-key">${portals.map(portal=>
+        `<li>${icon('rainbow',15)} Portal to ${regions[portal.destination.place].name}</li>`).join('')}</ul>`:''}
+      <p class="map-travel-note">Visit a place to unlock fast travel on the map.</p>
+      <div class="map-regions">${local.filter(([id])=>id!==featured).map(([id])=>mapTravel(id)).join('')}</div>`;
   }
 
   function voyageAtlas(){
@@ -536,7 +672,7 @@ export function createUI(root, state, actions, hasSave) {
     const id=state.active,spec=currentFriend(state,id);
     if(!spec) return `<p class="muted">Choose a befriended creature to roam with you.</p>${action('Open field guide','companions','paw','','panel-link')}`;
     const history=state.care[id]??{affinity:0};
-    const food=[...cropFood,...Object.keys(kitchen)].filter(id=>state.inventory[id]>0).map(id=>
+    const food=[...cropFood,...Object.keys(kitchen),...Object.keys(christmasTreats)].filter(id=>state.inventory[id]>0).map(id=>
       `<div class="item-inline-actions">${action('Feed '+items[id][0].toLowerCase(),'feed-crop:'+id,'sprout',history.resting?'disabled':'','small-action')}${trackItem(id)}</div>`).join('');
     const affinity=history.affinity,label=history.resting?'Taking a nap':affinity>=8?'Inseparable':affinity>=3?'Trusting you':'Getting to know you';
     return `<div class="care-profile" style="--pet:${spec.accent}">
@@ -557,17 +693,25 @@ export function createUI(root, state, actions, hasSave) {
     return ids.map(id=>`<option value="${id}" ${id===selected?'selected':''}>${currentFriend(state,id).name}</option>`).join('');
   }
 
+  function rivalOptions(pet){
+    const {level}=petProgress(state,pet);
+    return Object.entries(petRivals).map(([id,rival])=>{
+      const locked=rival.previous&&!state.petClub.wins[rival.previous]||level<(rival.level??1);
+      return `<option value="${id}" ${locked?'disabled':''}>${rival.bracket} · ${rival.name}${rival.level?' · Lv. '+rival.level:''}${state.petClub.wins[id]?' ✓':''}</option>`;
+    }).join('');
+  }
+
   function petArena(){
     const back=action('Field guide','companions','arrow-right','','small-action');
     const battle=detail;
     if(!battle){
       const eligible=availablePets(state);
       if(!eligible.length) return `<p class="pet-message">Befriend a creature and bring them back for a match.</p>${back}`;
+      const pet=eligible.includes(state.active)?state.active:eligible[0];
       return `<form class="pet-form" data-pet-form="pet-match">
-        <label>Your companion <select name="pet" required>${petOptions(eligible,state.active)}</select></label>
-        <label>Rival <select name="rival">${Object.entries(petRivals).map(([id,rival])=>
-          `<option value="${id}" ${rival.previous&&!state.petClub.wins[rival.previous]?'disabled':''}>${rival.bracket} · ${rival.name}${state.petClub.wins[id]?' ✓':''}</option>`).join('')}</select></label>
-        <p>Win a bracket to unlock the next. First wins earn Suncoins and a Meadow biscuit.</p>
+        <label>Your companion <select name="pet" required>${petOptions(eligible,pet)}</select></label>
+        <label>Rival <select name="rival" required>${rivalOptions(pet)}</select></label>
+        <p>Win a bracket to unlock the next. Advanced brackets require level 25, 50, or 75 and earn more XP.</p>
         <div><button class="primary" type="submit">Start battle</button>${back}</div>
       </form>`;
     }
@@ -699,23 +843,98 @@ export function createUI(root, state, actions, hasSave) {
   }
 
   function dressingRoom() {
-    const alien=state.look.morph===4,teddy=state.look.morph===3,angel=state.look.morph===2;
-    const tabs=[['appearance','Features'],...(teddy||alien?[]:[['hair','Hair']]),['clothes','Outfit']];
-    const sections=state.look.morph===5?{appearance:['morph','skin','eyes','scales'],hair:['style','hair'],clothes:['coat','accessory']}:alien?{appearance:['morph','glowSkin','eyes'],clothes:['coat']}:teddy?{appearance:['morph','fur','ears'],clothes:['toy','coat']}:angel
-      ? {...outfitSections,appearance:['morph','skin','eyes','wingShape'],clothes:['outfit','coat','feather','halo']}
-      : outfitSections;
-    const visible=sections[wardrobeTab]??sections.appearance;
-    return `<div class="outfit-preview"><canvas id="outfit-preview" width="284" height="328" aria-label="Preview of your traveler"></canvas>
+    const {morph}=state.look;
+    let sections=outfitSections;
+    if(morph===5) sections={...outfitSections,appearance:['morph','skin','eyes','scales'],clothes:['coat','accessory']};
+    if(morph===4) sections={appearance:['morph','glowSkin','eyes'],clothes:['coat']};
+    if(morph===3) sections={appearance:['morph','fur','ears'],clothes:['toy','coat']};
+    if(morph===2) sections={...outfitSections,appearance:['morph','skin','eyes','wingShape'],clothes:['outfit','coat','feather','halo']};
+    if(supportsFacialHair(morph)) sections={...outfitSections,appearance:[...outfitSections.appearance,'beard']};
+    const premium=wardrobeTab==='premium';
+    const tabs=[['appearance','Features'],...(sections.hair?[['hair','Hair']]:[]),['clothes','Outfit'],['collection','Collection'],['premium','Premium']];
+    const activeTab=premium||wardrobeTab==='collection'||sections[wardrobeTab]?wardrobeTab:'appearance';
+    const hairShortcut=activeTab==='appearance'&&sections.hair;
+    const gallery=premium||activeTab==='collection';
+    return `<div class="wardrobe-layout ${gallery?'premium-layout':''}">
+    ${gallery?'':`<div class="outfit-preview">
+      <canvas id="outfit-preview" width="284" height="328" aria-label="Preview of your traveler"></canvas>
       <div class="portrait-controls">
         <button class="small-action" data-action="portrait-view" aria-label="${portraitView==='full'?'Show face close-up':'Show full body'}">${portraitView==='full'?'View face':'Full body'}</button>
         <button class="small-action" data-action="reset-look">${icon('rotate',15)} Reset look</button>
-      </div></div>
-    <div class="tab-row wardrobe-tabs">${tabs.map(([id,name])=>`<button data-action="wardrobe-tab:${id}" aria-pressed="${id===wardrobeTab}">${name}</button>`).join('')}</div>
-    <div class="outfit-choices">${visible.map(id=>[id,wardrobe[id]]).map(([id,{label,choices}])=>`
+      </div></div>`}
+    <div class="wardrobe-options"><div class="tab-row wardrobe-tabs">${tabs.map(([id,name])=>`<button data-action="wardrobe-tab:${id}" aria-pressed="${id===activeTab}">${name}</button>`).join('')}</div>
+    <div class="outfit-choices">${premium?premiumWardrobe():activeTab==='collection'?gearCollection():sections[activeTab].map(id=>[id,wardrobe[id]]).map(([id,{label,choices}])=>`
       <fieldset><legend>${label}</legend><div class="outfit-options ${choices[0][1]?'swatches':''}">
       ${choices.map(([name,color],i)=>`<button data-action="look:${id}-${i}" aria-pressed="${(state.look[id]??0)===i}"
         aria-label="${name}" title="${name}" ${color?`style="--swatch:${color}"`:''}>${color?`<span>${icon('check',15)}</span>`:name}</button>`).join('')}
-      </div></fieldset>`).join('')}</div>`;
+      </div></fieldset>`).join('')}
+      ${hairShortcut?`<div>${action('Edit hairstyle and color','wardrobe-tab:hair',null,'','small-action')}</div>`:''}</div></div></div>`;
+  }
+
+  function gearCollection(){
+    const labels={clothing:'Clothing',pin:'Accessories',finish:'Premium skins'};
+    const collection=Object.entries(wardrobeStock).filter(([,item])=>!item.premium);
+    return wardrobeSlots.map(slot=>{
+      const choices=collection.filter(([id,item])=>item.slot===slot&&(slot==='clothing'||state.inventory[id]>0));
+      if(!choices.length)return '';
+      return `<fieldset class="gear-group"><legend>${labels[slot]}</legend>
+        <button class="small-action classic-remove" data-action="wear:${slot}/" aria-pressed="${!state.look[slot]}">None</button>
+        <div class="gear-grid ${slot==='clothing'?'classic-garments':''}">
+        ${choices.map(([id,item])=>{
+          const owned=state.inventory[id]>0;
+          const isClothing=slot==='clothing';
+          return `${isClothing?'<article class="classic-garment-card">':''}<button data-action="wear:${slot}/${id}" aria-pressed="${state.look[slot]===id}" ${owned?'':'disabled'}>
+            ${slot==='clothing'?`<span class="garment-thumb">${clothingCanvas(id)}</span>`:
+              `<span class="gear-sample" style="--cloth:${item.color};--trim:${item.trim}"></span>`}
+            <strong>${item.name}</strong>${owned?'':`<small>${icon('lock',13)} Collect to wear</small>`}</button>${isClothing?fashionReferenceCard(id,item,true)+'</article>':''}`;
+        }).join('')}</div></fieldset>`;
+    }).join('');
+  }
+
+  function premiumWardrobe(){
+    const collection=premiumCollections[premiumCollection], progress=premiumProgress(state);
+    const entries=Object.entries(premiumClothes);
+    const collected=entries.filter(([id])=>state.inventory[id]>0).length;
+    const visible=entries.filter(([,item])=>item.collection===premiumCollection);
+    if(!visible.some(([id])=>id===premiumPreview))premiumPreview=visible[0][0];
+    const [verb,instruction]=premiumRoutes[collection.route];
+    const current=progress[collection.route],featured=premiumClothes[premiumPreview];
+    const ownsFeatured=state.inventory[premiumPreview]>0,wearsFeatured=state.look.clothing===premiumPreview;
+    return `<section class="premium-shelf" aria-label="Premium wardrobe">
+      <div class="premium-heading"><div><h3>Premium wardrobe</h3><span>${collected} / ${entries.length} earned</span></div>
+        <progress value="${collected}" max="${entries.length}" aria-label="Premium garments owned"></progress></div>
+      <div class="premium-collections" aria-label="Collections">${Object.entries(premiumCollections).map(([id,{name}])=>
+        `<button data-action="premium-collection:${id}" aria-pressed="${premiumCollection===id}">${name}</button>`).join('')}</div>
+      <div class="garment-workspace">
+        <section class="garment-feature" aria-label="Selected garment">
+          <div class="garment-stage ${premiumTryOn?'garment-try-on':''}" style="--garment-accent:${featured.trim}">
+            ${premiumTryOn?'<canvas id="outfit-preview" width="284" height="328" aria-label="Preview of your traveler"></canvas>':
+              clothingCanvas(premiumPreview,true,garmentBack)+galleryParticles(26)}
+          </div>
+          <div class="garment-caption"><small>${icon(ownsFeatured?'check':'lock',13)} ${wearsFeatured?'Wearing':ownsFeatured?'Earned':'Catalog preview'}</small>
+            <h4>${featured.name}</h4>
+            <p>${ownsFeatured?collection.name:instruction+' · '+Math.min(current,featured.target)+' / '+featured.target}</p>
+            <div class="garment-actions">
+              <button class="small-action" data-action="premium-try" aria-pressed="${premiumTryOn}">${premiumTryOn?'Show artwork':'Try on'}</button>
+              ${premiumTryOn?'':`<button class="small-action" data-action="garment-side" aria-pressed="${garmentBack}">${garmentBack?'Show front':'Show back'}</button>`}
+              ${ownsFeatured?action(wearsFeatured?'Remove':'Wear','wear:clothing/'+(wearsFeatured?'':premiumPreview),'shirt',
+                'aria-label="'+(wearsFeatured?'Remove ':'Wear ')+featured.name+'"','small-action premium-equip'):''}
+            </div>
+            ${fashionReferenceCard(premiumPreview,featured)}
+          </div>
+        </section>
+        <section class="garment-catalog" aria-label="Collection garments">
+          <p class="premium-instruction"><strong>${verb}</strong> · ${instruction}</p>
+          <div class="premium-grid">${visible.map(([id,item])=>{
+            const owned=state.inventory[id]>0,selected=id===premiumPreview,wearing=state.look.clothing===id;
+            return `<article class="premium-card" data-premium-owned="${owned}" data-premium-id="${id}">
+              <button data-action="premium-preview:${id}" aria-pressed="${selected}" aria-label="Preview ${item.name}">
+                <span class="garment-thumb">${clothingCanvas(id)}<i aria-hidden="true">${icon(wearing?'shirt':owned?'check':'lock',12)}</i></span>
+                <span><strong>${item.name}</strong><small>${wearing?'Wearing':owned?'Earned':Math.min(current,item.target)+' / '+item.target}</small></span>
+              </button></article>`;
+          }).join('')}</div>
+        </section>
+      </div></section>`;
   }
 
   function timeOfDay(){
@@ -752,7 +971,7 @@ export function createUI(root, state, actions, hasSave) {
       <p class="muted">Progress is saved in this browser.</p>`;
   }
 
-  const views={...frontier.views,activities:()=>town.render(),craft:crafting,journal,companions,map,wardrobe:dressingRoom,settings,
+  const views={...frontier.views,activities:()=>town.render(),craft:crafting,journal,stories,storyGame,companions,map,wardrobe:dressingRoom,settings,
     atlas:voyageAtlas,care:companionCare,petArena,petNursery,wildEncounter,sorting,spells:spellbook,time:timeOfDay,wizardTower};
   function refresh() {
     objective(); activeBuddy(); sound();
@@ -760,9 +979,13 @@ export function createUI(root, state, actions, hasSave) {
   }
 
   function showPanel(id, info=null) {
+    if(id==='wardrobe'&&info==='collection') wardrobeTab='collection';
+    if(id==='wardrobe'&&Object.hasOwn(premiumClothes,info?.premium)){
+      wardrobeTab='premium';premiumTryOn=false;garmentBack=false;premiumPreview=info.premium;premiumCollection=premiumClothes[premiumPreview].collection;portraitView='full';
+    }
     const arena=id==='wildEncounter'&&Boolean(info?.battle);
     root.classList.toggle('wild-arena-mode',arena);
-    hud.inert=arena||id==='jewelry';
+    hud.inert=arena||id==='jewelry'||id==='christmas';
     if(!arena) wildPlayback=null;
     if(id==='jewelry') jewelReveal.clear();
     if(!id) {
@@ -775,7 +998,11 @@ export function createUI(root, state, actions, hasSave) {
     }
     if(!opened&&document.activeElement instanceof HTMLButtonElement) returnFocus=document.activeElement;
     if(id==='craft'&&Object.hasOwn(recipes,info)) craftTab='all';
-    if(id==='map'&&opened!==id) {mapTab='world';mapRealm=state.realm;mapPlace=null;}
+    if(id==='map'&&info?.progress){
+      mapTab='progress';progressRealm=state.realm;
+    }else if(id==='map'&&info?.storyPlace){
+      mapTab='local';mapPlace=info.storyPlace;mapRealm=regions[mapPlace].realm??homeland;
+    }else if(id==='map'&&opened!==id) {mapTab='world';mapRealm=state.realm;mapPlace=null;}
     if(id==='homestead'){
       if(opened!==id){resetPropertyWalk(state);entryPreviews={};}
       frontier.openProperty(info?.view??info);
@@ -800,6 +1027,17 @@ export function createUI(root, state, actions, hasSave) {
     if(opened==='wildEncounter'&&detail.battle){
       if(overlay.querySelector('.wild-arena-interface')) updateWildBattle();
       else drawWildArena();
+      return;
+    }
+    if(opened==='christmas'){
+      const scroll=overlay.querySelector('.christmas-scroll')?.scrollTop??0;
+      const focused=overlay.contains(document.activeElement)?document.activeElement.dataset.action:null;
+      overlay.className='christmas-overlay';
+      overlay.innerHTML=christmasCalendar(state,detail,friendPortrait,furniturePortrait);
+      overlay.querySelector('.christmas-scroll').scrollTop=scroll;
+      paintJewels(overlay);
+      if(focused) (overlay.querySelector(`[data-action="${focused}"]:not(:disabled)`)??overlay.querySelector('.close'))
+        ?.focus({preventScroll:true});
       return;
     }
     if(opened==='jewelry'){
@@ -831,10 +1069,12 @@ export function createUI(root, state, actions, hasSave) {
     const [symbol,title,subtitle]=opened==='wildEncounter'?['paw',species[detail.id].name,'Wild encounter']:panels[opened];
     const property=opened==='homestead'&&state.homestead.owned&&nearHomestead(state);
     const folio=['craft','journal','companions','petArena','petNursery','wildEncounter','atlas','market','bounties','activities'].includes(opened);
-    const mode=opened==='map'?'map':property?'property':folio?'folio':null;
+    const mode=opened==='wardrobe'
+      ?{premium:'premium-wardrobe',collection:'classic-wardrobe'}[wardrobeTab]
+      :opened==='map'?'map':property?'property':folio?'folio':null;
     overlay.className='drawer-overlay'+(mode?' '+mode+'-overlay':'');
     overlay.innerHTML=`<aside role="dialog" aria-modal="true" aria-labelledby="panel-title" class="drawer${mode?' '+mode+'-drawer':''}" data-panel="${opened}">
-      <header><span class="drawer-icon">${icon(symbol,24)}</span><div><h2 id="panel-title">${title}</h2><p>${subtitle}</p></div><button class="round close" data-action="close" aria-label="Close panel">${icon('x',21)}</button></header>
+      <header><span class="drawer-icon">${icon(symbol,24)}</span><div><h2 id="panel-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="round close" data-action="close" aria-label="Close panel">${icon('x',21)}</button></header>
       <div class="panel-body">${views[opened]()}</div></aside>`;
     overlay.querySelector('.panel-body').scrollTop=oldScroll;
     if(expansionOpen){
@@ -853,7 +1093,19 @@ export function createUI(root, state, actions, hasSave) {
       if(walk) propertyCleanup=mountPropertyWalk(walk,state,{start:frontier.propertyView(),renderer:actions.walkRenderer(),
         edit:(view,slot)=>{frontier.editProperty(view,slot);drawPanel();}});
     }
-    if(opened==='wardrobe') actions.drawOutfit(el('outfit-preview'),portraitView);
+    if(opened==='wardrobe'){
+      const preview=el('outfit-preview');
+      if(preview)actions.drawOutfit(preview,portraitView,wardrobeTab==='premium'?premiumPreview:null);
+      const ticket=++garmentPaint;
+      const canvases=[...overlay.querySelectorAll('canvas[data-garment-art]')];
+      const paint=()=>{
+        if(ticket!==garmentPaint||!canvases[0]?.isConnected)return;
+        const canvas=canvases.shift();
+        actions.drawGarment(canvas,canvas.dataset.garmentArt,canvas.dataset.garmentSide==='back');
+        if(canvases.length)requestAnimationFrame(paint);
+      };
+      if(canvases.length)requestAnimationFrame(paint);
+    }
     if(focused){
       const button=[...overlay.querySelectorAll('button')].find(b=>b.dataset.action===focused&&!b.disabled);
       if(button) button.focus({preventScroll:true});
@@ -889,7 +1141,10 @@ export function createUI(root, state, actions, hasSave) {
     const button=event.target.closest('[data-action]');
     if(button) {
       const [key,id]=button.dataset.action.split(':');
-      if(key==='map-tab') {mapTab=id;mapRealm=state.realm;mapPlace=null;drawPanel();return;}
+      if(key==='map-tab') {
+        if(id==='progress')progressRealm=mapRealm;
+        mapTab=id;mapRealm=state.realm;mapPlace=null;drawPanel();return;
+      }
       if(key==='inspect-map') {mapRealm=id;mapPlace=null;mapTab='local';overlay.querySelector('.panel-body').scrollTop=0;drawPanel();return;}
       if(key==='track-destination'||key==='inspect-island'){
         const target=key==='inspect-island'?regions[id]:actions.trackingJourney()?.source;
@@ -902,9 +1157,33 @@ export function createUI(root, state, actions, hasSave) {
         if(key==='track-destination') overlay.querySelector('.map-item-pin')?.scrollIntoView({block:'nearest'});
         return;
       }
+      if(key==='inspect-portal'){
+        const ground=aeriePortals.find(portal=>portal.id===id)?.ground;
+        if(!ground)return;
+        mapRealm=ground.realm;mapPlace=ground.place;mapTab='local';
+        overlay.querySelector('.panel-body').scrollTop=0;drawPanel();return;
+      }
       if(key==='inspect-place') {mapPlace=id;overlay.querySelector('.panel-body').scrollTop=0;drawPanel();return;}
-      if(key==='wardrobe-tab') {wardrobeTab=id;drawPanel();return;}
-      if(key==='portrait-view') {portraitView=portraitView==='full'?'face':'full';drawPanel();return;}
+      if(key==='wardrobe-tab') {
+        wardrobeTab=id;premiumTryOn=false;garmentBack=false;portraitView='full';drawPanel();
+        overlay.querySelector('.wardrobe-tabs').scrollIntoView({block:'nearest'});
+        return;
+      }
+      if(key==='premium-collection'&&Object.hasOwn(premiumCollections,id)){
+        premiumCollection=id;premiumPreview=null;premiumTryOn=false;garmentBack=false;drawPanel();return;
+      }
+      if(key==='premium-preview'&&Object.hasOwn(premiumClothes,id)){
+        premiumPreview=id;premiumTryOn=false;garmentBack=false;portraitView='full';drawPanel();
+        if(innerWidth<680)overlay.querySelector('.garment-feature').scrollIntoView({block:'nearest'});
+        return;
+      }
+      if(key==='garment-side'){
+        garmentBack=!garmentBack;drawPanel();return;
+      }
+      if(key==='premium-try'){
+        premiumTryOn=!premiumTryOn;portraitView='full';drawPanel();return;
+      }
+      if(key==='portrait-view') {portraitView=portraitView==='full'?(wardrobeTab==='premium'?'garment':'face'):'full';drawPanel();return;}
       if(key==='journal-scope') {journalScope=id;drawPanel();return;}
       if(key==='friend-filter') {
         friendFilter=id;overlay.querySelector('.panel-body').scrollTop=0;drawPanel();return;
@@ -925,6 +1204,17 @@ export function createUI(root, state, actions, hasSave) {
       if(key==='town-tab'){town.show(id);overlay.querySelector('.panel-body').scrollTop=0;drawPanel();return;}
       actions.action(key,id);
     } else if(event.target===overlay) actions.action('close');
+  });
+  overlay.addEventListener('change',event=>{
+    const field=event.target;
+    if(field.id==='progress-expedition'&&Object.hasOwn(atlas,field.value)){
+      progressRealm=field.value;drawPanel();el('progress-expedition').focus({preventScroll:true});return;
+    }
+    if(field.name==='pet'&&field.form?.dataset.petForm==='pet-match'){
+      const rival=field.form.elements.rival,previous=rival.value;
+      rival.innerHTML=rivalOptions(field.value);
+      if([...rival.options].some(option=>option.value===previous&&!option.disabled))rival.value=previous;
+    }
   });
   overlay.addEventListener('submit',event=>{
     const form=event.target;
@@ -968,6 +1258,9 @@ export function createUI(root, state, actions, hasSave) {
     if(event.shiftKey && document.activeElement===first) {event.preventDefault();last.focus();}
     else if(!event.shiftKey && document.activeElement===last) {event.preventDefault();first.focus();}
   });
+  root.addEventListener('change',event=>{
+    if(event.target.id==='story-region-select')actions.action('story-region',event.target.value);
+  });
   el('start').addEventListener('click',actions.start);
   el('cover-audio').addEventListener('click',()=>actions.action('sound'));
   const filePicker=el('save-file-picker');
@@ -996,6 +1289,7 @@ export function createUI(root, state, actions, hasSave) {
     importStatus(message,kind){saveMessage=message;saveMessageKind=kind;renderSaveMessage();
       if(!hud.hidden) toast(kind?'Import failed':'Save imported',message,kind?'lock':'cloud-check');},
     showPanel,refresh,toast,renderBuild,updateWildBattle,marketPlace:frontier.marketPlace,
+    showChristmasGift(result){detail=result;drawPanel();},
     driveProperty(move,interact){
       if(!propertyCleanup) return false;
       propertyCleanup.drive?.(move);
@@ -1044,7 +1338,17 @@ export function createUI(root, state, actions, hasSave) {
     error(message){
       el('game-alert').hidden=false; el('game-alert').textContent=message;
     },
-    update(region, candidate, clock, now,landing,room) {
+    update(region, candidate, clock, now,landing,room,trail) {
+      const bearing=root.querySelector('.story-bearing'), step=storyStep(state);
+      if(step&&bearing&&!opened){
+        const {player}=state;
+        const distance=trail?Math.round(Math.hypot(trail.x-player.x,trail.z-player.z)):null;
+        const direction=trail?['N','NE','E','SE','S','SW','W','NW'][Math.round(Math.atan2(trail.x-player.x,player.z-trail.z)/(Math.PI/4)+8)%8]:'';
+        const text=distance===null?regions[step.place].name:distance<3?'Nearby':`${direction} · ${distance} m`;
+        if(bearing.textContent!==text)bearing.textContent=text;
+        bearing.title=step.label;
+      }
+      root.querySelector('.dismount').hidden=!state.riding;
       const flight=state.transit?.mode==='fly';
       const swimming=state.transit?.mode==='swim';
       const launch=el('flight-button');

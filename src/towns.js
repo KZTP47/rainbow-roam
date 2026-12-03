@@ -80,7 +80,13 @@ function building(group,home,arch,palette,nightGlass,height,blockers,design){
   const room=regionalRoomById(home.stop?.id);
   const wallH=top+.22;
   box(base,'#ad947d',0,-skirt/2,0,w+.22,skirt+.03,d+.19);
-  if(!room) box(base,kind==='garden'?'#c6bc94':'#d9b58f',0,.03,0,w-.22,.082,d-.19);
+  if(!room) box(base,kind==='garden'?'#ad9b80':'#d9b58f',0,.03,0,w-.22,.082,d-.19);
+  if(kind==='garden'&&!room){
+    const tileWidth=(w-.23)/4,tileDepth=(d-.20)/3;
+    for(let i=0;i<4;i++)for(let row=0;row<3;row++)
+      box(base,['#dbc8a7','#d1bda0','#d8c6a9'][(i*2+row)%3],
+        (i-1.5)*tileWidth,.078,(row-1)*tileDepth,tileWidth-.026,.030,tileDepth-.025).receiveShadow=false;
+  }
   box(base,color,0,top/2,-front,w,wallH,.25);
   for(const side of [-1,1]){
     box(base,color,side*half,top/2,0,.22,wallH,d-.17);
@@ -313,7 +319,7 @@ function windmill(group,x,z,height,colors,rotors,phase){
   rotors.push([sail,phase]);
 }
 
-export function populateTownLandscape(root,scene,realm,height,rng,blockers,waterMaterial){
+export function populateTownLandscape(root,scene,realm,height,rng,blockers,waterMaterial,clearScenery){
   const profile=townProfiles[realm];
   if(!profile) return ()=>{};
   const {biome,palette:colors,wilderness:[x,z],center:[cx,cz]}=profile;
@@ -327,6 +333,7 @@ export function populateTownLandscape(root,scene,realm,height,rng,blockers,water
       const a=i*Math.PI/10;
       const x0=basin.x+Math.sin(a)*basin.rx*(1.06+rng()*.07),z0=basin.z+Math.cos(a)*basin.rz*(1.06+rng()*.07);
       const y=height(x0,z0),s=.24+rng()*.65;
+      if(!clearScenery(x0,z0,1.05))continue;
       part(root,'low',i%2?colors[1]:'#958e96',x0,y+.12,z0,s,s*.44,s*.65);
       if(i%2===1){
         for(let j=0;j<3;j++){
@@ -383,7 +390,7 @@ export function populateTownLandscape(root,scene,realm,height,rng,blockers,water
 
   for(let i=0;i<210;i++){
     const px=(rng()-.5)*108,pz=(rng()-.5)*108;
-    if(Math.abs(px-cx)<22&&Math.abs(pz-cz)<22)continue;
+    if(Math.abs(px-cx)<22&&Math.abs(pz-cz)<22||!clearScenery(px,pz,1.35))continue;
     if(Math.hypot(px-x,pz-z)<5)continue;
     if(basin&&Math.hypot((px-basin.x)/basin.rx,(pz-basin.z)/basin.rz)<1.2)continue;
     const y=height(px,pz),alpine=biome==='frost'||realm==='tamarack';

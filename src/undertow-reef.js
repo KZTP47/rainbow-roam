@@ -15,6 +15,8 @@ const reefChart=[
   '###############'
 ];
 
+export const undertowFriends=[['lanternbell','J'],['pennyglide','R']];
+
 export function undertowReef(surface,tileSize){
   const width=reefChart[0].length,tiles=[],marks={};
   const chambers=['The Bubble Chimney','Pearl Nursery','Copper Gardens','The Broken Keel'];
@@ -30,7 +32,7 @@ export function undertowReef(surface,tileSize){
     entry:marks.E,exit:marks.E,chambers,habitat:surface.habitat,enemies:[],
     fog:'#124956',ambient:'#a7f9e8',torch:'#a4e8ff',accent:'#87f2de',secondary:'#ffe0a2',
     stone:['#35636d','#427b82','#4a7882','#395961','#608986'],floor:['#a19685','#a1a38f','#afae91'],
-    friends:[{id:'lanternbell',cell:marks.J},{id:'pennyglide',cell:marks.R}],
+    friends:undertowFriends.map(([id,symbol])=>({id,cell:marks[symbol]})),
     chests:[
       {id:'provisions',name:'Drift Bottle',cell:marks.B,rewards:{petal:2,berry:2}},
       {id:'pearl-safe',name:'Pearl Diver’s Strongbox',cell:marks.L,rewards:{nautilusLocket:1,coins:12}},

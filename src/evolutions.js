@@ -1,3 +1,4 @@
+import {evolutionLevels,petProgress} from './adventure-gear.js';
 import {species} from './content.js';
 import {inheritedPet} from './pet-club.js';
 import {evolutionDesigns} from './evolution-designs.js';
@@ -28,12 +29,13 @@ export function evolutionRequirement(state, id, stage) {
   const item = stage === 1 ? species[id].favorite : evolutionDesigns[id][0];
   const count = stage === 1 || item === 'charm' ? 1 : 2;
   const affinity = affinities[stage - 1];
+  const level=evolutionLevels[stage-1], petLevel=petProgress(state,id).level;
   const bonded = state.companions.includes(id);
   const away = state.bounties?.abducted?.pet === id || state.townLife?.trip?.pet === id;
   const friendship = state.care[id]?.affinity ?? 0;
   const stock = state.inventory[item] ?? 0;
-  const ready = bonded && !away && friendStage(state, id) === stage - 1 && friendship >= affinity && stock >= count;
-  return {affinity, item, count, bonded, away, friendship, stock, ready};
+  const ready = bonded && !away && friendStage(state, id) === stage - 1 && petLevel >= level && friendship >= affinity && stock >= count;
+  return {level, petLevel, affinity, item, count, bonded, away, friendship, stock, ready};
 }
 
 export function evolveFriend(state, id, stage) {
