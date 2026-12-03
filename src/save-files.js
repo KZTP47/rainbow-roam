@@ -34,7 +34,7 @@ const filtered=(raw,keys,decode)=>Object.fromEntries(keys.flatMap(id=>{
 const list=(raw,keys)=>Array.isArray(raw)?[...new Set(raw.filter(id=>known(keys,id)))]:[];
 const speciesIds=Object.keys(species);
 const itemIds=Object.keys(items);
-const questIds=villagers.map(person=>person.id);
+const questIds=villagers.filter(person=>!person.epic).map(person=>person.id);
 const regionIds=Object.keys(regions);
 const levels=7;
 

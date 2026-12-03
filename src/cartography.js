@@ -2,7 +2,7 @@ import {skyCounterPoint,skyIslands,skyRim} from './sky-islands.js';
 import {hollyRooms} from './holly-content.js';
 import {wardWorkshops} from './ward-workshops.js';
 import {wards,wardRoads} from './city-wards.js';
-import {geography,groundRealmAt,surfaceGeography} from './overworld.js';
+import {geography,groundRealmAt,landCrossing,surfaceGeography} from './overworld.js';
 import {atlas,realmRegions} from './horizons.js';
 import {lake,paths,seeded} from './map-data.js';
 import {regions,villagers} from './content.js';
@@ -13,6 +13,7 @@ import {coastLandmarks,coastPaths,coastRiverX,piers,shoreZ} from './silvercoast.
 import {gangplank} from './marigold.js';
 import {landmarkPoint,newRegions,regionalPath} from './new-regions.js';
 import {isSoutheast,southeast,southeastLandmarks,southeastLinks,southeastRoads,southeastTrails} from './southeast.js';
+import {routeDistricts,routeMaps} from './southeast-routes.js';
 import {beachApproach} from './tides-atlas.js';
 
 export const campusLandmarks=[
@@ -61,7 +62,12 @@ const chartBounds={
 };
 export function chartLocation(x,z){
   const realm=groundRealmAt(x,z);
-  if(realm&&!isWorldChartRealm(realm))return chartHandoff;
+  if(realm&&!isWorldChartRealm(realm)){
+    const beach=routeMaps[realm]?.group;
+    if(!beachApproach.includes(beach))return chartHandoff;
+    const gate=southeastTrails(beach).find(trail=>trail.destination.realm===routeDistricts[beach].junction);
+    return chartLocation(geography[beach].x+gate.x,geography[beach].z+gate.z);
+  }
   return [9+(x-chartBounds.left)/(chartBounds.right-chartBounds.left)*82,
     7+(z-chartBounds.top)/(chartBounds.bottom-chartBounds.top)*88+(beachChartDrop[realm]??0)];
 }
@@ -127,11 +133,11 @@ export function routeLines(realm){
   if(townProfiles[realm]){
     const [x,z]=local[0];
     const [a,b]=local[1]??townProfiles[realm].wilderness;
-    const origin=geography[realm];
-    const exits=lands.filter(([id,r])=>id!==realm&&neighbors(origin,r)).map(([,r])=>{
-      const dx=r.x-origin.x,dz=r.z-origin.z;
-      return [[x,z],[dx*.22,dz*.26],
-        [dx===0?0:Math.sign(dx)*origin.rx,dz===0?0:Math.sign(dz)*origin.rz]];
+    const exits=lands.flatMap(([id])=>{
+      const crossing=landCrossing(realm,id);
+      if(!crossing)return [];
+      const {x:edgeX,z:edgeZ}=crossing.from;
+      return [[[x,z],[edgeX*.44,edgeZ*.52],[edgeX,edgeZ]]];
     });
     const trail=newRegions[realm]?regionalPath(newRegions[realm]):[[x,z],[x*.64+a*.36-1.6,z*.41+b*.59],[a,b]];
     return [trail,...exits];
@@ -204,12 +210,6 @@ function compassRose(c,x,y,r){
   c.restore();
 }
 
-function neighbors(a,b){
-  const dx=Math.abs(a.x-b.x),dz=Math.abs(a.z-b.z);
-  return (Math.abs(dx-a.rx-b.rx)<3&&dz<a.rz+b.rz-8)||
-    (Math.abs(dz-a.rz-b.rz)<3&&dx<a.rx+b.rx-8);
-}
-
 export function paintWorldChart(canvas){
   const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
   const point=(x,z)=>chartLocation(x,z).map((n,i)=>n*(i?h:w)*.01);
@@ -248,9 +248,9 @@ export function paintWorldChart(canvas){
     if(isSoutheast(id))continue;
     for(const [other,b] of lands.slice(index+1)){
       if(isSoutheast(other))continue;
-      if(!neighbors(a,b)) continue;
-      const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
-      smoothPath(c,[[a.x,a.z],[x,z],[b.x,b.z]],point);
+      const crossing=landCrossing(id,other);
+      if(!crossing)continue;
+      smoothPath(c,[[a.x,a.z],[a.x+crossing.from.x,a.z+crossing.from.z],[b.x,b.z]],point);
       c.strokeStyle='#fff2c6';c.lineWidth=3.1*ratio;c.stroke();
       c.strokeStyle='#886c67';c.lineWidth=1.1*ratio;c.setLineDash([4*ratio,5*ratio]);c.stroke();c.setLineDash([]);
     }

@@ -8,7 +8,7 @@ import {cavePoints} from './adventure-doors.js';
 import {christmasDate,christmasPetDays} from './christmas.js';
 import {santaStops} from './christmas-stops.js';
 
-const people=new Map(villagers.map(npc=>[npc.id,npc]));
+const people=new Map(villagers.filter(npc=>!npc.epic).map(npc=>[npc.id,npc]));
 const creatures=new Map(wildlife.map(([id,x,z,,realm=homeland])=>[id,{realm,x,z}]));
 
 export function trackingSelection(state){

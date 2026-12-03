@@ -662,10 +662,10 @@ export function createUI(root, state, actions, hasSave) {
     const tabs=`<div class="tab-row map-tabs">${[['world','World atlas'],['local','Local map'],['southeast',tidesName],['progress','Region progress']].map(([id,label])=>
       `<button data-action="map-tab:${id}" aria-pressed="${mapTab===id}">${label}</button>`).join('')}</div>`;
     if(mapTab==='progress') return tabs+regionProgressPanel(state,progressRealm,regionKey);
-    if(mapTab==='southeast') return tabs+tidesAtlasPanel(state,routeDistrict,routeFocus);
     const tracking=trackingSelection(state);
     const journey=tracking?actions.trackingJourney():null;
     const tools=mapTrackingCard(tracking,journey);
+    if(mapTab==='southeast') return tabs+tools+tidesAtlasPanel(state,routeDistrict,routeFocus,journey?.legs);
     const routeKey=journey?.points?`<span class="map-route-key">${icon('sparkles',14)} Rainbow trail nearby · Dotted route onward</span>`:'';
     if(mapTab==='world') return tabs+tools+worldChart(journey,routeKey,tracking);
     const local=localPlaces(mapRealm);
@@ -1389,7 +1389,7 @@ export function createUI(root, state, actions, hasSave) {
       return true;
     },
     jewelFound:jewelReveal.show,clearJewelReveal:jewelReveal.clear,
-    trackingTrail(tracking,source,distance=0,needsFlight=false){
+    trackingTrail(tracking,source,distance=0,needsFlight=false,bearing=source){
       trackedMapSource=source??null;
       const panel=el('item-trail-status');
       panel.hidden=!tracking;
@@ -1400,7 +1400,7 @@ export function createUI(root, state, actions, hasSave) {
         source.realm!==state.realm?trackingRegion(source)+' · '+Math.round(distance)+' m':distance<=2?'Within reach':Math.round(distance)+' m';
       const showBearing=source?.realm&&source.kind!=='craft'&&distance>2;
       if(showBearing){
-        const start=worldPoint(state.realm,state.player.x,state.player.z),end=worldPoint(source.realm,source.x,source.z);
+        const start=worldPoint(state.realm,state.player.x,state.player.z),end=worldPoint(bearing.realm,bearing.x,bearing.z);
         const angle=Math.atan2(end.x-start.x,start.z-end.z)+state.player.yaw;
         panel.style.setProperty('--trail-turn',angle+'rad');
       }

@@ -1,7 +1,7 @@
 import {wards} from './city-wards.js';
 import {skyOrigin,skyIslands,skyRim} from './sky-islands.js';
 import {newRealmLayouts} from './new-regions.js';
-import {southeast} from './southeast.js';
+import {isSoutheast,southeast,southeastTrails} from './southeast.js';
 import {routeMapAt,routeMaps} from './southeast-routes.js';
 
 export const oceanLevel=.43;
@@ -46,6 +46,55 @@ export const surfaceGeography={
 };
 export const geography={...surfaceGeography,...routeMaps};
 const ground=Object.entries(surfaceGeography).filter(([id])=>id!=='sky');
+
+export function landCrossing(from,to){
+  if(from===to||from==='sky'||to==='sky'||isSoutheast(from)||isSoutheast(to))return null;
+  const a=surfaceGeography[from],b=surfaceGeography[to];
+  if(!a||!b)return null;
+  const dx=b.x-a.x,dz=b.z-a.z;
+  const center=(axis,radius)=>(Math.max(a[axis]-a[radius],b[axis]-b[radius])+
+    Math.min(a[axis]+a[radius],b[axis]+b[radius]))*.5;
+  if(Math.abs(Math.abs(dx)-a.rx-b.rx)<3&&Math.abs(dz)<a.rz+b.rz-8){
+    const side=Math.sign(dx),z=wards[from]||wards[to]?center('z','rz')+14:center('z','rz');
+    return {from:regionPoint(from,a.x+side*a.rx,z),to:regionPoint(to,b.x-side*(b.rx-1.6),z)};
+  }
+  if(Math.abs(Math.abs(dz)-a.rz-b.rz)<3&&Math.abs(dx)<a.rx+b.rx-8){
+    const side=Math.sign(dz),silverrunRoad=[from,to].includes('silverrun')&&[from,to].includes('orchards');
+    const x=silverrunRoad?29:center('x','rx');
+    return {from:regionPoint(from,x,a.z+side*a.rz),to:regionPoint(to,x,b.z-side*(b.rz-1.6))};
+  }
+  return null;
+}
+
+const landSteps=new Map(ground.filter(([id])=>!isSoutheast(id)).map(([id])=>[id,
+  ground.flatMap(([other])=>{
+    const crossing=landCrossing(id,other);
+    return crossing?[{from:{realm:id,...crossing.from},to:{realm:other,...crossing.to}}]:[];
+  })
+]));
+const routeCache=new Map();
+export function surfaceRoute(from,to){
+  if(from===to||from==='sky'||to==='sky')return [];
+  const key=from+'/'+to;
+  if(routeCache.has(key))return routeCache.get(key);
+  const pending=[from],approach=new Map([[from,null]]);
+  for(const current of pending){
+    if(current===to){
+      const legs=[];
+      for(let leg=approach.get(to);leg;leg=approach.get(leg.from.realm))legs.unshift(leg);
+      routeCache.set(key,legs);
+      return legs;
+    }
+    const steps=[...(landSteps.get(current)??[]),...southeastTrails(current).map(trail=>({from:trail,to:trail.destination,trail:true}))];
+    for(const step of steps){
+      if(approach.has(step.to.realm))continue;
+      approach.set(step.to.realm,step);
+      pending.push(step.to.realm);
+    }
+  }
+  routeCache.set(key,[]);
+  return [];
+}
 
 export function groundRealmAt(x,z){
   return routeMapAt(x,z)??ground.find(([,r])=>Math.abs(x-r.x)<=r.rx&&Math.abs(z-r.z)<=r.rz)?.[0]??null;

@@ -14,7 +14,7 @@ import {human,disposeHuman} from './human.js';
 import {dailyActivity,residentRoutine,workTools,workPose,playStyle,playPosition} from './residents.js';
 import {blackLake,campusSigns} from './castle.js';
 import {streamLandscape} from './world-stream.js';
-import {canFly,geography,worldPoint,regionPoint,groundRealmAt,nearestGround,worldBounds,oceanLevel} from './overworld.js';
+import {canFly,geography,worldPoint,regionPoint,groundRealmAt,nearestGround,worldBounds,oceanLevel,surfaceRoute} from './overworld.js';
 import {traveler} from './traveler.js';
 import {marketStalls} from './market.js';
 
@@ -42,7 +42,7 @@ import {christmasDate} from './christmas.js';
 import {christmasGiftDisplay,decorateSanta} from './christmas-art.js';
 import {homesteadItem} from './homestead-art.js';
 import {santaPosition,santaStops} from './christmas-stops.js';
-import {isSoutheast,nextSoutheastTrail} from './southeast.js';
+import {isSoutheast} from './southeast.js';
 import {isRouteMap,routeMaps} from './southeast-routes.js';
 import {routeCollections,routeFriendFor} from './route-epics.js';
 import {drawSoutheastSign} from './southeast-art.js';
@@ -413,11 +413,18 @@ export function createWorld(container,state,callback) {
     return trackedSource;
   }
 
-  function guideTo(source,flight){
+  function guideTo(source,flight,legs=surfaceRoute(realm,source.realm)){
     const end=worldPoint(source.realm,source.x,source.z);
-    const crossing=nextSoutheastTrail(realm,source.realm);
-    const target=crossing??regionPoint(realm,end.x,end.z);
-    const traversable=(x,z)=>tryDirection(x,z,flight);
+    const crossing=legs[0];
+    const waypoint=crossing?worldPoint(crossing.to.realm,crossing.to.x,crossing.to.z):end;
+    const target=crossing?.trail?crossing.from:regionPoint(realm,waypoint.x,waypoint.z);
+    const dry=Boolean(crossing)&&!flight&&waterSurface(state.player.x,state.player.z)===null;
+    const traversable=(x,z)=>{
+      if(!tryDirection(x,z,flight)||dry&&waterSurface(x,z)!==null)return false;
+      if(!crossing)return true;
+      const point=worldPoint(realm,x,z),owner=groundRealmAt(point.x,point.z);
+      return owner===realm||!crossing.trail&&owner===crossing.to.realm||!dry&&!owner;
+    };
     return {end,traversable,route:trailPath(state.player,target,traversable)};
   }
 
@@ -425,8 +432,9 @@ export function createWorld(container,state,callback) {
     if(!tracking) return null;
     const source=trackingTarget();
     if(!source?.realm||source.kind==='craft') return {source};
-    const {end,route}=guideTo(source,state.transit?.mode==='fly');
-    return {source,end,points:route.map(p=>worldPoint(realm,p.x,p.z))};
+    const legs=surfaceRoute(realm,source.realm);
+    const {end,route}=guideTo(source,state.transit?.mode==='fly',legs);
+    return {source,end,origin:realm,legs,points:route.map(p=>worldPoint(realm,p.x,p.z))};
   }
 
   function updateItemTrail(t){
@@ -446,15 +454,18 @@ export function createWorld(container,state,callback) {
       const routed=next?.realm&&next.kind!=='craft';
       const requiresFlight=routed&&(realm==='sky'||next.realm==='sky')&&
         (realm!==next.realm||regionAt(p.x,p.z,realm)!==regionAt(next.x,next.z,next.realm));
-      const crossing=routed?nextSoutheastTrail(realm,next.realm):null;
-      const display=crossing?{...next,note:['Trail to '+atlas[crossing.destination.realm].name,next.note].filter(Boolean).join(' · ')}:next;
-      callback.trackingTrail(tracking,display,routed?trackingDistance(state,crossing??next):0,requiresFlight&&!flight&&!crossing);
+      const legs=routed?surfaceRoute(realm,next.realm):[];
+      const crossing=legs[0];
+      const display=crossing?{...next,note:['Trail to '+atlas[crossing.to.realm].name,next.note].filter(Boolean).join(' · ')}:next;
       if(!routed) trailRoute=null;
       else if(changed||!trailRoute||trailRoute.flight!==flight||Math.hypot(p.x-trailRoute.x,p.z-trailRoute.z)>=1.45){
         const groundAtTarget=next.realm===homeland?valleyHeight:stream.terrain[next.realm].height;
         const goalHeight=groundAtTarget(next.x,next.z)+(geography[next.realm].altitude??0)-altitude;
-        trailRoute={...guideTo(next,flight),x:p.x,z:p.z,flight,goalHeight,rises:requiresFlight||next.realm==='sky'};
+        trailRoute={...guideTo(next,flight,legs),x:p.x,z:p.z,flight,goalHeight,rises:requiresFlight||next.realm==='sky'};
       }
+      const step=trailRoute?.route[1];
+      callback.trackingTrail(tracking,display,routed?trackingDistance(state,crossing?.from??next):0,
+        requiresFlight&&!flight&&!crossing,step?{realm,x:step.x,z:step.z}:crossing?.from);
     }
     if(!trailRoute){trail.draw([]);return;}
     const {route,traversable,goalHeight,rises}=trailRoute;

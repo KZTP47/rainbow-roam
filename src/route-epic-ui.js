@@ -1,7 +1,7 @@
 import {icon} from './icons.js';
 import {routeMaps} from './southeast-routes.js';
 import {epicClues,epicProgress,epicQuests,localEpics,epicContacts,routeCollections,routeItemDetails} from './route-epics.js';
-import {nextSoutheastTrail} from './southeast.js';
+import {surfaceRoute} from './overworld.js';
 import {atlas} from './horizons.js';
 
 const button=(label,action,style='small-action',disabled=false)=>
@@ -45,7 +45,7 @@ export function epicPanel(state,contact,near){
     const {record,step,completed}=epicProgress(state,quest);
     const minutes=step?.kind==='gather'?(`<p>${record.gathered} of ${step.count} deposits collected</p>`):'';
     const here=near&&step?.realm===state.realm;
-    const onward=step&&step.realm!==state.realm?nextSoutheastTrail(state.realm,step.realm):null;
+    const onward=step&&surfaceRoute(state.realm,step.realm)[0];
     const command=completed?'':!record?button('Accept Epic Quest','epic-accept:'+quest.id,'primary',!near||quest.origin!==state.realm):
       step?.kind==='puzzle'?button('Open the field lock','epic-lock:'+quest.id,'primary',!here):
         ['talk','return'].includes(step?.kind)?button(step.kind==='return'?'Complete expedition':'Compare records',
@@ -55,7 +55,7 @@ export function epicPanel(state,contact,near){
       <h3>${quest.title}</h3>
       <p>${completed?'The dispatch is archived.':step?.text??quest.intro}</p>
       ${step?`<p class="epic-destination">${icon('pin',14)} ${routeMaps[step.realm].name}</p>`:''}
-      ${onward?`<p>Next trail toward this step · ${atlas[onward.destination.realm].name}</p>`:''}
+      ${onward?`<p>Next trail toward this step · ${atlas[onward.to.realm].name}</p>`:''}
       ${minutes}<div class="epic-rewards">${Object.keys(quest.reward).map(id=>`<span>${collectionIcon(id)} ${routeItemDetails[id].name}</span>`).join('')}</div>
       ${command}</article>`;
   }).join('')||'<p class="folio-empty">Visit a southeast expedition contact to find an Epic Quest.</p>'}</div>`;

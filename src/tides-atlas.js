@@ -77,10 +77,10 @@ export function tidesDistrictLayout(district){
     height:123+(routes.length-1)*106};
 }
 
-function overview(){
+function overview(route){
   const [width,height]=overviewSize;
   return `<div class="tides-overview" aria-label="Southeast expansion chart">
-    <canvas data-tides-overview width="${width}" height="${height}"
+    <canvas data-tides-overview data-tides-route="${route}" width="${width}" height="${height}"
       role="img" aria-label="The beaches run from Arcanum Heights in the northwest to Sunleaf Island in the southeast. Trail branches spread out from the island and harbor."></canvas>
     ${['starward',...districts,burrows].map(id=>{
       const [x,y]=centers[id];
@@ -112,12 +112,12 @@ function crossings(district){
   }).join('')}</ul></section>`;
 }
 
-function districtChart(district,state,focus){
+function districtChart(district,state,focus,route){
   const {points,width,height,titles}=tidesDistrictLayout(district);
   return `<h3 class="tides-district-title">${caption(district)}</h3>
   <div class="tides-scroll" tabindex="0" role="region" aria-label="${caption(district)} connections. Scroll horizontally to explore all stops.">
     <div class="tides-detail" style="--chart-width:${width}px;--chart-height:${height}px">
-      <canvas data-tides-detail="${district}" width="${width}" height="${height}" aria-hidden="true"></canvas>
+      <canvas data-tides-detail="${district}" data-tides-route="${route}" width="${width}" height="${height}" aria-hidden="true"></canvas>
       ${titles.map(({label,x,y})=>`<h4 class="tides-branch-title" style="${tagPosition(x,y,width,height)}">${escape(label)}</h4>`).join('')}
       ${Object.entries(points).map(([id,[x,y]])=>{
         const {name,floor}=tidesMaps[id],known=state.discoveries.includes(atlas[id]?.entry);
@@ -147,7 +147,8 @@ export function tidesSearchResults(query){
     (matches.length>9?'<p>Type more of the name to narrow the results.</p>':'');
 }
 
-export function tidesAtlasPanel(state,district,focus){
+export function tidesAtlasPanel(state,district,focus,legs=[]){
+  const route=legs.length?[legs[0].from.realm,...legs.map(({to})=>to.realm)].join(' '):'';
   return `<section class="tides-atlas">
     <div class="tides-atlas-tools">
       ${button(district?'route-overview':'map-tab:world',district?'Full expansion chart':'Back to world atlas','chevron-left')}
@@ -156,13 +157,23 @@ export function tidesAtlasPanel(state,district,focus){
         <div class="tides-results" aria-live="polite"></div>
       </div>
     </div>
-    ${district?districtChart(district,state,focus):overview()}
+    ${district?districtChart(district,state,focus,route):overview(route)}
   </section>`;
 }
 
 function line(c,a,b,color,width,dash=[]){
   c.strokeStyle=color;c.lineWidth=width;c.setLineDash(dash);c.beginPath();
   c.moveTo(...a);c.lineTo(...b);c.stroke();c.setLineDash([]);
+}
+
+function paintTrackedRoute(canvas,c,points){
+  const realms=(canvas.dataset.tidesRoute??'').split(' ');
+  for(let i=1;i<realms.length;i++){
+    const a=points[realms[i-1]],b=points[realms[i]];
+    if(!a||!b)continue;
+    line(c,a,b,'#fdf2d5',7);
+    line(c,a,b,'#65468c',3.6);
+  }
 }
 
 function island(c,x,y,rx,ry,palette,phase){
@@ -210,6 +221,7 @@ function paintOverview(canvas){
     line(c,from,to,main?'#81563d':cave?'#654a79':isShortcut(edge)?'#375e73ab':'#4056459c',
       main?2.3:cave?1.4:1,isShortcut(edge)||cave?[3,4]:[]);
   }
+  paintTrackedRoute(canvas,c,tidesOverviewPoints);
   for(const [id,[x,y]] of Object.entries(tidesOverviewPoints)){
     if(!tidesMaps[id])continue;
     c.beginPath();c.arc(x,y,tidesMaps[id].floor?2.1:routeMaps[id]?2.2:5.7,0,Math.PI*2);
@@ -247,6 +259,7 @@ function paintDistrict(canvas){
     line(c,from,to,'#fff9e6',shortcut?5:7);
     line(c,from,to,district===burrows?'#76547a':shortcut?'#667e8a':'#78654d',shortcut?1.8:2.1,shortcut?[5,5]:[]);
   }
+  paintTrackedRoute(canvas,c,points);
 }
 
 export function paintTidesCharts(root){
