@@ -1,0 +1,9 @@
+Rainbow Roam Southeast soundtrack
+
+Original Rainbow Roam compositions and arrangements.
+Instrument samples rendered from GeneralUser GS 2.0.3 by S. Christian Collins.
+Source: https://www.schristiancollins.com/generaluser.php
+License: https://github.com/mrbumpy409/GeneralUser-GS/blob/97049183643d5fc5a9322a69c5b09efb667c6c3a/documentation/LICENSE.txt
+
+The game includes finished music mixes. The GeneralUser GS instrument bank
+itself is distributed by its author and is not included in the game.

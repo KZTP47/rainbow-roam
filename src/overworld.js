@@ -1,9 +1,11 @@
 import {wards} from './city-wards.js';
 import {skyOrigin,skyIslands,skyRim} from './sky-islands.js';
 import {newRealmLayouts} from './new-regions.js';
+import {southeast} from './southeast.js';
+import {routeMapAt,routeMaps} from './southeast-routes.js';
 
 export const oceanLevel=.43;
-export const worldBounds=569;
+export const worldBounds=926;
 export const frontierLayout={
   heath:{x:-155,z:-118,rx:59,rz:59,title:'Heatherheart Moor',tone:'#a2b48f'},
   cinder:{x:155,z:-118,rx:59,rz:59,title:'Cinderglen',tone:'#bf8d72'},
@@ -23,7 +25,7 @@ export const townRealmLayout={
   seabloom:{x:273,z:118,rx:59,rz:59,title:'Seabloom Reach',tone:'#80b6a4'},
   amberfen:{x:155,z:236,rx:59,rz:59,title:'Amberfen Wetlands',tone:'#a6b083'}
 };
-export const geography={
+export const surfaceGeography={
   valley:{x:0,z:0,rx:96,rz:96,title:'Blossom Valley',tone:'#9eb386'},
   woods:{x:-155,z:0,rx:59,rz:59,title:'Elderwood',tone:'#7e9e79'},
   mesa:{x:155,z:0,rx:59,rz:59,title:'Painted Mesa',tone:'#d2ab80'},
@@ -37,19 +39,22 @@ export const geography={
   silverrun:{x:0,z:391,rx:59,rz:59,title:'Silverrun',tone:'#aab987'},
   silvercoast:{x:0,z:509,rx:59,rz:59,title:'Silverrun Coast',tone:'#c2bb91'},
   ...newRealmLayouts,
+  ...southeast,
   holly:{x:0,z:-391,rx:59,rz:59,title:'Hollybell Country',tone:'#e0eef4'},
   sky:{...skyOrigin,rx:Math.ceil(Math.max(...Object.values(skyIslands).map(i=>Math.abs(i.world[0]-skyOrigin.x)))+skyRim+8),
     rz:Math.ceil(Math.max(...Object.values(skyIslands).map(i=>Math.abs(i.world[1]-skyOrigin.z)))+skyRim+8),title:'The Aerie',tone:'#a4b2c6'}
 };
-const ground=Object.entries(geography).filter(([id])=>id!=='sky');
+export const geography={...surfaceGeography,...routeMaps};
+const ground=Object.entries(surfaceGeography).filter(([id])=>id!=='sky');
 
 export function groundRealmAt(x,z){
-  return ground.find(([,r])=>Math.abs(x-r.x)<=r.rx&&Math.abs(z-r.z)<=r.rz)?.[0]??null;
+  return routeMapAt(x,z)??ground.find(([,r])=>Math.abs(x-r.x)<=r.rx&&Math.abs(z-r.z)<=r.rz)?.[0]??null;
 }
 
-export function nearestGround(x,z){
+export function nearestGround(x,z,accept=()=>true){
   let closest=null,range=Infinity;
   for(const [id,r] of ground){
+    if(!accept(id))continue;
     const distance=Math.hypot(Math.max(0,Math.abs(x-r.x)-r.rx),Math.max(0,Math.abs(z-r.z)-r.rz));
     if(distance<range){range=distance;closest=id;}
   }

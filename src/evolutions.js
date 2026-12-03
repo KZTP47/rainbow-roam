@@ -2,6 +2,7 @@ import {evolutionLevels,petProgress} from './adventure-gear.js';
 import {species} from './content.js';
 import {inheritedPet} from './pet-club.js';
 import {evolutionDesigns} from './evolution-designs.js';
+import {routeCurves} from './route-epics.js';
 
 export const affinities = [4, 9];
 export const evolutionIds = Object.keys(evolutionDesigns);
@@ -29,7 +30,7 @@ export function evolutionRequirement(state, id, stage) {
   const item = stage === 1 ? species[id].favorite : evolutionDesigns[id][0];
   const count = stage === 1 || item === 'charm' ? 1 : 2;
   const affinity = affinities[stage - 1];
-  const level=evolutionLevels[stage-1], petLevel=petProgress(state,id).level;
+  const level=(routeCurves[id]?.levels??evolutionLevels)[stage-1], petLevel=petProgress(state,id).level;
   const bonded = state.companions.includes(id);
   const away = state.bounties?.abducted?.pet === id || state.townLife?.trip?.pet === id;
   const friendship = state.care[id]?.affinity ?? 0;

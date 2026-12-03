@@ -7,6 +7,7 @@ import {marketAtPlace,marketStalls} from './market.js';
 import {home,crops,plots} from './homestead.js';
 import {caches,kitchen} from './town-life.js';
 import {BANDITS} from './combat.js';
+import {epicContacts,routeFriendFor,routeItemDetails} from './route-epics.js';
 
 const position=(realm,x,z,kind,label,id)=>({realm,x,z,kind,label,id});
 const resourceLabel='Forage';
@@ -67,6 +68,18 @@ export function findItemTarget(state,id,localResources=null,now=Date.now(),seen=
     plot?.seed===seed&&plot.readyAt<=now?[position(homeland,...plots[i],'harvest','Kitchen garden',i)]:[]):[];
   const direct=closest(state,[...forage,...loot,...shops,...dig,...beds]);
   if(direct) return direct;
+  const regional=routeItemDetails[id];
+  if(regional&&regional.role!=='material'&&state.inventory[id]>0)return null;
+  if(regional&&regional.realm!==state.realm&&regional.role==='material'){
+    const {x,z}=regions[regional.realm];
+    return position(regional.realm,x,z,'resource','Expedition supply deposits',id);
+  }
+  if(regional&&['gear','clothing'].includes(regional.role)){
+    const {x,z,name,id:contact}=epicContacts[regional.realm];
+    return position(regional.realm,x,z,'quest-npc','Epic Quest from '+name,contact);
+  }
+  if(regional&&['trophy','ornament'].includes(regional.role))
+    return position(regional.realm,5.9,-2.5,'creature','Habitat of the local friend',routeFriendFor(regional.realm));
 
   if(seed){
     if(!state.homestead.owned) return {...homeDoor,label:'Buy Clover Cottage to grow '+items[id][0].toLowerCase()};

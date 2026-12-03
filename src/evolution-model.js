@@ -18,6 +18,7 @@ const mounts = {
   snail: ['model', 0, 1.08, -.22, .39],
   crab: ['model', 0, .57, -.065, .34],
   rollbud: ['model', 0, .85, -.13, .41],
+  berry: ['head', 0, .25, -.04, .36],
   pealfoot: ['head', 0, .21, .03, .25],
   belljelly: ['head', 0, .28, -.015, .42]
 };
@@ -142,7 +143,7 @@ function decoration(group, motif, color, old, stage, part, material, branch) {
       const shapes={amber:[.15,.32,.13,'diamond'],bead:[.11,.18,.13,'sphere'],berry:[.18,.21,.18,'fine'],
         cloud:[.24,.22,.19,'fine'],cone:[.21,.23,.18,'diamond'],drop:[.14,.30,.13,'fine'],
         pearl:[.16,.16,.16,'sphere'],pebble:[.23,.14,.20,'low'],seed:[.128,.25,.15,'fine']};
-      const [sx,sy,sz,shape]=shapes[motif];
+      const [sx,sy,sz,shape]=shapes[motif]??shapes.bead;
       for(const [i,x] of [-.30,0,.30].entries()){
         const y=i===1 ?.44 :.22;
         add(shape,i===1?color:old,x,y,0,sx,sy*(i===1?1.15:.83),sz,x*.85);
@@ -164,7 +165,7 @@ export function addEvolutionShape(actor, spec, part, material, branch) {
   const mount = mounts[kind];
   const positions = mount
     ? (['axolotl','sprite'].includes(kind) ? [1,-1] : [1]).map(side=>[actor[mount[0]],side*mount[1],mount[2],mount[3],mount[4],side])
-    : wings.map((wing,i)=>[wing,(i?1:-1)*(kind==='gull'?.54:kind==='silkskip'?.73:.46),.09,-.12,.40,i?1:-1]);
+    : (wings??[]).map((wing,i)=>[wing,(i?1:-1)*(kind==='gull'?.54:kind==='silkskip'?.73:.46),.09,-.12,.40,i?1:-1]);
   const adorn = (parent,x,y,z,span,side) => {
     const feature = new Group();
     feature.name = 'evolution-detail';

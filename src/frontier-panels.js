@@ -11,6 +11,7 @@ import {propertyEntryPicker} from './property-entry.js';
 import {kitchen} from './town-life.js';
 import {christmasTreats} from './christmas.js';
 import {currentFriend} from './evolutions.js';
+import {isRouteKeepsake,routeCollections} from './route-epics.js';
 
 const categoryByItem=Object.fromEntries(Object.keys(items).map(id=>[id,
   Object.hasOwn(wardrobeStock,id)?'wardrobe':
@@ -41,7 +42,8 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
 
   function bag(){
     const tabs=[...storageTabs,['finder','Find items']];
-    const jewelry=action('Open Jewel Box','jewelry','gem','','panel-link bag-jewel-link');
+    const jewelry=action('Open Jewel Box','jewelry','gem','','panel-link bag-jewel-link')+
+      (routeCollections[state.realm]?action('Regional collection','route-collection','sparkles','','panel-link bag-jewel-link'):'');
     if(selected.bag==='finder') return jewelry+purse()+tabRow('bag-tab',tabs,'finder')+
       `<label class="item-find-label">Find any item <input type="search" data-item-search placeholder="Search items and materials"></label>
       <div class="folio-grid item-find-grid">${Object.keys(items).toSorted((a,b)=>items[a][0].localeCompare(items[b][0])).map(id=>
@@ -65,6 +67,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
       usedIn?.length?'Craft '+usedIn.slice(0,3).map(id=>items[id][0]).join(', ')+(usedIn.length>3?' and other recipes.':'.'):
       fav?.length?'An offering for '+fav.slice(0,2).join(' or ')+(fav.length>2?' and other creatures.':'.'):
       questGoods.has(chosen)?'Bring it to the villager who requested it.':
+      isRouteKeepsake(chosen)?'A unique collectible from your local friend.':
       cropFood.includes(chosen)||Object.hasOwn(kitchen,chosen)||Object.hasOwn(christmasTreats,chosen)?'Offer it to your roaming friend.':'';
     const vacancies=Math.max(0,24-stock.length);
     return jewelry+purse()+tabRow('bag-tab',tabs,selected.bag)+
@@ -83,7 +86,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
     const store=marketAt(state,marketPlace);
     if(lastMarket!==store.name){lastMarket=store.name;selected.market='buy';}
     const buy=selected.market==='buy';
-    const stock=buy?store.goods:Object.keys(items).filter(id=>state.inventory[id]>0&&!Object.hasOwn(wardrobeStock,id)).map(id=>[id,sellPrice(id)+(state.townLife.blessings.trade>0?2:0),'coins']);
+    const stock=buy?store.goods:Object.keys(items).filter(id=>state.inventory[id]>0&&!Object.hasOwn(wardrobeStock,id)&&!isRouteKeepsake(id)).map(id=>[id,sellPrice(id)+(state.townLife.blessings.trade>0?2:0),'coins']);
     const featured=store.goods.find(([id])=>Object.hasOwn(items,id))?.[0];
     return `<div class="folio-feature market-cover">${featured?itemBadge(featured):''}
       <div><h3>${store.name}</h3><p>${store.goods.length} local goods · Suncoins and Ranger badges in your wallet.</p></div>${purse()}</div>`+

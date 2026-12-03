@@ -148,7 +148,7 @@ export function sky(scene,theme={}) {
   const lighting={value:1};
   const night=[new T.Color('#161f44'),new T.Color('#26375e'),new T.Color('#5f5d83')];
   const daylight=(theme.colors??['#65b4e6','#add9e9','#ffe5ba']).map(color=>new T.Color(color));
-  const dusk=[new T.Color('#62689a'),new T.Color('#ab81a7'),new T.Color('#f5aa87')];
+  const dusk=(theme.dusk??['#62689a','#ab81a7','#f5aa87']).map(color=>new T.Color(color));
   const sun=new T.Vector3(),moon=new T.Vector3();
   const darkness={value:0},twilight={value:0},shimmer={value:0};
   const m=new T.ShaderMaterial({
@@ -214,7 +214,8 @@ export function sky(scene,theme={}) {
       }`
   }));
   if(theme.rainbow!==false){rainbow.position.set(6,2,-68);rainbow.scale.setScalar(.84);scene.add(rainbow);}
-  const cloudDay=new T.Color('#fff0df'),cloudNight=new T.Color('#7379a5'),cloudDusk=new T.Color('#e4a4af');
+  const cloudDay=new T.Color(theme.cloudDay??'#fff0df'),cloudNight=new T.Color('#7379a5'),
+    cloudDusk=new T.Color(theme.cloudDusk??'#e4a4af');
   const updates=['high','middle','horizon'];
   return (day,t)=>{
     const light=skyLight(t);

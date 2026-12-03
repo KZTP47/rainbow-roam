@@ -42,6 +42,10 @@ import {christmasDate} from './christmas.js';
 import {christmasGiftDisplay,decorateSanta} from './christmas-art.js';
 import {homesteadItem} from './homestead-art.js';
 import {santaPosition,santaStops} from './christmas-stops.js';
+import {isSoutheast,nextSoutheastTrail} from './southeast.js';
+import {isRouteMap,routeMaps} from './southeast-routes.js';
+import {routeCollections,routeFriendFor} from './route-epics.js';
+import {drawSoutheastSign} from './southeast-art.js';
 
 const GRID=1.2;
 const wildEncounterRange=13;
@@ -55,6 +59,8 @@ const deltaAngle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 export function createWorld(container,state,callback) {
   const realm=state.realm;
   const valley=realm===homeland;
+  const southeastRealm=isSoutheast(realm);
+  const routeMap=routeMaps[realm];
   const land=valley?null:horizonTerrain(realm);
   const terrainHeight=land?.height??valleyHeight;
   const walkable=land?.walkable??valleyWalkable;
@@ -66,8 +72,8 @@ export function createWorld(container,state,callback) {
   const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,SCALE_MAX));
   renderer.outputColorSpace=T.SRGBColorSpace;
-  renderer.toneMapping=T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.06;
+  renderer.toneMapping=southeastRealm?T.NeutralToneMapping:T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=southeastRealm ? .89 : 1.06;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   container.append(renderer.domElement);
@@ -78,7 +84,7 @@ export function createWorld(container,state,callback) {
   renderer.domElement.addEventListener('webglcontextrestored',()=>callback.lost(false),options);
 
   const scene=new T.Scene();
-  scene.fog=new T.FogExp2('#c5dce1',.0108);
+  scene.fog=new T.FogExp2('#c5dce1',southeastRealm ? .0078 : .0108);
   const camera=new T.PerspectiveCamera(56,1,.12,670);
   const hemi=new T.HemisphereLight('#fff3dc','#b0b0bc',2.1);
   scene.add(hemi);
@@ -215,11 +221,15 @@ export function createWorld(container,state,callback) {
   scene.add(wakeMesh);wakeMesh.visible=false;
   if(valley) travelArch(scene,terrainHeight,...voyageGate(realm,atlas[realm].entry));
   const regionsHere=valley?[]:realmRegions(realm);
-  const gates=(valley?[[atlas[realm].entry]]:regionsHere).map(([id])=>voyageGate(realm,id));
+  const gates=southeastRealm?[]:(valley?[[atlas[realm].entry]]:regionsHere).map(([id])=>voyageGate(realm,id));
+  for(const trail of placements.trails){
+    drawSoutheastSign(scene,terrainHeight,trail,atlas[trail.destination.realm].name);
+    doorSignals.add({x:trail.x,z:trail.z,y:terrainHeight(trail.x,trail.z)+3.71,radius:36});
+  }
   const aeriePortals=placements.portals;
   const portalArt=mountAeriePortalArt(scene,aeriePortals,terrainHeight);
   const stores=marketStalls(realm);
-  const landmarks=regionsHere.flatMap(([id,r])=>r.marker?[{id,name:r.name,point:r.marker}]:[]);
+  const landmarks=regionsHere.flatMap(([id,r])=>r.marker?[{id,name:r.name,point:r.marker,sight:r.sight}]:[]);
 
   let player=traveler(state.look);
   player.group.scale.setScalar(1.13);
@@ -253,7 +263,9 @@ export function createWorld(container,state,callback) {
   edgeLines.visible=false;scene.add(edgeLines);
   const labels=document.querySelector('#world-labels');
   const safeGround=(x,z)=>walkable(x,z)&&landscape.isClear(x,z)&&!town?.blocks(x,z)&&!caves.some(cave=>caveObstructs(cave,x,z));
-  if(!state.transit&&((walkInRooms.length&&!landscape.isClear(state.player.x,state.player.z))||
+  if(!state.transit&&((routeMap&&!safeGround(state.player.x,state.player.z))||
+    (walkInRooms.length&&!landscape.isClear(state.player.x,state.player.z))||
+    !placements.clearSights(state.player.x,state.player.z)||
     caves.some(cave=>caveObstructs(cave,state.player.x,state.player.z))||
     homestead?.blocks?.(state.player.x,state.player.z))){
     const p=state.player,origin={x:p.x,z:p.z};
@@ -321,7 +333,10 @@ export function createWorld(container,state,callback) {
       animate(look,t,false);
     }
   }
-  const wild=wildlife.filter(entry=>(entry[4]??homeland)===realm).map(([id,x,z,radius],i)=>{
+  const localWildlife=routeMap?[[routeMap.forage,-9,10,1.35],[routeMap.familiar,9,13,1.55],
+    [routeFriendFor(realm),5.9,-2.5,1.10]]:
+    wildlife.filter(entry=>(entry[4]??homeland)===realm);
+  const wild=localWildlife.map(([id,x,z,radius],i)=>{
     const data=species[id],look=creature(data);
     const name=makeLabel(labels,data.name,null);
     const shadow=addShadow(scene,shadowTexture,data.kind==='unicorn'?.72:.51);
@@ -348,7 +363,10 @@ export function createWorld(container,state,callback) {
     }
     return [];
   });
-  const resources=(valley?resourceSpots:horizonResources[realm]).flatMap(([id,x,z],i)=>{
+  const baseResources=valley?resourceSpots:horizonResources[realm];
+  const routeForage=landscape.routeForage??[];
+  const fieldSupplies=(landscape.routeSupplies??[]).map(([x,z])=>[routeCollections[realm].material,x,z]);
+  const resources=[...baseResources,...routeForage,...fieldSupplies].flatMap(([id,x,z],i)=>{
     if(!safeGround(x,z)||!placements.clearScenery(x,z,.45)||(valley&&Math.hypot(x,z-10)<2.9)||residents.some(v=>Math.hypot(x-v.x,z-v.z)<1.25)) return [];
     const model=(valley?null:horizonResource(realm,id,i*.4))??resourceModel(id,i*.4);
     model.position.set(x,terrainHeight(x,z)-.01,z);
@@ -380,7 +398,10 @@ export function createWorld(container,state,callback) {
       creature:creaturePosition,santa:id=>livePosition(santaActors.find(a=>a.stopId===id)),camp:campPosition
     });
     if(tracking?.kind==='bounty') return findBountyTarget(tracking.id,campPosition);
-    const target=tracking?findItemTarget(state,tracking.id,resources):null;
+    const itemTarget=tracking?findItemTarget(state,tracking.id,resources):null;
+    const moving=itemTarget?.realm===realm&&(itemTarget.kind==='creature'?creaturePosition(itemTarget.id):
+      itemTarget.kind==='quest-npc'?livePosition(agents.find(actor=>actor.data.id===itemTarget.id)):null);
+    const target=moving?{...itemTarget,...moving}:itemTarget;
     return target?.kind==='bounty'?findBountyTarget(target.id,campPosition):target;
   }
 
@@ -394,7 +415,8 @@ export function createWorld(container,state,callback) {
 
   function guideTo(source,flight){
     const end=worldPoint(source.realm,source.x,source.z);
-    const target=regionPoint(realm,end.x,end.z);
+    const crossing=nextSoutheastTrail(realm,source.realm);
+    const target=crossing??regionPoint(realm,end.x,end.z);
     const traversable=(x,z)=>tryDirection(x,z,flight);
     return {end,traversable,route:trailPath(state.player,target,traversable)};
   }
@@ -424,7 +446,9 @@ export function createWorld(container,state,callback) {
       const routed=next?.realm&&next.kind!=='craft';
       const requiresFlight=routed&&(realm==='sky'||next.realm==='sky')&&
         (realm!==next.realm||regionAt(p.x,p.z,realm)!==regionAt(next.x,next.z,next.realm));
-      callback.trackingTrail(tracking,next,routed?trackingDistance(state,next):0,requiresFlight&&!flight);
+      const crossing=routed?nextSoutheastTrail(realm,next.realm):null;
+      const display=crossing?{...next,note:['Trail to '+atlas[crossing.destination.realm].name,next.note].filter(Boolean).join(' · ')}:next;
+      callback.trackingTrail(tracking,display,routed?trackingDistance(state,crossing??next):0,requiresFlight&&!flight&&!crossing);
       if(!routed) trailRoute=null;
       else if(changed||!trailRoute||trailRoute.flight!==flight||Math.hypot(p.x-trailRoute.x,p.z-trailRoute.z)>=1.45){
         const groundAtTarget=next.realm===homeland?valleyHeight:stream.terrain[next.realm].height;
@@ -767,6 +791,7 @@ export function createWorld(container,state,callback) {
   function waterSurface(x,z){
     const p=worldPoint(realm,x,z), owner=groundRealmAt(p.x,p.z);
     if(!owner) return oceanLevel-altitude;
+    if(isSoutheast(owner)&&stream.groundHeight(x,z)+altitude<oceanLevel) return oceanLevel-altitude;
     if(owner==='valley'&&lakeValue(p.x,p.z)<.91) return -.43-altitude;
     const local=regionPoint(owner,p.x,p.z);
     if(owner==='silverrun'&&inRiver(local.x,local.z)) return riverLevel-altitude;
@@ -793,6 +818,7 @@ export function createWorld(container,state,callback) {
   }
 
   function skyFloor(x,z){
+    if(routeMap)return null;
     const p=worldPoint(realm,x,z),s=regionPoint('sky',p.x,p.z);
     const island=stream.terrain.sky;
     return island.walkable(s.x,s.z)?island.height(s.x,s.z)+geography.sky.altitude-altitude:null;
@@ -807,11 +833,12 @@ export function createWorld(container,state,callback) {
 
   function tryDirection(x,z,flight){
     const p=worldPoint(realm,x,z);
-    if(Math.abs(p.x)>worldBounds||Math.abs(p.z)>worldBounds) return false;
+    if(!routeMap&&(Math.abs(p.x)>worldBounds||Math.abs(p.z)>worldBounds)) return false;
+    const owner=groundRealmAt(p.x,p.z);
+    if(southeastRealm?owner!==realm:isSoutheast(owner)) return false;
     if(flight) return true;
     if(coastal&&!canMoveOnShip(state.player,x,z,Boolean(pierAt(x,z)))) return false;
     if(realm==='sky') return clearPath(x,z);
-    const owner=groundRealmAt(p.x,p.z);
     if(owner==='valley'&&lakeValue(p.x,p.z)<1.01) return true;
     if(waterSurface(x,z)!==null||owner!==realm) return true;
     const bounds=geography[realm];
@@ -921,7 +948,7 @@ export function createWorld(container,state,callback) {
       const buildingBelow=roomAt(p.x,p.z);
       const rooftop=buildingBelow&&(buildingBelow.kind==='regional'?base+8.6:buildingBelow.stories
         ?base+2.17+(buildingBelow.stories-1)*2.03+buildingBelow.width*.48+.55:base+22.5);
-      if(island!==null&&before>=island-.16&&y<=island+.06&&down){
+      if(!southeastRealm&&island!==null&&before>=island-.16&&y<=island+.06&&down){
         y=island;grounded=true;landing=false;state.transit=null;
         if(realm!=='sky') arrived='sky';
       } else if(buildingBelow&&down&&y<rooftop){
@@ -935,7 +962,8 @@ export function createWorld(container,state,callback) {
         state.transit.y=y;
       }
       if(!arrived&&realm==='sky'&&
-          (y+altitude<40 || Math.abs(p.x)>geography.sky.rx||Math.abs(p.z)>geography.sky.rz)) arrived=owner??nearestGround(point.x,point.z);
+          (y+altitude<40 || Math.abs(p.x)>geography.sky.rx||Math.abs(p.z)>geography.sky.rz)) arrived=
+            owner&&!isSoutheast(owner)?owner:nearestGround(point.x,point.z,id=>!isSoutheast(id));
       if(!arrived&&realm!=='sky'&&owner&&owner!==realm) arrived=owner;
     } else if(realm!=='sky'&&surface!==null) {
       y=surface-1.24+Math.sin(t*5)*.045;
@@ -1081,7 +1109,8 @@ export function createWorld(container,state,callback) {
     const sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
     const shoulder=shipInterior?.29:interior?0:building?(aspect<.85?1.05:1.93):fighting?.76+2.15*meleeCamera:state.riding?(aspect<.85?2.45:3.74):0;
     const cityCamera=inSpirehaven(p)&&!building;
-    const structureCamera=(realm==='silvercoast'||cityCamera||walkInRooms.some(room=>Math.hypot(p.x-room.x,p.z-room.z)<22))&&!building;
+    const structureCamera=(southeastRealm||realm==='silvercoast'||cityCamera||
+      walkInRooms.some(room=>Math.hypot(p.x-room.x,p.z-room.z)<22))&&!building;
     let fraction=1;
     if(!inFlight&&(fighting||interior||valley&&!building||structureCamera)){
       for(let i=0;i<=(cityCamera?17:9);i++){
@@ -1331,6 +1360,12 @@ export function createWorld(container,state,callback) {
       if(d<2.45)candidates.push({d:d*.14-.35,kind:'aerie-portal',portal,
         label:'Enter portal to '+name,hint:'Aerie portal'});
     }
+    if(!state.transit&&grounded)for(const trail of placements.trails){
+      const d=distance(trail.x,trail.z);
+      if(d<2.8)candidates.push({d:d*.14-.45,kind:'southeast-trail',trail,
+        label:'Follow the trail to '+atlas[trail.destination.realm].name,
+        hint:isRouteMap(trail.destination.realm)||routeMap?'Southeast route':'Coastal trail'});
+    }
     for(const [x,z] of gates){
       const d=distance(x,z);
       if(d<2.75) candidates.push({d,kind:'gate',label:realm==='sky'?'Board the wind ferry':'Open voyage atlas',hint:'Travel to another destination'});
@@ -1343,9 +1378,10 @@ export function createWorld(container,state,callback) {
       const d=distance(cloverCottage.x+2.02,cloverCottage.z+4.5);
       if(d<2.25) candidates.push({d:d*.45,kind:'homestead',label:'Open '+cloverCottage.name,hint:'Furnish your home and tend your garden'});
     }
-    for(const {id,name,point} of landmarks){
+    for(const {id,name,point,sight} of landmarks){
       const d=distance(...point);
-      if(d<2.4&&!state.stamp[id]) candidates.push({d:source?.kind==='survey'&&source.id===id?-3:d,kind:'survey',id,label:'Survey trail marker',hint:name});
+      if(d<2.4&&(sight||!state.stamp[id])) candidates.push({d:source?.kind==='survey'&&source.id===id?-3:sight?d*.18-.12:d,kind:'survey',id,
+        label:sight?'Read the field note':'Survey trail marker',hint:sight?.name??name});
     }
     for(const a of resources) {
       const d=distance(a.x,a.z);
@@ -1363,7 +1399,9 @@ export function createWorld(container,state,callback) {
         actor.name.hidden=true;continue;
       }
       v.copy(actor.look.group.position);
-      v.y+=wildActor?(actor.data.kind==='unicorn'?2.63:actor.data.kind==='sprite'?1.61:1.4):(actor.data?2.41:2.61)*actor.look.group.scale.y;
+      const wildHeight=actor.look.labelHeight?actor.look.labelHeight*actor.look.group.scale.y:
+        actor.data?.kind==='unicorn'?2.63:actor.data?.kind==='sprite'?1.61:1.4;
+      v.y+=wildActor?wildHeight:(actor.data?2.41:2.61)*actor.look.group.scale.y;
       scratch.copy(v).sub(camera.position);
       camera.getWorldDirection(upDirection);
       if(scratch.dot(upDirection)<=0){actor.name.hidden=true;continue;}
@@ -1759,6 +1797,7 @@ export function createWorld(container,state,callback) {
     furniturePicture:gift=>figurePicture(homesteadItem(gift.id),gift.color),
     syncLighting(){updateLighting();needsRender=true;},
     canWalk:safeGround,setChristmasActive,
+    nearNpc(id){return !state.transit&&agents.some(actor=>actor.data.id===id&&Math.hypot(actor.x-state.player.x,actor.z-state.player.z)<3.15);},
     setBuild(value,type) {if(value!==building) mouseAim=false;building=value;selected=type;},
     rotate(){rotation=(rotation+1)%4;},
     tryBlock

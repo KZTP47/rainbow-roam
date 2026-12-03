@@ -7,6 +7,9 @@ import {home,homesteadLayout} from './homestead.js';
 import {aeriePortalsIn} from './aerie-portals.js';
 import {realmRegions} from './horizons.js';
 import {dungeonEntrances} from './dungeons.js';
+import {isSoutheast,jakartaBridges,southeast,southeastSightsIn,southeastStructures,southeastTrails} from './southeast.js';
+import {sightApproach} from './southeast-discoveries.js';
+import {routeMaps} from './southeast-routes.js';
 
 export const valleyHouses=[
   [-8,-15,.1,'#aa788f','#ffe0a4',1.07],
@@ -49,6 +52,8 @@ function buildingFootprint(building){
 export function buildingFootprints(realm){
   const towns=Object.values(townsByPlace).filter(town=>town.realm===realm);
   const buildings=towns.flatMap(town=>town.buildings.map(buildingFootprint));
+  for(const [,x,z,width,depth] of southeastStructures[realm]??[]) buildings.push(footprint({x,z,width,depth}));
+  if(realm==='jakartacity')for(const [x,z] of jakartaBridges) buildings.push(footprint({x,z,width:8.5,depth:6.7}));
   const interiors=realm==='silverrun'?rooms:regionalRoomsFor(realm);
   for(const room of interiors){
     // A town shell and its cutaway interior share the same footprint.
@@ -70,7 +75,7 @@ function publicStructures(realm){
     const [x,z]=roomPoint({...cave,yaw:cave.yaw??0},0,-1.7);
     return footprint({...cave,x,z,width:7.1,depth:6.7});
   });
-  const gates=realm==='valley'?[[5,14]]:realm==='hogwarts'?[[-5,19]]:
+  const gates=isSoutheast(realm)?[]:realm==='valley'?[[5,14]]:realm==='hogwarts'?[[-5,19]]:
     realmRegions(realm).map(([,place])=>place.gate??[place.x-6,place.z+6]);
   return [...caves,...gates.map(([x,z])=>footprint({x,z,width:3.26,depth:2.30}))];
 }
@@ -112,6 +117,8 @@ function safeZones(realm){
   const {west,east,north,south}=silverrunWalls;
   if(realm==='silverrun') zones.push(rectangle(west,north,east,south));
   if(wards[realm]) zones.push(rectangle(-37,-24,36,35));
+  if(southeast[realm]&&southeast[realm].style!=='coast') zones.push(rectangle(-20,-17,18,18));
+  if(['kitchen','wharf'].includes(routeMaps[realm]?.kind)) zones.push(rectangle(-17,-15,17,14));
   if(realm==='silvercoast') zones.push(rectangle(-41,1,-17,24),rectangle(19,1,39,20));
   if(realm==='sky') for(const [,{x,z}] of realmRegions(realm)) zones.push(rectangle(x-6,z-8,x+6,z+5));
   if(realm==='holly') zones.push([[-30,-14],[-4,-27],[7,-28],[24,-6],[24,12],[-28,23],[-31,18]]);
@@ -155,12 +162,24 @@ export function mapPlacements(realm){
     clearEndpoint(portal.id,portal,buildings)&&
     clearEndpoint(portal.id,portal.destination,[...buildingFootprints(portal.destination.realm),...publicStructures(portal.destination.realm)])
   ).map(portal=>({...portal,area:portalFootprint(portal)}));
-  const surfaces=[...buildings,...portals.map(portal=>portal.area)];
+  const trailArea=({x,z,inward})=>footprint({x:x+inward[0]*2,z:z+inward[1]*2,
+    width:4.7,depth:7.6,yaw:Math.atan2(...inward)});
+  const trails=southeastTrails(realm).map(trail=>({...trail,area:trailArea(trail)}));
+  const sights=southeastSightsIn(realm).map(sight=>{
+    const {yaw}=sight;
+    const [x,z]=sightApproach(sight,yaw,.9);
+    const [lookX,lookZ]=sightApproach(sight,yaw,9);
+    return {sight,area:footprint({x,z,width:6.5,depth:7.25,yaw}),
+      solid:footprint({...sight,width:5.54,depth:4.22}),
+      sightline:footprint({x:lookX,z:lookZ,width:4.4,depth:10.5,yaw})};
+  });
+  const surfaces=[...buildings,...portals.map(portal=>portal.area),...trails.map(trail=>trail.area),...sights.map(entry=>entry.area)];
   const paved=Object.values(townsByPlace).filter(town=>town.realm===realm).flatMap(townPavement)
     .map(([x,z,width,depth])=>footprint({x,z,width,depth}));
-  const scenery=[...surfaces,...paved];
+  const scenery=[...surfaces,...paved,...sights.map(entry=>entry.sightline)];
   return {
-    portals,
+    portals,trails,sights,
+    clearSights:(x,z)=>sights.every(({solid})=>!containsFootprint(solid,x,z)),
     clearScenery:(x,z,margin=.30)=>!scenery.some(area=>containsFootprint(area,x,z,margin)),
     clearPortal:(x,z,margin=0)=>!portals.some(({area})=>containsFootprint(area,x,z,margin)),
     clearConstruction:(x,z,size)=>!surfaces.some(area=>overlapsFootprint(footprint({x,z,width:size,depth:size}),area,.12))

@@ -9,12 +9,21 @@ import {levelXP,evolutionLevels} from '../src/adventure-gear.js';
 import {currentFriend,evolutionIds,evolutionRequirement,evolveFriend,friendForm} from '../src/evolutions.js';
 import {creature} from '../src/models.js';
 import {decodeSave,encodeSave,normalizeSave} from '../src/save-files.js';
+import {southeastSpecies} from '../src/southeast.js';
 
 const baseIds=Object.keys(species);
-assert.deepEqual(evolutionIds.toSorted(),baseIds.toSorted());
+assert.deepEqual(evolutionIds.toSorted(),baseIds.filter(id=>!Object.hasOwn(southeastSpecies,id)).toSorted());
 const names=new Set(baseIds.map(id=>species[id].name.toLowerCase()));
 const designs=new Set();
-for (const id of baseIds) {
+function routeGeometry(model){
+  const parts=[];
+  model.traverse(part=>{
+    if(part===model||part.parent.isMesh)return;
+    parts.push([part.geometry?.id,[...part.position],[...part.quaternion],[...part.scale]]);
+  });
+  return JSON.stringify(parts);
+}
+for (const id of evolutionIds) {
   const state=newGame(), base=species[id], actors=[creature(base)];
   assert.equal(evolveFriend(state,id,1),null,'A wild companion cannot evolve');
   state.companions=[id];state.active=id;
@@ -27,21 +36,26 @@ for (const id of baseIds) {
     assert.equal(form.family,base.family);
     assert.equal(form.favorite,base.favorite);
     assert(form.lore.length>=25);
-    const signature=[form.kind,form.evolution.motif,form.accent].join('/');
+    const signature=(form.route?[form.route.rig,form.route.serial,stage]:[form.kind,form.evolution.motif,form.accent]).join('/');
     assert(!designs.has(signature),'Duplicate visual design '+signature);
     designs.add(signature);
     const actor=creature(form);
     const earlier=actors.at(-1);
     assert.equal(actor.kind,earlier.kind);
-    assert.equal(actor.legs.length,earlier.legs.length);
-    assert.equal(actor.wings?.length,earlier.wings?.length);
-    assert(actor.group.getObjectByName('evolution-detail'),form.name+' needs geometry');
-    assert(actor.group.scale.x>earlier.group.scale.x,form.name+' needs larger proportions');
+    if(form.route){
+      assert(routeGeometry(actor.model)!==routeGeometry(earlier.model),form.name+' needs new geometry');
+      assert(actor.model.scale.x>earlier.model.scale.x,form.name+' needs larger proportions');
+    }else{
+      assert.equal(actor.legs.length,earlier.legs.length);
+      assert.equal(actor.wings?.length,earlier.wings?.length);
+      assert(actor.group.getObjectByName('evolution-detail'),form.name+' needs geometry');
+      assert(actor.group.scale.x>earlier.group.scale.x,form.name+' needs larger proportions');
+    }
     const size=new Box3().setFromObject(actor.group).getSize(new Vector3());
     assert([size.x,size.y,size.z].every(n=>Number.isFinite(n)&&n>0),form.name+' needs valid bounds');
     actors.push(actor);
 
-    const {item,count,affinity}=evolutionRequirement(state,id,stage);
+    const {item,count,affinity,level}=evolutionRequirement(state,id,stage);
     assert(items[item]&&count>0);
     assert.equal(evolveFriend(state,id,stage),null);
     state.inventory[item]=count+1;
@@ -57,7 +71,7 @@ for (const id of baseIds) {
     assert.equal(evolveFriend(state,id,stage),null,'Missing friends cannot evolve');
     state.bounties.abducted=null;
     assert.equal(evolveFriend(state,id,stage),null,'Friend must reach the required battle level');
-    state.petXP[id]=levelXP(evolutionLevels[stage-1]);
+    state.petXP[id]=levelXP(level,id);
     assert.equal(evolveFriend(state,id,stage).name,form.name);
     assert.equal(state.inventory[item],1);
     assert.equal(evolveFriend(state,id,stage),null,'Repeated action must be inert');
@@ -77,7 +91,7 @@ const pearly=newGame();
 pearly.companions=['pearly'];pearly.care.pearly={affinity:12};pearly.inventory.charm=2;
 assert.equal(evolveFriend(pearly,'pearly',2),null,'Cannot skip the middle form');
 assert(questReady(villagers.find(person=>person.id==='poppy'),pearly));
-console.log('EVOLUTION_ROSTER_VERIFIED',baseIds.length+' lineages, '+designs.size+' evolved forms');
+console.log('EVOLUTION_ROSTER_VERIFIED',evolutionIds.length+' lineages, '+designs.size+' evolved forms');
 
 if(process.argv.includes('--browser')) await playtest();
 

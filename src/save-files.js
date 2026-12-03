@@ -17,6 +17,7 @@ import {normalizePetClub} from './pet-club.js';
 import {normalizeJewels} from './jewelry.js';
 import {normalizeChristmas} from './christmas.js';
 import {canTrackFriend} from './quest-tracking.js';
+import {normalizeEpics,routeCurves,routeItemDetails} from './route-epics.js';
 
 const format='rainbow-roam-save';
 const checkpointKey='rainbowRoamCheckpoint';
@@ -46,7 +47,9 @@ export function normalizeSave(saved){
   const offspring=Object.keys(petClub.offspring);
   const companions=[...bonded,...offspring];
   const bounties=normalizeBounties(saved.bounties);
-  const trackingItem=known(items,saved.trackingItem)?saved.trackingItem:null;
+  const tracked=routeItemDetails[saved.trackingItem];
+  const trackingItem=known(items,saved.trackingItem)&&
+    !(tracked&&tracked.role!=='material'&&saved.inventory[saved.trackingItem]>0)?saved.trackingItem:null;
   const trackingQuest=!trackingItem&&questIds.includes(saved.trackingQuest)&&saved.quests?.[saved.trackingQuest]!=='done'?saved.trackingQuest:null;
   if(bounties.abducted&&!companions.includes(bounties.abducted.pet)) bounties.abducted=null;
   const realm=known(atlas,saved.realm)?saved.realm:homeland;
@@ -78,8 +81,8 @@ export function normalizeSave(saved){
   for(const slot of wardrobeSlots) if(!(saved.inventory[look[slot]]>0)) delete look[slot];
   const petXP=Object.fromEntries(companions.map(id=>{
     const xp=counter(saved.petXP?.[id]);
-    const amount=saved.petCurve===petCurveVersion?xp:migratePetXP(xp,saved.evolutions?.[id]);
-    return [id,Math.min(levelXP(petLevelCap),amount)];
+    const amount=saved.petCurve===petCurveVersion||routeCurves[id]?xp:migratePetXP(xp,saved.evolutions?.[id]);
+    return [id,Math.min(levelXP(petLevelCap,id),amount)];
   }));
   const styleSpoils=filtered(saved.styleSpoils,['pet','bandit','monster'],counterValue);
   const riding=!mode&&active&&(saved.riding===active)&&species[active]?.kind==='unicorn'?active:null;
@@ -104,6 +107,7 @@ export function normalizeSave(saved){
     inventory:filtered(saved.inventory,itemIds,counterValue),
     bonds:filtered(saved.bonds,speciesIds,counterValue),
     quests:isRecord(saved.quests)?filtered(saved.quests,questIds,v=>v==='active'||v==='done'?v:undefined):fresh.quests,
+    epics:normalizeEpics(saved.epics),
     crafted:filtered(saved.crafted,itemIds,counterValue),
     placed:filtered(saved.placed,itemIds,counterValue),
     harvested:filteredHarvests(saved.harvested),
@@ -128,8 +132,10 @@ function finiteNonnegative(value){return Number.isFinite(value)&&value>=0;}
 function filteredHarvests(raw){
   if(!isRecord(raw)) return {};
   const latest=Date.now()+180000;
-  return Object.fromEntries(Object.entries(raw).filter(([id,value])=>
-    /^(?:[a-z]+-)?r[0-9]{1,4}$/.test(id)&&Number.isFinite(value)&&value>Date.now()
+  return Object.fromEntries(Object.entries(raw).filter(([id,value])=>{
+    const key=/^(?:(.+)-)?r[0-9]{1,4}$/.exec(id);
+    return key&&(!key[1]||known(atlas,key[1]))&&Number.isFinite(value)&&value>Date.now();
+  }
   ).slice(0,3500).map(([id,value])=>[id,Math.min(value,latest)]));
 }
 

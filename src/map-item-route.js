@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {chartLocation,mapPinStyle} from './cartography.js';
+import {chartLocation,isWorldChartRealm,mapPinStyle} from './cartography.js';
 import {groundRealmAt,regionPoint} from './overworld.js';
 import {trackingText,trackingRegion} from './item-tracking.js';
 
@@ -33,7 +33,7 @@ export function mapItemRoute(journey,tracking,realm,focus){
   const local=points.map(project),goal=project(end),first=local[0],last=local.at(-1);
   const needsOnward=gap(last,goal)>.16;
   const elevationChanged=source.realm==='sky'&&realm&&realm!=='sky';
-  const pinHere=(!realm||realm===source.realm||elevationChanged&&groundRealmAt(end.x,end.z)===realm)&&visible(goal);
+  const pinHere=(realm?realm===source.realm||elevationChanged&&groundRealmAt(end.x,end.z)===realm:isWorldChartRealm(source.realm))&&visible(goal);
   const label='Tracked destination for '+tracking.title+' · '+trackingText(source);
   const [gx,gy]=goal;
   return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" class="map-item-path">

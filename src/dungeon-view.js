@@ -1,5 +1,6 @@
 import {items,species} from './content.js';
 import {regionalMonster} from './dungeon-fauna.js';
+import {burrowWallDetail,mountBurrowArt} from './burrow-art.js';
 import {movableHotbar} from './hotbar-layout.js';
 import {receiveStock,rewardStock,wardrobeStock} from './adventure-gear.js';
 import {storyStep} from './story-trails.js';
@@ -157,6 +158,8 @@ function terrain(scene,layout){
       const yaw=dx?Math.PI*.5:0;
       const shade=Math.floor(cellNoise(x+dx,z+dz,2)*layout.stone.length);
       add(cube,layout.stone[shade],[coordX,cell.flooded?1.60:1.97,coordZ],[dungeonTile,cell.flooded?4.94:4.2,.59],yaw);
+      if(layout.inscription&&zone!==null&&n>.73)
+        burrowWallDetail(decor,layout,coordX-dx*.49,coordZ-dz*.49,dx,dz,n);
       const sdx=dz,sdz=dx;
       for(let row=0;row<3;row++){
         for(let col=0;col<2;col++){
@@ -467,10 +470,11 @@ function createWorld(stage,layout,state){
   const scene=new T.Scene(),renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(1.4,window.devicePixelRatio||1));
   renderer.outputColorSpace=T.SRGBColorSpace;
-  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.36;
+  renderer.toneMapping=layout.burrow?T.NeutralToneMapping:T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=layout.burrow?1.00:1.36;
   renderer.domElement.setAttribute('aria-label','3D dungeon. Drag to look around.');
   stage.append(renderer.domElement);
-  scene.background=tint(layout.fog);scene.fog=new T.FogExp2(layout.fog,.079);
+  scene.background=tint(layout.fog);scene.fog=new T.FogExp2(layout.fog,layout.burrow ? .059 : .079);
   const camera=new T.PerspectiveCamera(63,1,.055,29);
   const sky=new T.HemisphereLight(layout.ambient,layout.stone[1],2.85);
   const moon=new T.DirectionalLight(layout.torch,2.03);
@@ -479,11 +483,13 @@ function createWorld(stage,layout,state){
   const flare=new T.PointLight('#b8eeff',0,17,1.35);scene.add(flare);
   scene.add(sky,moon,lantern);
   terrain(scene,layout);
+  const animateBurrow=layout.inscription?mountBurrowArt(scene,layout):null;
   const tide=layout.underwater?reefLight(scene,layout):floodedChannels(scene,layout);
   const exitMarker=layout.underwater||layout.depth?null:exitArch(scene,layout);
   const seal=layout.puzzle?sealArt(scene,layout):null;
   const portals=[];
   if(layout.descent) portals.push(passageArt(scene,layout.descent,layout.depth===0?'stairs':'portal',false,layout));
+  if(layout.returnPassage)portals.push(passageArt(scene,layout.returnPassage,'portal',true,layout));
   if(layout.depth) portals.push(passageArt(scene,layout.exit,layout.depth===1?'stairs':'portal',true,layout));
   if(layout.underwater)reefWreck(scene,layout);
   else if(!layout.depth) entranceLandmark(scene,layout);
@@ -530,7 +536,7 @@ function createWorld(stage,layout,state){
     camera.aspect=clientWidth/clientHeight;camera.updateProjectionMatrix();
   });
   observed.observe(stage);
-  return {scene,renderer,camera,player,blade,tide,friends,bubbles,lantern,flare,railPoint,bolt,strike,wardRing,chestArts,tower,enemies,exitMarker,seal,portals,cleanup(){
+  return {scene,renderer,camera,player,blade,tide,friends,bubbles,lantern,flare,railPoint,bolt,strike,wardRing,chestArts,tower,enemies,exitMarker,seal,portals,animateBurrow,cleanup(){
     observed.disconnect();
     disposeHuman(player.group);
     const geos=new Set(),materials=new Set();
@@ -594,6 +600,7 @@ function drawExploredMap(canvas,layout,visited){
   marker(layout.descent,'#9ceac0');
   for(const friend of layout.friends??[])marker(friend.cell,'#f3aeca');
   marker(layout.tower,'#d5c5ff');
+  marker(layout.inscription?.cell,'#93def9');
   for(const chest of layout.chests) marker(chest.cell,'#ffe0ac');
 }
 
@@ -617,15 +624,23 @@ function dungeonPrompt(layout,position,progress,expedition,state){
   if(layout.diveMouth&&near(layout.diveMouth)&&state.look?.morph===5)
     return {kind:'dive',label:'Dive through the bubbles'};
   if(layout.puzzle&&!expedition.seal&&near(layout.puzzle.approach)) return {kind:'seal',label:'Inspect '+layout.puzzle.title};
-  if(layout.descent&&expedition.seal&&near(layout.descent)) return {kind:'descend',label:layout.depth?'Enter the swirling portal':'Take the stairs down'};
+  if(layout.descent&&expedition.seal&&near(layout.descent)){
+    if(layout.burrow&&!expedition.defeated.includes('guardian'))
+      return {kind:'warden',label:'Defeat '+layout.guardian+' to open the passage'};
+    return {kind:'descend',label:layout.nextBurrow?'Continue to '+layout.nextBurrow:layout.depth?'Enter the swirling portal':'Take the stairs down'};
+  }
+  if(layout.returnPassage&&expedition.opened.includes('seal-cache')&&near(layout.returnPassage))
+    return {kind:'exit',label:'Return to Dark Dungeon Forest'};
   if(layout.depth&&near(layout.exit)) return {kind:'ascend',label:layout.depth===1?'Take the stairs up':'Return through the portal'};
   if(!layout.depth&&(near(layout.entry)||near(layout.exit))) return {kind:'exit',label:'Return to the cave mouth'};
   if(layout.tower&&near(layout.tower)){
     return progress.towers[layout.id]?{kind:'travel',label:'Use Wizard Tower'}:{kind:'build',label:'Raise a Wizard Tower'};
   }
   const chest=layout.chests.find(entry=>near(entry.cell)&&(!entry.sealed||expedition.seal)&&!expedition.opened.includes(entry.id));
-  if(!chest) return null;
-  return {kind:'chest',chest,label:'Open '+chest.name};
+  if(chest)return {kind:'chest',chest,label:'Open '+chest.name};
+  if(layout.inscription&&near(layout.inscription.cell))
+    return {kind:'inscription',label:'Read the chamber inscription'};
+  return null;
 }
 
 function findEnemy(layout,enemies,position,defeated,radius=9,cone=false){
@@ -828,7 +843,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     openPanel('map','Explored passages','<canvas width="512" height="512" data-underground-chart aria-label="Map of your explored passages"></canvas>'+
       '<p class="underground-legend"><span>● '+(diving?'Bubble chimney':layout.depth?'Stair or portal':'Cave mouth or stairs')+'</span>'+
       (diving?'<span>● Sea friend</span>':layout.tower?'<span>● Tower site</span>':'')+
-      (layout.puzzle?'<span class="rune-legend">● Rune seal</span>':'')+'<span>● Chest</span></p>');
+      (layout.puzzle?'<span class="rune-legend">● Rune seal</span>':'')+
+      (layout.inscription?'<span style="color:#93def9">● Inscription</span>':'')+'<span>● Chest</span></p>');
     paintMap(get('[data-underground-chart]'));
   }
 
@@ -924,6 +940,12 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       renderPrompt();return;
     }
     if(current.kind==='seal'){showSeal();return;}
+    if(current.kind==='inscription'){
+      const {name,note}=layout.inscription;
+      openPanel('inscription',name,'<p>'+note+'</p>');
+      return;
+    }
+    if(current.kind==='warden'){notify(current.label);return;}
     if(current.kind==='descend'||current.kind==='ascend'){
       if(changeDungeonFloor(state,current.kind==='descend'?1:-1)){persist();remount();}
       return;
@@ -1320,6 +1342,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       if(world.seal.position.y>2.9) world.seal.visible=false;
     }
     for(const swirl of world.portals) swirl?.(elapsed);
+    world.animateBurrow?.(elapsed);
     if(world.exitMarker){
       world.exitMarker.position.y=2.87+Math.sin(elapsed*3.0)*.12;
       world.exitMarker.scale.setScalar(1.02+Math.sin(elapsed*3.0)*.11);
