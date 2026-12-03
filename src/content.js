@@ -9,6 +9,7 @@ import {dungeonRelics} from './dungeon-habitats.js';
 import {newDungeons} from './dungeons.js';
 import {newPetClub} from './pet-club.js';
 import {christmasPets,christmasTreats} from './christmas.js';
+import {routeItems,routeFurniture,routeFriends,routeFriendHomes,epicVillagers} from './route-epics.js';
 
 export const SAVE_KEY = 'rainbow-roam-celshade-v1';
 export const restTimes={sunrise:6.35,sunset:18.05,night:22.15};
@@ -22,6 +23,7 @@ export const items = {
   ...farmItems,
   ...activityItems,
   ...dungeonRelics,
+  lanternHeart:['Lantern Heart','gem'],
   ...Object.fromEntries(Object.entries(christmasTreats).map(([id,treat])=>[id,[treat.name,treat.icon]])),
   nautilusLocket:['Nautilus Locket','gem'],
   moonDial:['Moon-Tide Dial','compass'],
@@ -32,7 +34,8 @@ export const items = {
   fence: ['Garden fence', 'fence'], lantern: ['Bloom lantern', 'lamp'], planter: ['Flower box', 'sprout'],
   roof: ['Rose roof', 'house'], stool: ['Wooden bench', 'armchair'],
   hpPotion:['Heartleaf potion','heart'],
-  ...wardrobeItems
+  ...wardrobeItems,
+  ...routeItems
 };
 
 export const recipes = {
@@ -48,6 +51,7 @@ export const recipes = {
   ...newRecipes,
   ...horizonRecipes,
   ...farmRecipes,
+  ...routeFurniture,
   hpPotion:{cost:{berry:2,petal:1},count:1},
   caveLight:{cost:{crystal:1,wood:1},count:3},
   trailBed:{cost:{wood:5,petal:3},count:1,build:true}
@@ -69,7 +73,8 @@ export const species = {
   thimble: { name: 'Thimblewing', family: 'Meadow sprite', kind: 'sprite', color: '#c8aff0', accent: '#ffc5ec', favorite: 'petal', trust: 2, place: 'Starglass Ridge', lore: 'This shy little sprite lands on anything the same color as its wings.' },
   ...newSpecies,
   ...horizonSpecies,
-  ...christmasPets
+  ...christmasPets,
+  ...routeFriends
 };
 
 export const wildlife = [
@@ -78,7 +83,8 @@ export const wildlife = [
   ['dawn', -22, 37, 3], ['ember', 17, 42, 3], ['thimble', 27, -46, 3], ['nebula', 43, -54, 2],
   ...newWildlife,
   ['dewbutton', -2.8, 4.65, .46],
-  ...horizonWildlife
+  ...horizonWildlife,
+  ...Object.entries(routeFriendHomes).map(([id,realm])=>[id,5.9,-2.5,1.10,realm])
 ];
 
 export const villagers = [
@@ -91,7 +97,8 @@ export const villagers = [
   { id:'sol', name:'Sol', role:'Orchard keeper', x:-8, z:31, colors:['#c58a63','#ca825b','#573957'], quest:'Breakfast at sunrise', find:'Befriend Dawnwhirl in Sunseed Fields', goal:{ bond:'dawn' }, reward:{ wood:8, treat:4 }, intro:'Dawnwhirl used to meet my dad at the orchard gate. I still set out a biscuit there. If you make friends with it, tell me how the little thing is doing.', done:'You saw it do that funny sideways hop? Dad said it only did that when it was happy. I’m glad it’s still got it in it.', after:'I’m planting another row of sunberries. There’s no such thing as too many breakfast guests.' },
   { id:'orion', name:'Orion', role:'Stargazer', x:31, z:-42, colors:['#dbac8d','#677db4','#e4cfad'], quest:'Where the rainbow lands', find:'Befriend Nebulamane on Starglass Ridge', goal:{ bond:'nebula' }, reward:{ crystal:6, charm:2 }, intro:'I came here thinking I could measure the end of a rainbow. All I found was a set of little hoofprints. Bring two rainbow charms if you go looking. Nebulamane likes the way starglass sings.', done:'I’ve spent years looking through a telescope for that little face. Here it is, happy to come say hello at ground level.', after:'I packed away the telescope for the afternoon. We can watch the sky with our own eyes for once.' },
   ...newVillagers,
-  ...horizonVillagers
+  ...horizonVillagers,
+  ...epicVillagers
 ].map(withDialogue);
 
 export const regions = {
@@ -133,7 +140,7 @@ export function newGame() {
     companions:[], petCurve:petCurveVersion, petXP:{}, styleSpoils:{}, riding:null, stories:{}, evolutions:{}, petClub:newPetClub(), jewelry:[], christmas:{}, active:null, quests:{poppy:'active'}, crafted:{}, placed:{}, blocks:[],
     wallet:{coins:30,badges:0},homestead:newHomestead(),loot:[],townLife:newTownLife(),bounties:{target:null,captured:{},abducted:null,raidClock:0},
     spirehaven:{dials:{},aligned:false},roomActivities:{},trails:{},dungeons:newDungeons(),health:5,
-    discoveries:['village'], harvested:{}, selected:'plank', trackingItem:null, trackingQuest:null, trackingFriend:null, sound:true, time:8
+    discoveries:['village'], harvested:{}, epics:{}, selected:'plank', trackingItem:null, trackingQuest:null, trackingFriend:null, sound:true, time:8
   };
 }
 

@@ -2,7 +2,7 @@ import {skyCounterPoint,skyIslands,skyRim} from './sky-islands.js';
 import {hollyRooms} from './holly-content.js';
 import {wardWorkshops} from './ward-workshops.js';
 import {wards,wardRoads} from './city-wards.js';
-import {geography} from './overworld.js';
+import {geography,groundRealmAt,landCrossing,surfaceGeography} from './overworld.js';
 import {atlas,realmRegions} from './horizons.js';
 import {lake,paths,seeded} from './map-data.js';
 import {regions,villagers} from './content.js';
@@ -12,6 +12,9 @@ import {riverCenter,riverWidth,silverrunLandmarks,silverrunPaths,silverrunWalls}
 import {coastLandmarks,coastPaths,coastRiverX,piers,shoreZ} from './silvercoast.js';
 import {gangplank} from './marigold.js';
 import {landmarkPoint,newRegions,regionalPath} from './new-regions.js';
+import {isSoutheast,southeast,southeastLandmarks,southeastLinks,southeastRoads,southeastTrails} from './southeast.js';
+import {routeDistricts,routeMaps} from './southeast-routes.js';
+import {beachApproach} from './tides-atlas.js';
 
 export const campusLandmarks=[
   ['Great Hall',0,-18,'hall'],['Clock Tower',-12,21,'hall'],['Covered Bridge',-42,11,'bridge'],
@@ -46,24 +49,37 @@ const colorways={
   verdigris:['#63ab91','#d6c981','#488978','#4eb4b2'],
   orchards:['#a8be76','#e3c079','#718d62','#63b5be']
 };
-const paletteFor=id=>colorways[id]??newRegions[id]?.palette??[geography[id].tone,'#d8c990','#749585','#6db8bd'];
-const lands=Object.entries(geography).filter(([id])=>id!=='sky');
+const paletteFor=id=>colorways[id]??newRegions[id]?.palette??geography[id]?.palette??[geography[id].tone,'#d8c990','#749585','#6db8bd'];
+export const isWorldChartRealm=id=>!isSoutheast(id)||beachApproach.includes(id);
+export const chartHandoff=[92,95];
+const beachChartDrop={sunwash:1.55,coralsteps:5.25,tideglass:7.55};
+const lands=Object.entries(surfaceGeography).filter(([id])=>id!=='sky'&&isWorldChartRealm(id));
 const chartBounds={
   left:Math.min(...lands.map(([,r])=>r.x-r.rx))-33,
   right:Math.max(...lands.map(([,r])=>r.x+r.rx))+33,
   top:Math.min(...lands.map(([,r])=>r.z-r.rz))-43,
-  bottom:Math.max(...lands.map(([,r])=>r.z+r.rz))+33
+  bottom:Math.max(...lands.map(([,r])=>r.z+r.rz))+116
 };
-export const chartLocation=(x,z)=>[9+(x-chartBounds.left)/(chartBounds.right-chartBounds.left)*82,
-  7+(z-chartBounds.top)/(chartBounds.bottom-chartBounds.top)*88];
+export function chartLocation(x,z){
+  const realm=groundRealmAt(x,z);
+  if(realm&&!isWorldChartRealm(realm)){
+    const beach=routeMaps[realm]?.group;
+    if(!beachApproach.includes(beach))return chartHandoff;
+    const gate=southeastTrails(beach).find(trail=>trail.destination.realm===routeDistricts[beach].junction);
+    return chartLocation(geography[beach].x+gate.x,geography[beach].z+gate.z);
+  }
+  return [9+(x-chartBounds.left)/(chartBounds.right-chartBounds.left)*82,
+    7+(z-chartBounds.top)/(chartBounds.bottom-chartBounds.top)*88+(beachChartDrop[realm]??0)];
+}
 export const chartPins={
-  ...Object.fromEntries(lands.map(([id,r])=>[id,chartLocation(r.x,r.z)])),sky:[80,14]
+  ...Object.fromEntries(lands.map(([id,r])=>[id,chartLocation(r.x,r.z)])),sky:[62,13]
 };
 export const localPlaces=(realm)=>realm==='valley'
   ?Object.entries(regions).filter(([,r])=>!r.realm):realmRegions(realm);
 
 export function localFrame(realm,id){
   const place=regions[id];
+  if(isSoutheast(realm))return {x:0,z:0,rx:52,rz:51};
   if(wards[realm])return {x:0,z:3,rx:59,rz:49};
   if(realm==='silverrun'&&id==='spirehaven') return {x:6,z:8,rx:34,rz:29};
   if(realm==='silvercoast'&&id) return id==='saltwick'?{x:-30,z:13,rx:29,rz:29}:{x:30,z:21,rx:26,rz:32};
@@ -93,6 +109,8 @@ function locator(canvas,frame){
 }
 
 export function routeLines(realm){
+  if(isSoutheast(realm)) return southeastRoads(realm);
+  if(realm==='starward')return [...wardRoads,...southeastRoads(realm)];
   if(wards[realm]) return wardRoads;
   if(realm==='silverrun') return silverrunPaths;
   if(realm==='holly')return [
@@ -115,11 +133,11 @@ export function routeLines(realm){
   if(townProfiles[realm]){
     const [x,z]=local[0];
     const [a,b]=local[1]??townProfiles[realm].wilderness;
-    const origin=geography[realm];
-    const exits=lands.filter(([id,r])=>id!==realm&&neighbors(origin,r)).map(([,r])=>{
-      const dx=r.x-origin.x,dz=r.z-origin.z;
-      return [[x,z],[dx*.22,dz*.26],
-        [dx===0?0:Math.sign(dx)*origin.rx,dz===0?0:Math.sign(dz)*origin.rz]];
+    const exits=lands.flatMap(([id])=>{
+      const crossing=landCrossing(realm,id);
+      if(!crossing)return [];
+      const {x:edgeX,z:edgeZ}=crossing.from;
+      return [[[x,z],[edgeX*.44,edgeZ*.52],[edgeX,edgeZ]]];
     });
     const trail=newRegions[realm]?regionalPath(newRegions[realm]):[[x,z],[x*.64+a*.36-1.6,z*.41+b*.59],[a,b]];
     return [trail,...exits];
@@ -144,7 +162,7 @@ function coastline(c,point,bounds,realm,places,survey=false){
   for(const [x,z,rx,rz] of p){
     for(let i=0;i<=72;i++){
       const a=i/72*Math.PI*2;
-      const exponent=realm==='sky'?1:survey?.69:.59;
+      const exponent=realm==='sky'||isSoutheast(realm)?1:survey?.69:.59;
       const coast=1+(survey?.050:.033)*Math.sin(a*7+x*.35)+.018*Math.cos(a*13+z);
       const mx=Math.sign(Math.cos(a))*Math.abs(Math.cos(a))**exponent;
       const mz=Math.sign(Math.sin(a))*Math.abs(Math.sin(a))**exponent;
@@ -192,12 +210,6 @@ function compassRose(c,x,y,r){
   c.restore();
 }
 
-function neighbors(a,b){
-  const dx=Math.abs(a.x-b.x),dz=Math.abs(a.z-b.z);
-  return (Math.abs(dx-a.rx-b.rx)<3&&dz<a.rz+b.rz-8)||
-    (Math.abs(dz-a.rz-b.rz)<3&&dx<a.rx+b.rx-8);
-}
-
 export function paintWorldChart(canvas){
   const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
   const point=(x,z)=>chartLocation(x,z).map((n,i)=>n*(i?h:w)*.01);
@@ -220,7 +232,7 @@ export function paintWorldChart(canvas){
     const land=c.createRadialGradient(x,y,0,x,y,Math.max(w,h)*.18);
     land.addColorStop(0,sunlit);land.addColorStop(.55,grass);land.addColorStop(1,shadow);
     c.save();
-    coastline(c,point,{...r,rx:r.rx*.985,rz:r.rz*.981},id,[],true);
+    coastline(c,point,{...r,rx:r.rx*(isSoutheast(id)?.87:.985),rz:r.rz*(southeast[id]?.style==='coast'?.67:.981)},id,[],true);
     c.fillStyle=land;c.fill();c.strokeStyle='#f6e6ac';c.lineWidth=4.5*ratio;c.stroke();c.clip();
     for(let k=0;k<24;k++){
       const x=r.x+(rand()-.5)*r.rx*1.87,z=r.z+(rand()-.5)*r.rz*1.66;
@@ -232,15 +244,29 @@ export function paintWorldChart(canvas){
     c.restore();
   }
 
-  for(const [index,[,a]] of lands.entries()){
-    for(const [,b] of lands.slice(index+1)){
-      if(!neighbors(a,b)) continue;
-      const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5;
-      smoothPath(c,[[a.x,a.z],[x,z],[b.x,b.z]],point);
+  for(const [index,[id,a]] of lands.entries()){
+    if(isSoutheast(id))continue;
+    for(const [other,b] of lands.slice(index+1)){
+      if(isSoutheast(other))continue;
+      const crossing=landCrossing(id,other);
+      if(!crossing)continue;
+      smoothPath(c,[[a.x,a.z],[a.x+crossing.from.x,a.z+crossing.from.z],[b.x,b.z]],point);
       c.strokeStyle='#fff2c6';c.lineWidth=3.1*ratio;c.stroke();
       c.strokeStyle='#886c67';c.lineWidth=1.1*ratio;c.setLineDash([4*ratio,5*ratio]);c.stroke();c.setLineDash([]);
     }
   }
+
+  for(const [start,x,z,end,u,v] of southeastLinks){
+    if(!isWorldChartRealm(start)||!isWorldChartRealm(end))continue;
+    const a=geography[start],b=geography[end];
+    smoothPath(c,[[a.x,a.z],[a.x+x,a.z+z],[b.x+u,b.z+v],[b.x,b.z]],point);
+    c.strokeStyle='#ffedbd';c.lineWidth=4.2*ratio;c.stroke();
+    c.strokeStyle='#875956';c.lineWidth=1.5*ratio;c.setLineDash([4*ratio,4*ratio]);c.stroke();c.setLineDash([]);
+  }
+  const [handoffX,handoffY]=skyPoint(chartHandoff),[beachX,beachY]=skyPoint(chartPins.tideglass);
+  c.beginPath();c.moveTo(beachX,beachY);c.quadraticCurveTo(handoffX-28*ratio,beachY+17*ratio,handoffX,handoffY);
+  c.strokeStyle='#ffedbd';c.lineWidth=4.2*ratio;c.stroke();
+  c.strokeStyle='#875956';c.lineWidth=1.5*ratio;c.setLineDash([4*ratio,4*ratio]);c.stroke();c.setLineDash([]);
 
   const [sx,sy]=skyPoint(chartPins.sky);
   c.strokeStyle='#f6e7ff';c.lineWidth=2.2*ratio;c.setLineDash([3*ratio,5*ratio]);
@@ -446,6 +472,13 @@ export function paintRegion(canvas,realm,focus,state,height){
   const signals=realm==='hogwarts'?allCampusLandmarks:realm==='sky'&&focus?aeryLandmarks(focus):colonies.map(([,p])=>[p.name,p.x,p.z,
     realm==='sky'?'wind':realm==='frost'?'mountain':realm==='woods'?'tree':'hall']);
   if(realm==='holly')for(const room of hollyRooms)signals.push([room.name,room.x,room.z,'hall']);
+  if(southeastLandmarks[realm]&&realm!=='darkdungeonforest'){
+    const [x,z,name]=southeastLandmarks[realm];
+    signals.push([name,x,z,'hall']);
+  }
+  if(isSoutheast(realm))for(const [,place] of colonies)if(place.sight)
+    signals.push([place.sight.name,...place.marker,'hall']);
+  for(const {x,z,destination} of southeastTrails(realm))signals.push([atlas[destination.realm].name+' trail',x,z,'bridge']);
   if(focus){
     if(realm==='dyeward'){const room=wardWorkshops[realm];signals.push([room.name,room.x,room.z,'hall']);}
     if(wards[realm])signals.push([wards[realm].landmark,0,-5,'hall'],['Market lantern',-19,8,'wind'],[wards[realm].pet[1]+' trail',-34,13,'tree']);
@@ -506,6 +539,9 @@ function aeryLandmarks(id){
 }
 
 export function mapFeatures(realm,place){
+  if(isSoutheast(realm))return [...(southeastLandmarks[realm]?[southeastLandmarks[realm][2]]:[]),
+    ...(place?[regions[place].sight.name]:realmRegions(realm).map(([,entry])=>entry.sight.name)),
+    ...southeastTrails(realm).map(({destination})=>'Trail to '+atlas[destination.realm].name)];
   if(wards[realm])return [...new Set([wards[realm].square,wards[realm].landmark,wardWorkshops[realm].name,wards[realm].title])];
   if(realm==='hogwarts') return allCampusLandmarks.map(([name])=>name);
   if(realm==='sky'&&place) return aeryLandmarks(place).map(([name])=>name);

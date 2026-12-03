@@ -60,9 +60,10 @@ export function drawCave(scene,entrance,height){
   root.position.set(entrance.x,height(entrance.x,entrance.z),entrance.z);
   root.rotation.y=entrance.yaw??0;
   scene.add(root);
-  const stone=['#9b8c99','#a99ba2','#82798a','#beb0ac','#786b80'];
+  const stone=entrance.burrow?['#6a597a','#74617f','#483852','#a1859d','#59426c']:
+    ['#9b8c99','#a99ba2','#82798a','#beb0ac','#786b80'];
   const style=entrance.style??entrance.id;
-  const tag=style==='prismfault'?'#bd9cdb':style==='bellhollow'?'#e0b477':'#a9c6a2';
+  const tag=entrance.burrow?'#f0ab2e':style==='prismfault'?'#bd9cdb':style==='bellhollow'?'#e0b477':'#a9c6a2';
   const rock=(color,x,y,z,a,b,c,angle)=>part(root,'low',color,x,y,z,a,b,c,.18,angle,-.13);
   for(const [x,y,z,a,b,c] of [
     [-2.17,.76,-.12,1.10,1.32,1.14],[2.08,.81,-.23,1.04,1.34,1.19],

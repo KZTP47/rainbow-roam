@@ -5,6 +5,8 @@ import {atlas} from './horizons.js';
 import {dungeonHabitat} from './dungeon-habitats.js';
 import {dungeonSites} from './dungeon-sites.js';
 import {legacyLowerFloorPlans,runeAnswerMatches,runePuzzle} from './dungeon-depths.js';
+import {burrows,burrowNames} from './southeast.js';
+import {burrowDetails} from './southeast-discoveries.js';
 
 const styles=['mossvault','prismfault','bellhollow'];
 const caveNames=['Rootways','Crystal Grotto','Echo Vault'];
@@ -17,6 +19,8 @@ export const dungeonEntrances=Object.freeze([
   {id:'mossvault',name:'Mossvault Burrows',realm:'valley',x:-34,z:-18,yaw:0},
   {id:'prismfault',name:'Prismfault Caverns',realm:'valley',x:36,z:-34,yaw:0},
   {id:'bellhollow',name:'Bellhollow Depths',realm:'silverrun',x:-42,z:-13,yaw:0},
+  {id:burrows,name:'The Lantern Burrows',place:'rootgate',realm:'darkdungeonforest',x:-9,z:-7,yaw:0,
+    seed:siteSeed(burrows),style:'mossvault',burrow:true},
   ...[...dungeonSites,['hollyworkshop','Hearthbell','holly',15,-15,.15]].map(([place,label,realm,x,z,yaw])=>{
     const seed=siteSeed(place),style=seed%styles.length;
     const name=place==='corsairCove'?'Smuggler’s Undertow':label+' '+caveNames[style];
@@ -63,6 +67,19 @@ for(const entrance of dungeonEntrances){
     chambers:[entrance.name+' Landing',...original.chambers.slice(1)],
     treasures:[original.treasures[0],original.treasures[1],entrance.name+' Reliquary']};
 }
+
+const burrowWardens=[
+  'Resin Steward','Cistern Keeper','The Forked Watch','Switchback Sentry',
+  'The Brood Tender','Echo Weaver','The Siltglass Porter','Six-Lantern Watcher',
+  'Basalt Shell','The Bright Fault','The Fallow Regent','The Heartkeeper'
+];
+const runeClues={sun:'the light of day',drop:'a drop of rain',leaf:'a leaf from the canopy',moon:'the light of night'};
+const burrowOrders=[
+  ['leaf','drop','moon'],['drop','sun','leaf'],['sun','moon','drop'],['moon','leaf','sun'],
+  ['drop','leaf','moon'],['leaf','moon','sun'],['drop','moon','sun'],['sun','leaf','drop'],
+  ['moon','sun','leaf'],['leaf','sun','drop'],['moon','drop','leaf'],['sun','drop','moon']
+];
+const maxDepth=id=>id===burrows?burrowNames.length-1:legacyLowerFloorPlans.length;
 
 export const dungeonFoes=Object.freeze({
   mossling:{name:'Mossling',hp:42,damage:9,speed:1.55,reach:1.26},
@@ -231,7 +248,7 @@ function createLayout(entrance,theme,depth=0){
     const cell=possible[Math.floor(random()*possible.length)];
     enemies.push({id:'patrol-'+i,kind:theme.foes[i%theme.foes.length],cell});
   }
-  const habitat=dungeonHabitat(entrance),region=atlas[entrance.realm];
+  const habitat=dungeonHabitat(entrance,depth),region=atlas[entrance.realm];
   layout.accent=habitat.color;layout.secondary=habitat.trim;
   layout.chambers=[...layout.chambers];layout.chambers[3]=habitat.landmark;
   // Keep the three original guardians and chest names familiar to returning players.
@@ -265,6 +282,7 @@ function createLayout(entrance,theme,depth=0){
     if(locker)chests.splice(1,0,{id:'tide-locker',name:'Shipwright’s Sunken Locker',cell:locker,rewards:{salt:4,'tideCompass':1}});
   }
   Object.assign(layout,{habitat,entry,exit,tower,chests,enemies,depth});
+  if(entrance.burrow)return addBurrowWing(layout,carve,distances);
   if(depth) return addLowerWing(layout,carve,distances);
 
   const approach=carve(4,startZ,0);
@@ -281,9 +299,8 @@ function createLayout(entrance,theme,depth=0){
   return {...layout,puzzle,descent};
 }
 
-function addLowerWing(layout,carve,distances){
-  const {width,tiles,depth}=layout;
-  const cellar=depth===1,wingRows=6;
+function carveLowerWing(layout,carve,distances){
+  const {width,tiles}=layout,wingRows=6;
   const approach=tiles.filter(cell=>cell?.z===1&&cell.x>=3&&cell.x<=width-4)
     .reduce((furthest,cell)=>distances[cell.index]>distances[furthest.index]?cell:furthest);
   // Make room beyond the far edge without opening a second path around the seal.
@@ -299,6 +316,12 @@ function addLowerWing(layout,carve,distances){
   const gate=carve(x,wingRows,null);
   const chest=carve(x,wingRows-1,zone);
   for(let z=1;z<=wingRows-2;z++) for(let dx=-1;dx<=1;dx++) carve(x+dx,z,zone);
+  return {gate,chest,approach,passage:carve(x,2,zone)};
+}
+
+function addLowerWing(layout,carve,distances){
+  const {depth}=layout,cellar=depth===1;
+  const {gate,chest,approach,passage}=carveLowerWing(layout,carve,distances);
   layout.chambers[0]=cellar?'Lantern Cellar':'Wishing Hollow';
   layout.chambers.push(cellar?'The Spiral Landing':'The Rune Treasury');
   layout.guardian=cellar?'The Cellar Warden':'The Treasury Keeper';
@@ -309,15 +332,43 @@ function addLowerWing(layout,carve,distances){
     rewards:cellar?{hpPotion:2,crystal:3,coins:16}:{charm:2,crystal:6,coins:25,['relic-'+layout.habitat.family]:1}});
   layout.puzzle={...runePuzzle(themes[layout.id].seed,depth),gate,approach,orientation:-1};
   layout.tower=null;
-  layout.descent=cellar?carve(x,2,zone):null;
+  layout.descent=cellar?passage:null;
+  return layout;
+}
+
+function addBurrowWing(layout,carve,distances){
+  const {depth,chambers,chests}=layout;
+  const {gate,chest,approach,passage}=carveLowerWing(layout,carve,distances);
+  const name=burrowNames[depth],next=burrowNames[depth+1],order=burrowOrders[depth];
+  const detail=burrowDetails[depth],[dark,rim,face,accent,secondary]=detail.colors;
+  layout.inscription={...detail,cell:layout.tower};
+  Object.assign(layout,{stone:[rim,face,rim,dark,face],floor:[dark,rim,dark],accent,secondary,
+    fog:dark,torch:'#ffe7c1',ambient:'#dfeaff'});
+  chambers[2]=detail.name;
+  layout.guardian=burrowWardens[depth];
+  layout.motto='Explore '+name+' and defeat '+layout.guardian+' before continuing.';
+  chambers[0]=name;chambers[5]=layout.guardian+'’s Chamber';
+  chambers.push(next?'Passage to '+next:'The Heart Treasury');
+  chests[0].rewards.hpPotion=2;
+  chests.at(-1).name=layout.guardian+'’s Cache';
+  chests.push({id:'seal-cache',name:next?'Burrow Passage Cache':'Lantern Heart Reliquary',cell:chest,
+    sealed:true,guard:'guardian',rewards:next?{hpPotion:2,coins:12+depth*2}:{lanternHeart:1,crystal:15,coins:100}});
+  layout.puzzle={title:name+' Rune Seal',clue:'Trace '+order.map(id=>runeClues[id]).join(', then ')+'.',
+    order,gate,approach,orientation:-1};
+  layout.tower=null;
+  layout.descent=next?passage:null;
+  layout.returnPassage=next?null:passage;
+  layout.nextBurrow=next;
   return layout;
 }
 
 export function dungeonLayout(id,depth=0){
-  if(!Object.hasOwn(themes,id)||!Number.isInteger(depth)||depth<0||depth>legacyLowerFloorPlans.length) return null;
+  if(!Object.hasOwn(themes,id)||!Number.isInteger(depth)||depth<0||depth>maxDepth(id)) return null;
   const key=depth?id+'/'+depth:id;
   if(!cache.has(key)){
-    const theme=themes[id];
+    const theme=id===burrows?{
+      ...themes[styles[depth%styles.length]],seed:themes[id].seed,span:16+depth%4,loops:27+depth*2
+    }:themes[id];
     const seed=depth?(theme.seed^Math.imul(depth,0x9e3779b9))>>>0:theme.seed;
     cache.set(key,createLayout(dungeonEntrances.find(entry=>entry.id===id),{...theme,seed},depth));
   }
@@ -355,7 +406,7 @@ function migrateLowerExpedition(layout,expedition){
 }
 
 function normalizeExpedition(layout,expedition){
-  if(layout.depth&&expedition.layoutVersion!==lowerLayoutVersion) expedition=migrateLowerExpedition(layout,expedition);
+  if(layout.depth&&!layout.burrow&&expedition.layoutVersion!==lowerLayoutVersion) expedition=migrateLowerExpedition(layout,expedition);
   const filter=(list,allowed)=>Array.isArray(list)?[...new Set(list.filter(id=>allowed.has(id)))]:[];
   const versionChanged=layout.boss&&expedition.bossRevision!==layout.boss.revision;
   const position=expedition.position;
@@ -388,7 +439,7 @@ export function normalizeDungeons(raw){
     const layout=dungeonLayout(id);
     const surface=clean.expeditions[id]=normalizeExpedition(layout,expedition);
     let previous=surface;
-    for(let depth=1;depth<=legacyLowerFloorPlans.length&&previous.seal;depth++){
+    for(let depth=1;depth<=maxDepth(id)&&previous.seal&&(id!==burrows||previous.defeated.includes('guardian'));depth++){
       const savedFloor=expedition.floors?.[depth];
       if(!savedFloor||typeof savedFloor!=='object') break;
       (surface.floors??={})[depth]=previous=normalizeExpedition(dungeonLayout(id,depth),savedFloor);
@@ -400,7 +451,7 @@ export function normalizeDungeons(raw){
       surface.reef=normalizeExpedition(layout.reef,expedition.reef);
       surface.diving=raw.active===id&&!surface.depth&&expedition.diving===true;
     }
-    if(raw?.towers?.[id]===true) clean.towers[id]=true;
+    if(layout.tower&&raw?.towers?.[id]===true) clean.towers[id]=true;
   }
   if(typeof raw?.active==='string'&&Object.hasOwn(clean.expeditions,raw.active)) clean.active=raw.active;
   return clean;
@@ -410,7 +461,7 @@ export function enterDungeon(state,id,{atTower=false}={}){
   const layout=dungeonLayout(id);
   if(!layout) return false;
   const progress=state.dungeons??=newDungeons();
-  if(atTower&&!progress.towers[id]) return false;
+  if(atTower&&(!layout.tower||!progress.towers[id])) return false;
   const expedition=progress.expeditions[id]??=newExpedition(layout);
   if(expedition.reef)expedition.diving=false;
   delete expedition.depth;
@@ -465,7 +516,8 @@ export function changeDungeonFloor(state,direction){
   const next=dungeonLayout(id,depth);
   if(!next)return false;
   if(direction===1){
-    if(!expedition.seal||!nearCell(expedition.position,layout.descent))return false;
+    if(!expedition.seal||!nearCell(expedition.position,layout.descent)||
+      layout.burrow&&!expedition.defeated.includes('guardian'))return false;
     const floor=(trip.floors??={})[depth]??=newExpedition(next);
     floor.position=atCell(next.entry);
     trip.depth=depth;

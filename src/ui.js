@@ -1,4 +1,6 @@
 import {hollyPets} from './holly-content.js';
+import {burrows,isSoutheast,southeastSpecies,southeastTrails} from './southeast.js';
+import {routeDistricts} from './southeast-routes.js';
 import {aeriePortals} from './aerie-portals.js';
 import {mapPlacements} from './map-placement.js';
 import {regionProgressPanel} from './region-progress-ui.js';
@@ -17,8 +19,8 @@ import {christmasCalendar} from './christmas-ui.js';
 import {christmasPets,christmasPetDays,christmasTreats} from './christmas.js';
 import {items, recipes, species, villagers, regions, regionAt, canAfford, questReady} from './content.js';
 import {wardrobe,supportsFacialHair} from './wardrobe.js';
-import {chartPins,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
-import {geography,worldPoint,groundRealmAt} from './overworld.js';
+import {chartHandoff,chartPins,isWorldChartRealm,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
+import {geography,groundRealmAt,surfaceGeography,worldPoint} from './overworld.js';
 import {mapItemRoute,mapTrackingCard} from './map-item-route.js';
 import {atlas,homeland,houses,spells,realmRegions} from './horizons.js';
 import {cropFood,furnishings,nearHomestead} from './homestead.js';
@@ -34,18 +36,29 @@ import {dungeonEntrances} from './dungeons.js';
 import {availablePets,breedingParents,petMoves,petRivals,rivalCues,rivalMove} from './pet-club.js';
 import './pet-club.css';
 import {currentFriend,evolutionColumns,evolutionIds,evolutionRequirement,friendForm,friendStage} from './evolutions.js';
+import {epicPanel,epicLockPanel,collectionIcon,routeCollectionPanel} from './route-epic-ui.js';
+import {availableBuildPieces,routeFriends,routeFriendHomes,routeItemDetails} from './route-epics.js';
+import {paintRouteArtwork} from './route-collection-art.js';
+import {routeFriendTile} from './route-fauna.js';
+import {paintTidesCharts,tidesAtlasPanel,tidesMapCount,tidesMaps,tidesName,tidesNewsPage,tidesSearchResults,tidesTitleCard} from './tides-atlas.js';
+import './route-epics.css';
+import './tides-atlas.css';
 
 const panels={
   storyGame:['sparkles','Story challenge'],
   stories:['book','Story trails','Follow local stories across the world'],
   journal:['book','Quest journal','Find leads and track active quests'],
+  epics:['compass','Epic dispatches'],
+  epicLock:['sparkles','Field lock'],
+  routeCollection:['gem','Regional collection'],
   companions:['paw','Field guide','Offerings and friendship'],
   petArena:['sword','Pet Arena','Friendly turn-based matches'],
   petNursery:['heart','Pet Nursery','Breed a new companion'],
   craft:['hammer','Crafting bench','Ingredients from your satchel'],
   bag:['bag','Satchel','Everything you’ve gathered and made'],
   jewelry:['gem','Jewel Box'],
-  map:['map','World atlas',Object.keys(regions).length+' places across '+Object.keys(atlas).length+' expeditions'],
+  map:['map','World atlas',Object.values(regions).filter(place=>isWorldChartRealm(place.realm??homeland)).length+
+    ' places across '+Object.keys(chartPins).length+' expeditions'],
   wardrobe:['shirt','Wardrobe','Change your look anytime'],
   atlas:['compass','Voyage atlas','Choose a destination'],
   care:['paw','Companion care','Spend time with your traveling companion'],
@@ -81,7 +94,7 @@ const evolutionPictures=typeof __ROAM_EVOLUTION_PICTURES__==='string'
 const christmasPictures=typeof __ROAM_CHRISTMAS_PICTURES__==='string'
   ?__ROAM_CHRISTMAS_PICTURES__:new URL(import.meta.env.BASE_URL+'christmas-portraits.webp',document.baseURI).href;
 const christmasPortraitIds=Object.keys(christmasPets);
-const evolutionPortraitIds=evolutionIds.filter(id=>!Object.hasOwn(christmasPets,id));
+const evolutionPortraitIds=evolutionIds.filter(id=>!Object.hasOwn(christmasPets,id)&&!Object.hasOwn(routeFriends,id));
 const wantedPictures=typeof __ROAM_WANTED_PICTURES__==='string'
   ?__ROAM_WANTED_PICTURES__:new URL(import.meta.env.BASE_URL+'wanted-portraits.webp',document.baseURI).href;
 
@@ -97,6 +110,7 @@ const clothingCanvas=(id,large=false,back=false)=>`<canvas width="${large?680:25
   data-garment-art="${id}" data-garment-side="${back?'back':'front'}" role="img" aria-label="${wardrobeStock[id].name} illustration${back?', back view':''}"></canvas>`;
 
 function evolutionPortrait(id,stage,extra=''){
+  if(routeFriends[id])return `<canvas class="art-tile epic-art ${extra}" width="${routeFriendTile}" height="${routeFriendTile}" data-route-friend="${id}" data-form="${stage}" aria-hidden="true"></canvas>`;
   const christmas=Object.hasOwn(christmasPets,id);
   const ids=christmas?christmasPortraitIds:evolutionPortraitIds;
   const at=ids.indexOf(id);
@@ -110,6 +124,7 @@ function evolutionPortrait(id,stage,extra=''){
 }
 
 function portrait(id,set,extra=''){
+  if(set==='item'&&routeItemDetails[id])return collectionIcon(id,'art-tile '+extra);
   const friendIndex=set==='field'?newFriendIds.indexOf(id):-1;
   if(friendIndex>=0) return `<span class="art-tile field-art ${extra}" aria-hidden="true" style="background-image:var(--new-friends);--art-c:${newFriendIds.length*100}%;--art-r:100%;--art-x:${friendIndex/(newFriendIds.length-1)*100}%;--art-y:0%"></span>`;
   const index=pictureSets[set].indexOf(id), columns=8;
@@ -139,11 +154,13 @@ function action(label, action, symbol, extra='', klass='primary') {
   return `<button class="${klass}" data-action="${action}" ${extra}>${symbol?icon(symbol,17):''}<span>${label}</span></button>`;
 }
 
-function trackItem(id){
+function trackItemButton(id){
   return Object.hasOwn(items,id)?action('Track','track-item:'+id,'sparkles','aria-label="Track '+items[id][0]+'"','item-track-button'):'';
 }
 
 export function createUI(root, state, actions, hasSave) {
+  const trackItem=id=>routeItemDetails[id]&&routeItemDetails[id].role!=='material'&&state.inventory[id]>0
+    ?'':trackItemButton(id);
   root.style.setProperty('--new-friends','url("'+friendPictures+'")');
   root.style.setProperty('--field-pictures','url("'+fieldPictures+'")');
   root.style.setProperty('--item-pictures','url("'+itemPictures+'")');
@@ -168,7 +185,7 @@ export function createUI(root, state, actions, hasSave) {
       return `<img class="art-tile pet-sprout ${extra}" src="${picture}" alt="" draggable="false">`;
     }
     const stage=friendStage(state,id);
-    return stage||Object.hasOwn(hollyPets,id)?picturedForm(id,stage,extra):portrait(id,'field',extra);
+    return stage||Object.hasOwn(hollyPets,id)||Object.hasOwn(southeastSpecies,id)?picturedForm(id,stage,extra):portrait(id,'field',extra);
   };
   function furniturePortrait(gift){
     const picture=furniturePictures.get(gift.id)??actions.furniturePicture(gift);
@@ -189,8 +206,10 @@ export function createUI(root, state, actions, hasSave) {
         <div class="cover-save">${action('Import progress','import-save','cloud-check','','small-action')}
           <p id="title-import-status" role="status"></p></div>
         <div class="cover-controls"><span class="keyboard-label">Keyboard, touch or PS5 controller</span><span class="controller-label"><kbd>×</kbd> Select <kbd>D-pad</kbd> Move selection</span></div>
+        ${tidesTitleCard()}
       </div>
       <div class="cover-bottom"><span>${icon('pin',16)} BLOSSOM VALLEY</span><span class="cover-note">FAR HORIZONS ${icon('sparkles',12)}</span></div>
+      ${tidesNewsPage()}
     </main>
     <div id="hud" hidden>
       <div id="location"><span class="location-mark">${logo()}</span><div><small id="region-note"></small><strong id="region"></strong></div></div>
@@ -252,6 +271,19 @@ export function createUI(root, state, actions, hasSave) {
 
   const el=(id)=>root.querySelector('#'+id);
   const overlay=el('overlay'), hud=el('hud');
+  const welcome=el('welcome'),tidesNews=el('tides-news');
+  function showTidesNews(open,focus=true){
+    if(!open&&tidesNews.hidden)return false;
+    welcome.querySelector('.cover-copy').hidden=open;
+    welcome.querySelector('.cover-bottom').hidden=open;
+    welcome.classList.toggle('show-tides-news',open);
+    tidesNews.hidden=!open;
+    if(open){
+      tidesNews.scrollTop=0;paintTidesCharts(tidesNews);
+      if(focus)el('tides-news-title').focus({preventScroll:true});
+    }else if(focus)welcome.querySelector('[data-action="tides-news"]').focus({preventScroll:true});
+    return true;
+  }
   const jewelBox=createJewelBox(state);
   const jewelReveal=createJewelReveal(el('jewel-reveal'));
   let opened=null, detail=null, returnFocus=null,wildPlayback=null;
@@ -307,9 +339,11 @@ export function createUI(root, state, actions, hasSave) {
     const found=villagers.find(v=>v.id===state.trackingQuest&&state.quests[v.id]!=='done') ??
       villagers.find(v=>(v.realm??homeland)===here&&state.quests[v.id]==='active');
     if(!found&&here!==homeland){
-      const local=villagers.find(v=>v.region===regionKey&&!state.quests[v.id]);
+      const local=villagers.find(v=>v.region===regionKey&&!state.quests[v.id])??
+        (isSoutheast(here)?villagers.find(v=>v.realm===here&&!state.quests[v.id]):null);
       const label=here==='hogwarts'&&!state.magic.house?'Join a Hogwarts house':local?'Meet '+local.name:'Explore '+atlas[here].name;
-      const hint=here==='hogwarts'&&!state.magic.house?'Talk to McGonagall in the Great Hall':local?.quest??'Open the journal to follow a local story';
+      const hint=here==='hogwarts'&&!state.magic.house?'Talk to McGonagall in the Great Hall':
+        local?.quest??(isSoutheast(here)?'Check the local map for trail signs':'Open the journal to follow a local story');
       el('objective').innerHTML=`<span class="quest-icon">${icon('compass',18)}</span><span><small>${atlas[here].name}</small><strong>${label}</strong><em>${hint}</em></span>`;
       return;
     }
@@ -336,10 +370,11 @@ export function createUI(root, state, actions, hasSave) {
 
   function crafting() {
     const tabs=[['all','All recipes'],['ready','Ready to craft'],['food','Treats'],['build','Building'],['decor','Furniture']];
-    const category=(id,r)=>Object.hasOwn(furnishings,id)?'decor':r.build?'build':'food';
+    const category=(id,r)=>Object.hasOwn(furnishings,id)||routeItemDetails[id]?.role==='furniture'?'decor':r.build?'build':'food';
     const ready=Object.entries(recipes).filter(([,r])=>canAfford(state.inventory,r.cost)).length;
-    const stock=Object.entries(recipes).filter(([id,r])=>craftTab==='all'||
-      (craftTab==='ready'?canAfford(state.inventory,r.cost):craftTab===category(id,r)));
+    const stock=Object.entries(recipes).filter(([id,r])=>(!routeItemDetails[id]||routeItemDetails[id].realm===state.realm||
+      state.inventory[id]>0||Object.keys(r.cost).some(part=>routeItemDetails[part]&&state.inventory[part]>0))&&
+      (craftTab==='all'||(craftTab==='ready'?canAfford(state.inventory,r.cost):craftTab===category(id,r))));
     return `<div class="folio-feature workbench-feature"><span class="feature-art" aria-hidden="true">${itemBadge('lantern')}${itemBadge('wood')}${itemBadge('treat')}</span>
       <div><strong>${ready} recipes ready</strong><p>Make treats for wildlife, build outdoors, or craft furniture for Clover Cottage.</p></div>
       ${action('Enter build mode','build','hammer','','small-action')}</div>
@@ -362,12 +397,12 @@ export function createUI(root, state, actions, hasSave) {
   let journalScope='current';
   function stories(){
     const stage=storyStep(state);
-    const place=regions[detail]?detail:stage?storyIndex[state.storyTrack].place:regionKey;
+    const selected=storyChapters[detail]?detail:stage?storyIndex[state.storyTrack].place:regionKey;
+    const place=storyChapters[selected]?selected:'village';
     const stories=storyChapters[place];
-    if(!stories)return '';
     const done=stories.filter(story=>state.stories[story.id]===story.steps.length).length;
     const related=[...new Set([regionKey,...Object.keys(state.stories).filter(id=>state.stories[id]<storyIndex[id].steps.length).map(id=>storyIndex[id].place)])];
-    const picks=Object.keys(regions).sort((a,b)=>regions[a].name.localeCompare(regions[b].name));
+    const picks=Object.keys(storyChapters).sort((a,b)=>regions[a].name.localeCompare(regions[b].name));
     return `<div class="folio-feature story-cover" style="--story-tint:${regions[place].color}"><span class="chapter-illustration">${icon('book',34)}</span>
       <div><h3>${regions[place].name}</h3><p>${done} / ${stories.length} trails completed</p></div>
       <label class="story-select">Choose a region<select id="story-region-select">${picks.map(id=>`<option value="${id}" ${place===id?'selected':''}>${regions[id].name}</option>`).join('')}</select></label></div>
@@ -416,8 +451,8 @@ export function createUI(root, state, actions, hasSave) {
 
 
   function journal() {
-    const visible=villagers.filter(v=>journalScope==='all'||(journalScope==='active'?
-      state.quests[v.id]==='active':(v.realm??homeland)===state.realm));
+    const visible=villagers.filter(v=>!v.epic&&(journalScope==='all'||(journalScope==='active'?
+      state.quests[v.id]==='active':(v.realm??homeland)===state.realm)));
     const {quests:{done,total}}=regionalProgress(state,state.realm);
     const commissions=Object.values(wardWorkshops).filter(room=>{
       const n=state.roomActivities[room.id]??0;
@@ -432,7 +467,8 @@ export function createUI(root, state, actions, hasSave) {
       <div><strong>${chapter.name}</strong><p>${done} of ${total} local quests complete</p><progress max="${total}" value="${done}" aria-label="Local quests completed"></progress></div>
       ${action('Story trails','stories','book','','small-action')} ${action('View map','map','map','','small-action')} ${action('Region progress','region-progress','rainbow','','small-action')}</div>
       <div class="tab-row folio-tabs">${[['active','Active quests'],['current','This expedition'],['all','All stories']].map(([id,label])=>
-      `<button data-action="journal-scope:${id}" aria-pressed="${journalScope===id}">${label}</button>`).join('')}</div>
+      `<button data-action="journal-scope:${id}" aria-pressed="${journalScope===id}">${label}</button>`).join('')}
+      ${action('Epic dispatches','epics','compass','','small-action')}</div>
       <div class="journal-list folio-grid">${commissions}${Object.entries(trails).filter(([realm])=>journalScope==='all'||(journalScope==='active'?state.trails[realm]>0&&state.trails[realm]<5:realm===state.realm)).map(([realm,trail])=>{
         const stage=state.trails[realm]??0;
         return `<article class="journal-entry folio-story"><span class="story-mark">${atlas[realm].name} · ${stage}/5</span><div><strong>${trail.title}</strong><p>${trail.directions[stage]??'Completed · '+trail.reward}</p></div></article>`;
@@ -540,7 +576,8 @@ export function createUI(root, state, actions, hasSave) {
       for(const id of Object.keys(state.petClub.offspring)) entries.push([id,currentFriend(state,id)]);
     }
     const roster=entries.filter(([id,spec])=>
-      friendFilter==='all'||(friendFilter==='new'?spec.reefIcon||Object.hasOwn(friendHabitats,id):friendFilter==='local'?spec.place===regions[regionKey]?.name:state.companions.includes(id))
+      friendFilter==='all'||(friendFilter==='new'?spec.reefIcon||Object.hasOwn(friendHabitats,id)||Object.hasOwn(routeFriendHomes,id):
+        friendFilter==='local'?spec.place===regions[regionKey]?.name:state.companions.includes(id))
     );
     const active=currentFriend(state,state.active);
     return `<div class="folio-feature field-guide-feature">
@@ -554,6 +591,7 @@ export function createUI(root, state, actions, hasSave) {
       const spec=currentFriend(state,id);
       const befriended=state.companions.includes(id),missing=state.bounties.abducted?.pet===id;
       const away=state.townLife.trip?.pet===id;
+      const trailHome=routeFriendHomes[id];
       const level=befriended?petProgress(state,id):null;
       return `<article class="companion-card folio-friend" style="--fur:${spec.color};--accent:${spec.accent}">
         <div class="friend-plate">${friendPortrait(id,'specimen')}${befriended?`<span class="friend-attached">${icon(missing?'pin':'heart',14)}</span>`:''}</div>
@@ -563,7 +601,8 @@ export function createUI(root, state, actions, hasSave) {
         <div class="friend-location-actions">${canTrackFriend(state,id)?action(state.trackingFriend===id?'Stop tracking':missing?'Track rescue':'Track habitat',
           state.trackingFriend===id?'clear-friend-track':'track-friend:'+id,missing?'heart':'pin',
           'aria-label="'+(state.trackingFriend===id?'Stop tracking ':missing?'Track rescue for ':'Track habitat for ')+spec.name+'" aria-pressed="'+(state.trackingFriend===id)+'"','friend-habitat-button'):''}
-        ${!befriended&&Object.hasOwn(friendHabitats,id)?action('Visit '+spec.place,'visit-friend:'+id,'map','','small-action'):''}</div>
+        ${!befriended&&(trailHome||Object.hasOwn(friendHabitats,id))?action('Visit '+spec.place,'visit-friend:'+id,'map',
+          trailHome&&!state.discoveries.includes(trailHome)?'disabled title="Discover this map to unlock fast travel"':'','small-action'):''}</div>
         ${level?`<div class="friend-xp"><span>Level ${level.level}</span>${level.next?
           `<progress value="${level.current}" max="${level.next}" aria-label="XP to next level"></progress><small>${level.current}/${level.next} XP</small>`:'<small>Max level</small>'}</div>`:''}
         ${friendStage(state,id)>0?`<small>Stage ${friendStage(state,id)+1} · ${species[id].name} line</small>`:''}
@@ -583,18 +622,23 @@ export function createUI(root, state, actions, hasSave) {
     const points=chartPins;
     const stamp={valley:'pin',coast:'compass',woods:'trees',frost:'mountain',
       mesa:'sun',delta:'sprout',sky:'rainbow',hogwarts:'sparkles'};
-    const ordered=Object.keys(atlas);
+    const ordered=Object.keys(surfaceGeography).filter(isWorldChartRealm);
     const placeEntries=id=>Object.entries(regions).filter(([,r])=>(r.realm??homeland)===id);
     return `<div class="world-chart" aria-label="World chart">
       <canvas id="worldchart" width="1040" height="620" aria-hidden="true"></canvas>
       ${mapItemRoute(journey,tracking)}
       ${Object.entries(points).map(([id,[x,y]])=>`<button data-action="inspect-map:${id}" aria-label="View map of ${atlas[id].name}"
+        ${isSoutheast(id)?'class="southeast-chart-pin"':''}
         ${state.realm===id?'aria-current="location"':''} style="--wx:${x}%;--wy:${y}%;--realm:${atlas[id].colors?.[0]??'#c8bf94'}">
-        ${icon(stamp[id]??'compass',16)}<span>${atlas[id].name}</span></button>`).join('')}</div>${routeKey}
+        ${icon(stamp[id]??'compass',16)}<span>${atlas[id].name}</span></button>`).join('')}
+      <button type="button" class="tides-map-handoff" data-action="open-tides-atlas" aria-label="Open ${tidesName} atlas"
+        title="${tidesName} atlas" style="--wx:${chartHandoff[0]}%;--wy:${chartHandoff[1]}%">
+        <span>Island atlas</span>${icon('arrow-right',18)}</button>
+      </div>${routeKey}
       <p class="map-travel-note">Visit a place to unlock fast travel on the map.</p>
       <div class="atlas-quick-links">${mapTravel(atlas.hogwarts.entry,'Visit Hogwarts','small-action')}
         ${mapTravel(atlas.sky.entry,'Visit the floating islands','small-action')}</div>
-      <div class="atlas-index"><h3>All ${Object.keys(regions).length} places</h3>
+      <div class="atlas-index"><h3>World regions</h3>
         ${ordered.map(id=>{
           const entries=placeEntries(id);
           return `<details><summary><strong>${atlas[id].name}</strong><span>${entries.length} ${entries.length===1?'place':'places'}</span></summary>
@@ -602,13 +646,26 @@ export function createUI(root, state, actions, hasSave) {
         }).join('')}</div>`;
   }
 
+  let routeDistrict=null,routeFocus=null;
+  function showTidesDistrict(district,focus=null){
+    routeDistrict=district;routeFocus=focus;
+    overlay.querySelector('.panel-body').scrollTop=0;
+    drawPanel();
+    const node=focus&&overlay.querySelector(`[data-tides-node="${focus}"]`);
+    if(node){
+      node.scrollIntoView({block:'nearest',inline:'center'});
+      node.focus({preventScroll:true});
+    }else overlay.querySelector('.tides-atlas-tools button')?.focus({preventScroll:true});
+  }
+
   function map() {
-    const tabs=`<div class="tab-row map-tabs">${[['world','World atlas'],['local','Local map'],['progress','Region progress']].map(([id,label])=>
+    const tabs=`<div class="tab-row map-tabs">${[['world','World atlas'],['local','Local map'],['southeast',tidesName],['progress','Region progress']].map(([id,label])=>
       `<button data-action="map-tab:${id}" aria-pressed="${mapTab===id}">${label}</button>`).join('')}</div>`;
     if(mapTab==='progress') return tabs+regionProgressPanel(state,progressRealm,regionKey);
     const tracking=trackingSelection(state);
     const journey=tracking?actions.trackingJourney():null;
     const tools=mapTrackingCard(tracking,journey);
+    if(mapTab==='southeast') return tabs+tools+tidesAtlasPanel(state,routeDistrict,routeFocus,journey?.legs);
     const routeKey=journey?.points?`<span class="map-route-key">${icon('sparkles',14)} Rainbow trail nearby · Dotted route onward</span>`:'';
     if(mapTab==='world') return tabs+tools+worldChart(journey,routeKey,tracking);
     const local=localPlaces(mapRealm);
@@ -648,7 +705,9 @@ export function createUI(root, state, actions, hasSave) {
         }).join(''):''}
       </div>
       <div class="map-legend"><i></i> You <i></i> Quest giver <span>${journey?.points?routeKey:'Dashed lines mark trails'}</span></div>
-      ${mapPlace||mapRealm==='hogwarts'?`<ul class="map-features">${mapFeatures(mapRealm,mapPlace).map(label=>`<li>${label}</li>`).join('')}</ul>`:''}
+      ${mapPlace||mapRealm==='hogwarts'||isSoutheast(mapRealm)?`<ul class="map-features">${mapFeatures(mapRealm,mapPlace).map(label=>`<li>${label}</li>`).join('')}</ul>`:''}
+      ${southeastTrails(mapRealm).length?`<div class="map-regions">${southeastTrails(mapRealm).map(({destination})=>
+        action('Map of '+atlas[destination.realm].name,'inspect-map:'+destination.realm,'compass','','small-action')).join('')}</div>`:''}
       ${portals.length?`<ul class="map-features aerie-map-key">${portals.map(portal=>
         `<li>${icon('rainbow',15)} Portal to ${regions[portal.destination.place].name}</li>`).join('')}</ul>`:''}
       <p class="map-travel-note">Visit a place to unlock fast travel on the map.</p>
@@ -661,7 +720,7 @@ export function createUI(root, state, actions, hasSave) {
       ${skyStops.map(([id,r])=>`<button data-action="ferry:${id}" style="--realm:${r.color}">
         <span>${icon('pin',19)}</span><div><strong>${r.name}</strong><small>${r.note}</small></div>${icon('arrow-right',17)}</button>`).join('')}
       </div><h3>Expeditions</h3>`:''}<div class="atlas-list voyage-cards">
-      ${Object.entries(atlas).map(([id,r])=>{
+      ${Object.entries(atlas).filter(([id])=>!isSoutheast(id)).map(([id,r])=>{
         const visited=state.discoveries.filter(place=>(regions[place]?.realm??homeland)===id).length;
         const count=Object.values(regions).filter(place=>(place.realm??homeland)===id).length;
         return `<button data-action="voyage:${id}" style="--realm:${r.colors?.[0]??'#a5bb8e'}">
@@ -876,7 +935,7 @@ export function createUI(root, state, actions, hasSave) {
 
   function gearCollection(){
     const labels={clothing:'Clothing',pin:'Accessories',finish:'Premium skins'};
-    const collection=Object.entries(wardrobeStock).filter(([,item])=>!item.premium);
+    const collection=Object.entries(wardrobeStock).filter(([id,item])=>!item.premium&&(!routeItemDetails[id]||state.inventory[id]>0));
     return wardrobeSlots.map(slot=>{
       const choices=collection.filter(([id,item])=>item.slot===slot&&(slot==='clothing'||state.inventory[id]>0));
       if(!choices.length)return '';
@@ -975,6 +1034,8 @@ export function createUI(root, state, actions, hasSave) {
   }
 
   const views={...frontier.views,activities:()=>town.render(),craft:crafting,journal,stories,storyGame,companions,map,wardrobe:dressingRoom,settings,
+    epics:()=>epicPanel(state,detail?.contact,detail?.near),epicLock:()=>epicLockPanel(state,detail),
+    routeCollection:()=>routeCollectionPanel(state.realm,state),
     atlas:voyageAtlas,care:companionCare,petArena,petNursery,wildEncounter,sorting,spells:spellbook,time:timeOfDay,wizardTower};
   function refresh() {
     objective(); activeBuddy(); sound();
@@ -1005,7 +1066,7 @@ export function createUI(root, state, actions, hasSave) {
       mapTab='progress';progressRealm=state.realm;
     }else if(id==='map'&&info?.storyPlace){
       mapTab='local';mapPlace=info.storyPlace;mapRealm=regions[mapPlace].realm??homeland;
-    }else if(id==='map'&&opened!==id) {mapTab='world';mapRealm=state.realm;mapPlace=null;}
+    }else if(id==='map'&&opened!==id) {mapTab='world';mapRealm=state.realm;mapPlace=null;routeDistrict=null;routeFocus=null;}
     if(id==='homestead'){
       if(opened!==id){resetPropertyWalk(state);entryPreviews={};}
       frontier.openProperty(info?.view??info);
@@ -1069,9 +1130,10 @@ export function createUI(root, state, actions, hasSave) {
           ${action(button,command,choices?null:'arrow-right','',choices?'small-action':'primary')}</div></section>`;
       return;
     }
-    const [symbol,title,subtitle]=opened==='wildEncounter'?['paw',species[detail.id].name,'Wild encounter']:panels[opened];
+    const [symbol,title,subtitle]=opened==='wildEncounter'?['paw',species[detail.id].name,'Wild encounter']:
+      opened==='map'&&mapTab==='southeast'?['map',tidesName+' atlas',tidesMapCount+' playable maps']:panels[opened];
     const property=opened==='homestead'&&state.homestead.owned&&nearHomestead(state);
-    const folio=['craft','journal','companions','petArena','petNursery','wildEncounter','atlas','market','bounties','activities'].includes(opened);
+    const folio=['craft','journal','epics','epicLock','routeCollection','companions','petArena','petNursery','wildEncounter','atlas','market','bounties','activities'].includes(opened);
     const mode=opened==='wardrobe'
       ?{premium:'premium-wardrobe',collection:'classic-wardrobe'}[wardrobeTab]
       :opened==='map'?'map':property?'property':folio?'folio':null;
@@ -1080,6 +1142,7 @@ export function createUI(root, state, actions, hasSave) {
       <header><span class="drawer-icon">${icon(symbol,24)}</span><div><h2 id="panel-title">${title}</h2>${subtitle?`<p>${subtitle}</p>`:''}</div><button class="round close" data-action="close" aria-label="Close panel">${icon('x',21)}</button></header>
       <div class="panel-body">${views[opened]()}</div></aside>`;
     overlay.querySelector('.panel-body').scrollTop=oldScroll;
+    paintRouteArtwork(overlay);
     if(expansionOpen){
       const expansion=overlay.querySelector('.property-expansion');
       if(expansion) expansion.open=true;
@@ -1088,6 +1151,7 @@ export function createUI(root, state, actions, hasSave) {
     if(mini) paintRegion(mini,mapRealm,mapPlace,state,actions.mapHeight);
     const chart=el('worldchart');
     if(chart) paintWorldChart(chart);
+    if(opened==='map'&&mapTab==='southeast')paintTidesCharts(overlay);
     if(opened==='settings') renderSaveMessage();
     const search=el('evolution-search');
     if(search) {search.value=evolutionQuery;filterEvolutions(search);}
@@ -1133,7 +1197,7 @@ export function createUI(root, state, actions, hasSave) {
     const tip=el('build-tip');
     const stock=state.inventory[state.selected]??0;
     tip.innerHTML=`<div class="build-status">${icon('hammer',17)} <strong>Build mode</strong><button data-action="build" title="Exit build mode" aria-label="Exit build mode">${icon('x',16)}</button></div>
-      <div class="block-picker">${Object.keys(recipes).filter(id=>recipes[id].build).map((id,i)=>`<button class="${state.selected===id?'active':''}" data-action="piece:${id}" title="${items[id][0]}" aria-label="Select ${items[id][0]}">${i<9?`<kbd>${i+1}</kbd>`:''}${itemIcon(id)}<small>${state.inventory[id]??0}</small></button>`).join('')}</div>
+      <div class="block-picker">${availableBuildPieces(state,Object.keys(recipes).filter(id=>recipes[id].build)).map((id,i)=>`<button class="${state.selected===id?'active':''}" data-action="piece:${id}" title="${items[id][0]}" aria-label="Select ${items[id][0]}">${i<9?`<kbd>${i+1}</kbd>`:''}${itemIcon(id)}<small>${state.inventory[id]??0}</small></button>`).join('')}</div>
       <p>${items[state.selected][0]} · ${stock?'Aim at the ground or a block':'Craft more at the bench'} ${trackItem(state.selected)}</p>
       <div class="build-keys keyboard-label"><span>Click to place</span><span>Right-click to remove</span><span><kbd>R</kbd> Rotate</span></div>
       <div class="build-keys controller-label"><span><kbd>← →</kbd> Piece</span><span><kbd>R2</kbd> Place</span><span><kbd>L2</kbd> Remove</span><span><kbd>R1</kbd> Rotate</span><span><kbd>○</kbd> Exit</span></div>`;
@@ -1144,9 +1208,26 @@ export function createUI(root, state, actions, hasSave) {
     const button=event.target.closest('[data-action]');
     if(button) {
       const [key,id]=button.dataset.action.split(':');
-      if(key==='map-tab') {
-        if(id==='progress')progressRealm=mapRealm;
-        mapTab=id;mapRealm=state.realm;mapPlace=null;drawPanel();return;
+      if(key==='tides-news'||key==='tides-news-back'){
+        showTidesNews(key==='tides-news');return;
+      }
+      if(key==='map-tab'||key==='open-tides-atlas') {
+        const tab=key==='open-tides-atlas'?'southeast':id;
+        if(tab==='progress')progressRealm=mapRealm;
+        if(tab==='southeast'&&mapTab==='world'){routeDistrict=null;routeFocus=null;}
+        mapTab=tab;mapRealm=state.realm;mapPlace=null;overlay.querySelector('.panel-body').scrollTop=0;drawPanel();
+        if(key==='open-tides-atlas')overlay.querySelector('.tides-atlas-tools button')?.focus({preventScroll:true});
+        return;
+      }
+      if((key==='route-district'||key==='route-district-list')&&(id===burrows||Object.hasOwn(routeDistricts,id))){
+        showTidesDistrict(id);return;
+      }
+      if(key==='route-overview'){showTidesDistrict(null);return;}
+      if(key==='route-find'&&Object.hasOwn(tidesMaps,id)){
+        if(id==='starward'){
+          mapRealm=id;mapPlace=null;mapTab='local';overlay.querySelector('.panel-body').scrollTop=0;drawPanel();
+        }else showTidesDistrict(tidesMaps[id].district,id);
+        return;
       }
       if(key==='inspect-map') {mapRealm=id;mapPlace=null;mapTab='local';overlay.querySelector('.panel-body').scrollTop=0;drawPanel();return;}
       if(key==='track-destination'||key==='inspect-island'){
@@ -1232,6 +1313,10 @@ export function createUI(root, state, actions, hasSave) {
     actions.action(form.dataset.petForm,fields.map(field=>values.get(field)).join('/'));
   });
   overlay.addEventListener('input',event=>{
+    if(event.target.id==='tides-find'){
+      overlay.querySelector('.tides-results').innerHTML=tidesSearchResults(event.target.value);
+      return;
+    }
     if(event.target.id==='evolution-search'){
       evolutionQuery=event.target.value;
       filterEvolutions(event.target);
@@ -1264,6 +1349,9 @@ export function createUI(root, state, actions, hasSave) {
   root.addEventListener('change',event=>{
     if(event.target.id==='story-region-select')actions.action('story-region',event.target.value);
   });
+  root.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!welcome.hidden&&showTidesNews(false))event.preventDefault();
+  });
   el('start').addEventListener('click',actions.start);
   el('cover-audio').addEventListener('click',()=>actions.action('sound'));
   const filePicker=el('save-file-picker');
@@ -1285,6 +1373,7 @@ export function createUI(root, state, actions, hasSave) {
   sound(); objective(); activeBuddy();
   return {
     get opened(){return opened;},
+    closeTidesNews:()=>showTidesNews(false),
     view:el('view'),
     setControllerMode(value){root.classList.toggle('controller-mode',value);showPromptHint();},
     pickSaveFile(){saveMessage='';renderSaveMessage();filePicker.click();},
@@ -1300,7 +1389,7 @@ export function createUI(root, state, actions, hasSave) {
       return true;
     },
     jewelFound:jewelReveal.show,clearJewelReveal:jewelReveal.clear,
-    trackingTrail(tracking,source,distance=0,needsFlight=false){
+    trackingTrail(tracking,source,distance=0,needsFlight=false,bearing=source){
       trackedMapSource=source??null;
       const panel=el('item-trail-status');
       panel.hidden=!tracking;
@@ -1311,7 +1400,7 @@ export function createUI(root, state, actions, hasSave) {
         source.realm!==state.realm?trackingRegion(source)+' · '+Math.round(distance)+' m':distance<=2?'Within reach':Math.round(distance)+' m';
       const showBearing=source?.realm&&source.kind!=='craft'&&distance>2;
       if(showBearing){
-        const start=worldPoint(state.realm,state.player.x,state.player.z),end=worldPoint(source.realm,source.x,source.z);
+        const start=worldPoint(state.realm,state.player.x,state.player.z),end=worldPoint(bearing.realm,bearing.x,bearing.z);
         const angle=Math.atan2(end.x-start.x,start.z-end.z)+state.player.yaw;
         panel.style.setProperty('--trail-turn',angle+'rad');
       }
@@ -1328,6 +1417,7 @@ export function createUI(root, state, actions, hasSave) {
     clearToasts(){el('toast-stack').replaceChildren();},
     showGame(active) {
       el('welcome').hidden=active; hud.hidden=!active;
+      showTidesNews(false,false);
       if(!active) el('start').firstElementChild.textContent='Continue roaming';
       if(active) setTimeout(()=>el('intro-hint').classList.add('faded'),20000);
     },

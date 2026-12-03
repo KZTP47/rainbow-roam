@@ -9,6 +9,9 @@ import {silvercoast,silvercoastPlaces,coastRegionAt,coastResidents,coastResource
 import {wardWorkshops} from './ward-workshops.js';
 import {wards,wardPetPoint} from './city-wards.js';
 import {clearings,trails} from './town-trails.js';
+import {southeast,southeastPlaces,southeastSpecies,southeastVillagers,southeastWildlife} from './southeast.js';
+import {routeMaps,routePlaces,routeResources} from './southeast-routes.js';
+import {routeResidents} from './route-scene-plans.js';
 
 export const homeland='valley';
 
@@ -97,18 +100,26 @@ export const atlas={
     tagline:'Spirehaven · '+w.landmark,colors:w.colors,food:'berry',material:'wood'}])),
   silverrun,
   silvercoast,
+  ...Object.fromEntries(Object.entries({...southeast,...routeMaps}).map(([id,realm])=>[id,{
+    name:realm.name,entry:realm.entry,tagline:realm.note,colors:realm.palette,height:2.18,material:'wood',food:'treat'
+  }])),
   holly:{name:'Hollybell Country',entry:'hollyworkshop',tagline:'Santa’s workshop and the year-round giftmakers',height:2.6,
     colors:['#e1eff5','#f8fbff','#a6c5dc','#be304c'],food:'treat',material:'wood'},
   hogwarts:{name:'Hogwarts',entry:'hogwarts',tagline:'Castle grounds, Great Hall and magical lessons',height:1.65,colors:['#819789','#acbc9e','#7b7e95','#efc47a']}
 };
 
-export const horizonRegions={};
-export const horizonSpecies=Object.fromEntries(Object.entries(hollyPets).map(([id,pet])=>[id,{...pet,place:'Santa’s Workshop'}]));
-export const horizonWildlife=[...hollyWildlife];
-export const horizonVillagers=[];
+export const horizonRegions={...southeastPlaces,...routePlaces};
+export const horizonSpecies={...southeastSpecies,
+  ...Object.fromEntries(Object.entries(hollyPets).map(([id,pet])=>[id,{...pet,place:'Santa’s Workshop'}]))};
+export const horizonWildlife=[...hollyWildlife,...southeastWildlife];
+export const horizonVillagers=[...southeastVillagers,...routeResidents];
 export const horizonItems=Object.fromEntries(Object.values(wardWorkshops).map(({reward:[id,name,icon]})=>[id,[name,icon]]));
 export const horizonRecipes={};
-export const horizonResources={holly:[['wood',-11,6],['petal',6,10],['berry',9,12],['crystal',-4,-18]]};
+export const horizonResources={...routeResources,holly:[['wood',-11,6],['petal',6,10],['berry',9,12],['crystal',-4,-18]]};
+for(const realm of Object.keys(southeast)){
+  horizonResources[realm]=[['wood',-5,4],['wood',-4,10],['stone',-7,1],['stone',7,4],['berry',2,5],
+    ['petal',-5,-3],['petal',3,-7],['crystal',11,4],['crystal',-5,12]];
+}
 horizonRegions.hollyworkshop={name:'Santa’s Workshop',note:'HOLLYBELL COUNTRY',realm:'holly',x:0,z:0,travel:[0,10],gate:[7,9],marker:[-12,9],color:'#edf3fb'};
 horizonVillagers.push(
   {id:'holly-fia',name:'Fia Ribbon',role:'Head giftmaker',x:-2.6,z:2.45,realm:'holly',region:'hollyworkshop',colors:['#d49c76','#c62442','#8a4538'],
@@ -290,6 +301,7 @@ horizonResources.silvercoast=coastResources;
 for(const [id,place] of Object.entries(silvercoastPlaces)) horizonRegions[id]={...place,realm:'silvercoast'};
 
 export function realmRegions(realm){
+  if(Object.hasOwn(routePlaces,realm))return [[realm,routePlaces[realm]]];
   return Object.entries(horizonRegions).filter(([,place])=>place.realm===realm);
 }
 

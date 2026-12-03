@@ -45,6 +45,7 @@
 .story-bottom .track span{font-size:.71rem}
 .friend-plate{position:relative;display:grid;place-items:center;width:100%;padding:5px;background:color-mix(in srgb,var(--fur) 35%,#faf0e0);border-radius:10px}
 .friend-plate .specimen{width:76px;height:76px;border-radius:10px;background-color:transparent}
+.friend-plate canvas[data-route-friend]{width:89px;height:89px;background:none;border:0}
 .friend-attached{position:absolute;right:6px;bottom:6px;display:grid;place-items:center;color:#773a62;background:#fff2de;border-radius:50%;width:24px;height:24px}
 .folio-friend strong{font:700 17px/1.12 Fraunces,Georgia,serif;color:var(--forest)}
 .folio-friend small{display:block;color:var(--caption);margin-top:3px;font-size:.72rem}

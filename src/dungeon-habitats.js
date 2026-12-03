@@ -11,7 +11,8 @@ const families={
   stars:['bat','Starveil Bat','Lens Wisp','The Eclipse Bat','Meteor Lens','Star Lens Gallery','#b398d7','#9dd5df',1.18],
   silk:['moth','Skein Moth','Dyelight','The Brocade Spinner','Shot-silk Spindle','Skein Loft','#ca9fbb','#bbd7a3',1.10],
   moor:['hare','Heather Jack','Foxfire','The Cairn Jumper','Heatherstone Charm','Cairn Steps','#b1a6c7','#e7be91',1.27],
-  prism:['beetle','Facet Beetle','Quartz Wisp','Crown of Facets','Faceted Geode','Crystal Seam','#a6b5e5','#efa9cf',.95]
+  prism:['beetle','Facet Beetle','Quartz Wisp','Crown of Facets','Faceted Geode','Crystal Seam','#a6b5e5','#efa9cf',.95],
+  amber:['beetle','Resin Delver','Lantern Pollen','The Resin Steward','Fossil-Ant Signet','Resin Beds','#e1b45c','#8cd5aa',1.06]
 };
 const regions={
   tide:'coast silvercoast reef bellport seabloom pearldrift shellmirror saltbanner',
@@ -23,8 +24,9 @@ const regions={
 const local={auroraglass:'ice',lanternroot:'grove',pearlfoam:'tide',sunspindle:'kiln',orchid:'grove',moonrise:'stars',mossvault:'grove',prismfault:'prism',ridge:'prism',mushroom:'grove',willow:'grove',fernbank:'fen',shell:'tide',moon:'fen',cloud:'sky',kite:'sky',heatherpost:'moor'};
 const byRealm=Object.fromEntries(Object.entries(regions).flatMap(([family,names])=>names.split(' ').map(name=>[name,family])));
 export const dungeonRelics=Object.fromEntries(Object.entries(families).map(([id,data])=>['relic-'+id,[data[4],'gem']]));
-export function dungeonHabitat(entrance){
-  const family=local[entrance.place??entrance.id]??byRealm[entrance.realm];
+export function dungeonHabitat(entrance,depth=0){
+  const family=entrance.burrow?['amber','fen','grove','silk','prism','stars'][depth%6]:
+    local[entrance.place??entrance.id]??byRealm[entrance.realm];
   const [form,hunter,wisp,boss,relic,landmark,color,trim,pace]=families[family];
   return {family,form,hunter,wisp,boss,relic,landmark,color,trim,pace};
 }

@@ -1,7 +1,9 @@
 import {premiumClothes} from './premium-clothes.js';
+import {routeCurves,routeWearables} from './route-epics.js';
 
 export const wardrobeStock = {
   ...premiumClothes,
+  ...routeWearables,
   trailCape: {name:'Kingfisher mantle', slot:'clothing', price:20, color:'#176e80', trim:'#efd47e', cut:'mantle'},
   velvetCoat: {name:'Mulberry quilt jacket', slot:'clothing', price:24, color:'#92385e', trim:'#f4bca7', cut:'jacket'},
   frostWrap: {name:'Holly courier wrap', slot:'clothing', price:22, color:'#b82c45', trim:'#fff1d2', cut:'wrap'},
@@ -62,8 +64,9 @@ for(let step=0;step<petLevelCap-1;step++){
   xpThresholds.push(xpThresholds.at(-1)+20+2*step+Math.floor(step*step/55));
 }
 
-export function levelXP(level) {
-  return xpThresholds[Math.max(0,Math.min(petLevelCap-1,Math.floor(level)-1))];
+export function levelXP(level,id) {
+  const curve=routeCurves[id]?.curve??xpThresholds;
+  return curve[Math.max(0,Math.min(petLevelCap-1,Math.floor(level)-1))];
 }
 
 export function migratePetXP(xp,stage){
@@ -78,15 +81,15 @@ export function migratePetXP(xp,stage){
 }
 
 export function petProgress(state,id) {
-  const xp=Math.min(levelXP(petLevelCap),state.petXP?.[id]??0);
+  const xp=Math.min(levelXP(petLevelCap,id),state.petXP?.[id]??0);
   let level=1;
-  while(level<petLevelCap&&levelXP(level+1)<=xp) level++;
-  return {xp,level,current:xp-levelXP(level),next:level===petLevelCap?0:levelXP(level+1)-levelXP(level)};
+  while(level<petLevelCap&&levelXP(level+1,id)<=xp) level++;
+  return {xp,level,current:xp-levelXP(level,id),next:level===petLevelCap?0:levelXP(level+1,id)-levelXP(level,id)};
 }
 
 export function awardPetXP(state,id,amount) {
   const before=petProgress(state,id);
-  const xp=Math.min(levelXP(petLevelCap),before.xp+amount);
+  const xp=Math.min(levelXP(petLevelCap,id),before.xp+amount);
   (state.petXP??={})[id]=xp;
   return {gained:xp-before.xp,level:petProgress(state,id).level,previous:before.level};
 }

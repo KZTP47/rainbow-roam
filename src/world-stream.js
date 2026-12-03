@@ -4,13 +4,16 @@ import {terrainHeight as valleyHeight,homes} from './landscape.js';
 import {horizonTerrain,populateHorizon} from './horizon-land.js';
 import {celMaterial} from './cel.js';
 import {part,branch} from './models.js';
-import {geography,oceanLevel,worldBounds,worldPoint,regionPoint,groundRealmAt} from './overworld.js';
+import {geography,surfaceGeography,oceanLevel,worldBounds,worldPoint,regionPoint,groundRealmAt} from './overworld.js';
 import {skyLight} from './daylight.js';
 import {seeded,lake,paths} from './map-data.js';
 import {townsByPlace} from './town-data.js';
+import {isSoutheast,southeastRegion} from './southeast.js';
+import {isRouteMap} from './southeast-routes.js';
 
 export function streamLandscape(scene,realm,state){
-  const terrain=Object.fromEntries(Object.keys(atlas).filter(id=>id!=='valley').map(id=>[id,horizonTerrain(id)]));
+  const terrain=new Proxy(Object.create(null),{get(cache,id){return cache[id]??=horizonTerrain(id);}});
+  const route=isRouteMap(realm);
   const base=geography[realm];
   const altitude=base.altitude??0;
   const tints=new Map();
@@ -22,12 +25,14 @@ export function streamLandscape(scene,realm,state){
   const tint=new T.Color(),warm=new T.Color('#e1be89'),waterColor=new T.Color('#689eb4');
   const rand=seeded(7920);
   const spark=new T.MeshBasicMaterial({color:'#ffe3a1',transparent:true,opacity:0,depthWrite:false,fog:false});
-  const edges=axis=>[-worldBounds-40,worldBounds+40,...Object.entries(geography).filter(([id])=>id!=='sky')
+  const edges=axis=>[-worldBounds-40,worldBounds+40,...Object.entries(surfaceGeography).filter(([id])=>id!=='sky')
     .flatMap(([,r])=>[r[axis]-r['r'+axis],r[axis]+r['r'+axis]])].sort((a,b)=>a-b);
-  const xs=edges('x'),zs=edges('z'),sand=[];
+  const xs=route?[base.x-1050,base.x+1050]:edges('x');
+  const zs=route?[base.z-1050,base.z+1050]:edges('z'),sand=[];
   for(let i=1;i<xs.length;i++) for(let j=1;j<zs.length;j++){
     const tx=xs[i-1],tz=zs[j-1],x=xs[i],z=zs[j];
-    if(x===tx||z===tz||groundRealmAt((x+tx)/2,(z+tz)/2))continue;
+    const owner=route?realm:groundRealmAt((x+tx)/2,(z+tz)/2);
+    if(x===tx||z===tz||owner&&!isSoutheast(owner))continue;
     const yy=oceanLevel-altitude;
     sand.push(tx-base.x,yy,tz-base.z,tx-base.x,yy,z-base.z,x-base.x,yy,tz-base.z,
       x-base.x,yy,tz-base.z,tx-base.x,yy,z-base.z,x-base.x,yy,z-base.z);
@@ -35,16 +40,25 @@ export function streamLandscape(scene,realm,state){
   const seaGeometry=new T.BufferGeometry();
   seaGeometry.setAttribute('position',new T.Float32BufferAttribute(sand,3));
   seaGeometry.computeVertexNormals();
-  const harborLights=valleyLights(scene,base,altitude);
+  const harborLights=route?null:valleyLights(scene,base,altitude);
   const seaMat=new T.ShaderMaterial({
-    uniforms:{clock:{value:0},night:{value:0}},side:T.DoubleSide,
+    uniforms:{clock:{value:0},night:{value:0},tropical:{value:isSoutheast(realm)?1:0},
+      neon:{value:southeastRegion(realm)?.style==='canal'?1:0}},side:T.DoubleSide,
     vertexShader:'varying vec3 p;varying float range;void main(){p=position;vec4 v=modelViewMatrix*vec4(position,1.);range=length(v.xyz);gl_Position=projectionMatrix*v;}',
-    fragmentShader:`varying vec3 p;varying float range;uniform float clock,night;
+    fragmentShader:`varying vec3 p;varying float range;uniform float clock,night,tropical,neon;
       void main(){float n=sin(p.x*.42+p.z*.27+sin(p.z*.12-clock*.9)*1.9+clock*.8);
         float spark=pow(max(0.,n),18.);
-        vec3 col=mix(vec3(.13,.37,.44),vec3(.045,.10,.18),night);
+        vec3 day=mix(vec3(.13,.37,.44),vec3(.019,.37,.47),tropical);
+        vec3 col=mix(day,vec3(.045,.10,.18),night);
         col+=spark*vec3(.048,.10,.12)*(1.-smoothstep(40.,180.,range));
-        col=mix(col,mix(vec3(.37,.52,.57),vec3(.084,.111,.17),night),smoothstep(92.,280.,range));
+        vec3 horizon=mix(vec3(.37,.52,.57),vec3(.12,.48,.60),tropical);
+        col=mix(col,mix(horizon,vec3(.084,.111,.17),night),smoothstep(92.,280.,range));
+        float ripple=sin(p.z*3.0+clock*2.7+sin(p.x*.62)*2.1)*.52+.48;
+        float stripes=pow(max(0.,sin(p.x*.75+sin(p.z*.82-clock)*.34)),14.);
+        vec3 reflection=mix(vec3(.09,.26,.80),vec3(.57,.10,.46),sin(p.x*.31)*.5+.5);
+        vec3 city=mix(vec3(.035,.105,.28),vec3(.043,.085,.20),night);
+        city+=reflection*(.05+stripes*max(0.,ripple)*.48+spark*.25)*(1.-smoothstep(42.,165.,range));
+        col=mix(col,city,neon);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`
@@ -52,7 +66,7 @@ export function streamLandscape(scene,realm,state){
   const farWater=new T.Mesh(seaGeometry,seaMat);scene.add(farWater);
   const islands=new T.Group();
   let skyPreview;
-  if(realm!=='sky'){
+  if(realm!=='sky'&&!route){
     const s=geography.sky;
     islands.position.set(s.x-base.x,s.altitude-altitude,s.z-base.z);
     const nearby=terrain.sky.places.filter(p=>Math.hypot(s.x+p.x-base.x,s.z+p.z-base.z)<185);
@@ -63,7 +77,7 @@ export function streamLandscape(scene,realm,state){
     return id==='valley'?valleyHeight(x,z):terrain[id].height(x,z);
   }
 
-  for(const [id,r] of Object.entries(geography)){
+  for(const [id,r] of route?[]:Object.entries(surfaceGeography)){
     if(id==='sky'||id===realm) continue;
     const relative=Math.hypot(r.x-base.x,r.z-base.z);
     if(realm!=='sky'&&relative>285)continue;
@@ -85,6 +99,7 @@ export function streamLandscape(scene,realm,state){
     }
     geo.setAttribute('color',new T.BufferAttribute(colors,3));geo.computeVertexNormals();
     const ground=new T.Mesh(geo,celMaterial('#fff',{vertexColors:true}));group.add(ground);
+    if(isSoutheast(id))continue;
     for(const [,place] of realmRegions(id)){
       for(let j=0;j<6;j++){
         const a=rand()*Math.PI*2,d=5+rand()*14;
@@ -135,7 +150,7 @@ export function streamLandscape(scene,realm,state){
       seaMat.uniforms.clock.value=elapsed;skyPreview?.update(elapsed);
       const night=skyLight(time).night;
       spark.opacity=night*.99;seaMat.uniforms.night.value=night;
-      harborLights.uniforms.night.value=night;
+      if(harborLights) harborLights.uniforms.night.value=night;
       for(const lamp of lamps) lamp.visible=night>.03;
     },
     groundHeight(x,z){

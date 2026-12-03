@@ -44,6 +44,18 @@
 .map-drawer .world-chart button span {
   overflow-wrap:normal;
 }
+@media (min-width:781px) {
+  .map-drawer .world-chart button[data-action^="inspect-map:"] {
+    max-width:76px;
+    padding:4px 5px;
+    font-size:clamp(9px,.88vw,11px);
+  }
+  .map-drawer .world-chart button[data-action^="inspect-map:"] svg {display:none}
+  .map-drawer .world-chart button.southeast-chart-pin {
+    border-color:#fff8cf;
+    background:color-mix(in srgb,var(--realm) 50%,#fff5e2);
+  }
+}
 .map-drawer .world-chart button:hover,
 .map-drawer .world-chart button:focus-visible {
   background:#fffae6;
@@ -85,6 +97,11 @@
   }
 }
 @media (max-width:580px) {
+  .map-drawer .world-chart button[data-action^="inspect-map:"] {
+    width:22px;
+    min-height:22px;
+    padding:2px;
+  }
   .map-drawer .world-chart button,
   .map-drawer .regional-pin {
     display:grid;

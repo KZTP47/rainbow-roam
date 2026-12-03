@@ -1,0 +1,23 @@
+.epic-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:12px}
+.epic-card{min-width:0;padding:16px;border:1px solid #d5dacd;border-radius:14px;background:#fffaf0;color:#3b4e45}
+.epic-card h3{margin:8px 0;color:#31493b;font-size:1.12rem}
+.epic-card p,.epic-caption{margin:7px 0 11px;line-height:1.45}
+.epic-mark,.epic-destination{display:flex;align-items:center;gap:6px;color:#416c63}
+.epic-mark{font-size:.77rem;font-weight:800;text-transform:uppercase;letter-spacing:.045em}
+.epic-rewards{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.epic-rewards span{display:inline-flex;align-items:center;gap:5px;border:1px solid #ded5e3;border-radius:8px;padding:3px 6px;background:#f4eef6;font-size:.81rem}
+.epic-rewards canvas{width:26px;height:26px;flex-shrink:0}
+.epic-rune-clue{padding:12px 15px 12px 32px;border-radius:10px;background:#edf1e8;line-height:1.55}
+.epic-lock-progress,.epic-rune-buttons{display:flex;flex-wrap:wrap;gap:7px;margin:13px 0}
+.epic-lock-progress span{display:grid;place-items:center;min-width:2.9rem;min-height:2.25rem;padding:3px 7px;border:1px solid #cfccdf;border-radius:8px;background:#f0e9fb;color:#514066}
+.epic-collection-name{margin:0 0 11px;color:#31493b}
+.epic-collection-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.epic-item-card{display:grid;grid-template-columns:108px minmax(0,1fr);align-items:center;gap:13px;padding:12px 13px;background:#fffbf2}
+.epic-item-plate{display:grid;place-items:center;overflow:hidden;border:1px solid color-mix(in srgb,var(--item-colour) 24%,#efe2c9);
+  border-radius:12px;min-height:110px;background:radial-gradient(ellipse at 42% 34%,#fffbef 12%,color-mix(in srgb,var(--item-trim) 20%,#f2eee0) 78%)}
+.epic-item-plate canvas{display:block;width:106px;height:106px}
+.epic-item-caption h3{margin:3px 0 5px;font-size:1.04rem;line-height:1.23}
+.epic-item-caption p{font-size:.86rem;margin:0}
+.epic-item-role,.epic-item-owned{color:#576c60;font-size:.73rem;font-weight:700}
+.epic-item-owned{display:block;margin-top:8px;color:#365e56}
+@media(max-width:645px){.epic-collection-grid{grid-template-columns:1fr}}

@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {celMaterial,inkSilhouette} from './cel.js';
 import {addEvolutionShape} from './evolution-model.js';
+import {routeItemDetails} from './route-epics.js';
+import {routeCreature} from './route-creature-model.js';
 
 const palette = new Map();
 const sphere = new T.SphereGeometry(1, 16, 12);
@@ -86,6 +88,7 @@ function decorateChristmasPet({head,model},style){
 }
 
 export function creature(spec) {
+  if(spec.route)return routeCreature(spec,part,branch);
   const group = new T.Group();
   const model = new T.Group();
   group.add(model);
@@ -515,7 +518,33 @@ export function animate(model,t,moving) {
 export function buildPiece(type) {
   const g=new T.Group();
   const box=(color,x,y,z,sx,sy,sz)=>part(g,'cube',color,x,y,z,sx,sy,sz);
-  if(type==='plank') {
+  const regional=routeItemDetails[type];
+  if(regional?.role==='furniture'){
+    const {cut,color,trim}=regional;
+    if(cut==='stool'||cut==='table'){
+      const top=cut==='stool'?.48:.76;
+      for(const x of [-.40,.40])for(const z of [-.31,.31])box(trim,x,top*.47,z,.11,top*.98,.11);
+      box(color,0,top,0,1.08,.13,.86);
+      part(g,'diamond',trim,0,top+.070,0,.20,.012,.20);
+    }else if(cut==='lantern'){
+      box(color,0,.10,0,.57,.20,.53);
+      box(trim,0,.42,0,.15,.65,.15);
+      part(g,'diamond',material(color,{emissive:trim,emissiveIntensity:.62}),0,.93,0,.23,.26,.23);
+      part(g,'cone',trim,0,1.19,0,.35,.29,.35);
+    }else if(cut==='cabinet'){
+      box(color,0,.54,0,.92,1.09,.49);
+      for(const x of [-.237,.237]){
+        box(trim,x,.56,.257,.445,.866,.06);
+        box(color,x,.56,.294,.36,.78,.031);
+        part(g,'sphere',trim,x*.32,.56,.32,.046,.046,.033);
+      }
+    }else{
+      box(color,0,.14,0,.92,.28,.69);
+      box(trim,0,.38,-.04,.74,.46,.17);
+      part(g,'diamond',color,0,.78,-.02,.36,.43,.105,0,.2);
+      part(g,'diamond',trim,0,.79,.07,.17,.24,.055,0,.2);
+    }
+  }else if(type==='plank') {
     for(let i=0;i<4;i++) box(['#b77b51','#ce9562','#d6a374','#c0875b'][i],0,.146+i*.3,0,1.18,.286,1.18);
   } else if(type==='brick') {
     box('#a2a2b1',0,.6,0,1.19,1.2,1.19);

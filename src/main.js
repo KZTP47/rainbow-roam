@@ -31,6 +31,8 @@ import {atlas,homeland,houses,spells} from './horizons.js';
 import {loadGame,saveGame,readSaveFile,downloadSave} from './save-files.js';
 import {currentFriend,evolveFriend} from './evolutions.js';
 import {breedPet,catchWildPet,playPetTurn,startPetBattle,startWildPetBattle} from './pet-club.js';
+import {acceptEpic,availableBuildPieces,epicContacts,epicGather,epicProgress,epicQuests,epicRune,epicSurvey,epicTalk,
+  isRouteKeepsake,routeCollections,routeFriendHomes,routeItemDetails} from './route-epics.js';
 import {home,currencies,cropFood,extensions,workHomestead,propertyArea,propertyArrival,nearHomestead,wizardTowerPoint} from './homestead.js';
 import {makeHomestead} from './homestead-art.js';
 import {marketAtPlace,transact} from './market.js';
@@ -45,11 +47,12 @@ import {wards,wardPetPoint} from './city-wards.js';
 import {createTrailGames,friendHabitats} from './town-trails.js';
 import {answerRoomActivity} from './regional-interiors.js';
 import {dungeonEntrances,enterDungeon} from './dungeons.js';
+import {isSoutheast} from './southeast.js';
 
 const loaded=loadGame();
 const state=loaded??newGame();
 const app=document.querySelector('#app');
-const audio=makeAudio(()=>state.sound);
+const audio=makeAudio(()=>state.sound,()=>({realm:state.realm,dungeon:state.dungeons.active}));
 const buildTypes=Object.keys(recipes).filter(id=>recipes[id].build);
 const currentRegion={id:'village'};
 let season=christmasDate();
@@ -229,12 +232,12 @@ function mountWorld() {
   return mounted;
 }
 
-function travel(id,allowUndiscovered=false,arrival=null) {
+function travel(id,allowUndiscovered=false,arrival=null,heading=null) {
   const destination=regions[id];
   if(!destination||(!allowUndiscovered&&!state.discoveries.includes(id))) return;
   const realm=destination.realm??homeland;
   const [x,z]=arrival??travelPoints[id]??destination.travel;
-  const yaw=destination.yaw??0;
+  const yaw=heading??destination.yaw??0;
   const previousTransit=state.transit;
   const previousRide=state.riding;
   state.transit=null;state.riding=null;
@@ -278,6 +281,11 @@ function menu(id, detail) {
   world?.setPaused(Boolean(id));
 }
 function refresh() {
+  const tracked=routeItemDetails[state.trackingItem];
+  if(tracked&&tracked.role!=='material'&&state.inventory[state.trackingItem]>0){
+    state.trackingItem=null;
+    world?.syncTracking();
+  }
   ui.refresh();
   if(state.riding!==state.active) state.riding=null;
   if(building) ui.renderBuild(true,false);
@@ -332,6 +340,8 @@ function bond(id) {
   const trust=(state.bonds[id]??0)+1; state.bonds[id]=trust;
   if(trust>=spec.trust) {
     state.companions.push(id);state.active=id;
+    rewardRouteFriend(id,'ornament');
+    rewardRouteFriend(id,'trophy');
     if(state.trackingFriend===id) clearTracking();
     ui.toast(spec.name+' joined you!','Choose who roams with you in the Field Guide.','paw');
     audio.play('success');
@@ -341,6 +351,13 @@ function bond(id) {
   }
   refresh();
 }
+function rewardRouteFriend(id,role){
+  const item=routeCollections[routeFriendHomes[id]]?.[role];
+  if(!item||state.inventory[item]>0)return;
+  gain(item,1);
+  ui.toast(items[item][0],role==='trophy'?'Spoils from a wild battle':'A gift from your new friend',items[item][1]);
+}
+const nearEpic=()=>world?.nearNpc(epicContacts[state.realm]?.id);
 function talk(id) {
   const npc=villagers.find(v=>v.id===id);
   if(!npc) {
@@ -348,6 +365,10 @@ function talk(id) {
     if(citizen){
       audio.play('talk');menu('dialog',{npc:citizen,text:citizen.intro,button:'See you soon',command:'close'});
     }
+    return;
+  }
+  if(npc.epic){
+    if(world?.nearNpc(id)){audio.play('talk');menu('epics',{contact:npc.realm,near:true});}
     return;
   }
   const trail=storyStep(state);
@@ -397,7 +418,10 @@ function playWildTurn(move) {
   const playback={hp,rivalHP,step:null};
   const steps=[];
   if(!playPetTurn(state,petBattle,move,steps)) return;
-  if(petBattle.result==='won') persist();
+  if(petBattle.result==='won'){
+    rewardRouteFriend(petBattle.rival,'trophy');
+    persist();
+  }
   wildTurn=true;
   world.playWildArenaTurn(steps,step=>{
     playback.step=step;
@@ -444,6 +468,10 @@ function interact(challenge=false) {
     const {place,x,z}=target.portal.destination;
     travel(place,true,[x,z+1.63]);
   }
+  else if(target.kind==='southeast-trail'){
+    const {realm,arrival,yaw}=target.trail.destination;
+    travel(atlas[realm].entry,true,arrival,yaw);
+  }
   else if(target.kind==='loot'){
     const dropped=world.collectLoot(target.id);
     if(!dropped) return;
@@ -469,13 +497,16 @@ function interact(challenge=false) {
   else if(target.kind==='homestead') menu('homestead',propertyView()??'house');
   else if(target.kind==='survey') {
     state.stamp[target.id]=true;
-    ui.toast('Field note recorded',regions[target.id].name,'book');
+    const dispatched=epicSurvey(state,target.id);
+    const place=regions[target.id];
+    ui.toast(dispatched?'Epic field note recorded':place.sight?.name??'Field note recorded',place.sight?.note??place.name,'book');
     audio.play('gather');refresh();
   } else {
     if(state.harvested[target.key]>Date.now()) return;
     state.harvested[target.key]=Date.now()+80000;
     const quantity=(target.id==='wood'||target.id==='berry'?3:2)+takeBlessing(state,'forage');
     gain(target.id,quantity);
+    epicGather(state,target.id);
     ui.toast('Gathered '+items[target.id][0].toLowerCase(),'×'+quantity+' added to your satchel',items[target.id][1]);
     audio.play('gather');refresh();
   }
@@ -814,6 +845,7 @@ function action(type,id) {
     case 'wild-catch':
       if(active&&ui.opened==='wildEncounter'&&!wildTurn&&ownsGameWindow()&&catchWildPet(state,species,petBattle)){
         const {name}=species[petBattle.rival];
+        rewardRouteFriend(petBattle.rival,'ornament');
         menu(null);
         world.syncTracking();
         ui.toast(name+' joined your Friends!','Find your new companion in the Field Guide.','paw');
@@ -821,6 +853,34 @@ function action(type,id) {
         refresh();
       }
       return;
+    case 'epics':
+      menu('epics',nearEpic()?{contact:state.realm,near:true}:null);return;
+    case 'route-collection':
+      menu('routeCollection');return;
+    case 'epic-accept':
+      if(ui.opened==='epics'&&nearEpic()&&acceptEpic(state,id)){audio.play('talk');refresh();}
+      return;
+    case 'epic-talk':
+      if(ui.opened==='epics'&&nearEpic()){
+        const event=epicTalk(state,id);
+        if(event==='complete'){ui.toast('Epic Quest complete',epicQuests[id].title,'sparkles');audio.play('success');}
+        if(event)refresh();
+      }
+      return;
+    case 'epic-lock':
+      if(ui.opened==='epics'&&nearEpic()&&epicQuests[id]){
+        const {step}=epicProgress(state,epicQuests[id]);
+        if(step?.kind==='puzzle'&&step.realm===state.realm)menu('epicLock',id);
+      }
+      return;
+    case 'epic-rune':{
+      if(ui.opened!=='epicLock'||!nearEpic())return;
+      const [quest,rune]=id.split('/');
+      const result=epicRune(state,quest,rune);
+      if(result==='solved'){menu('epics',{contact:state.realm,near:true});audio.play('success');}
+      if(result)refresh();
+      return;
+    }
     case 'pet-pair': {
       if(!active||ui.opened!=='petNursery'||!ownsGameWindow()) return;
       const [first,second]=id.split('/');
@@ -838,9 +898,11 @@ function action(type,id) {
       }
       return;
     case 'visit-friend':
-      if(active&&ui.opened==='companions'&&Object.hasOwn(friendHabitats,id)){
-        const place=friendHabitats[id],habitat=regions[place];
-        const arrival=wards[habitat.realm]?[wardPetPoint[0]+.7,wardPetPoint[1]+1]:place==='village'?[-3.5,5.7]:[habitat.x+1,habitat.z+1];
+      if(active&&ui.opened==='companions'&&(Object.hasOwn(friendHabitats,id)||Object.hasOwn(routeFriendHomes,id))){
+        const place=routeFriendHomes[id]??friendHabitats[id],habitat=regions[place];
+        if(isSoutheast(habitat.realm)&&!state.discoveries.includes(place))return;
+        const arrival=routeFriendHomes[id]?habitat.travel:wards[habitat.realm]?[wardPetPoint[0]+.7,wardPetPoint[1]+1]:
+          place==='village'?[-3.5,5.7]:[habitat.x+1,habitat.z+1];
         travel(place,true,arrival);
       }
       return;
@@ -919,6 +981,7 @@ function action(type,id) {
       state.look={...defaultLook};world.updateOutfit();refresh();return;
     case 'track-item':{
       if(!Object.hasOwn(items,id)||!world) return;
+      if(routeItemDetails[id]&&routeItemDetails[id].role!=='material'&&state.inventory[id]>0)return;
       if(building) toggleBuild();
       state.trackingItem=id;state.trackingQuest=null;state.trackingFriend=null;
       const source=world.syncTracking();
@@ -1001,7 +1064,7 @@ function action(type,id) {
       return;
     }
     case 'voyage':
-      if(ui.opened==='atlas'&&Object.hasOwn(atlas,id)) travel(atlas[id].entry,true);
+      if(ui.opened==='atlas'&&Object.hasOwn(atlas,id)&&!isSoutheast(id)) travel(atlas[id].entry,true);
       return;
     case 'ferry':
       if(ui.opened==='atlas'&&state.realm==='sky'&&regions[id]?.realm==='sky') travel(id,true);
@@ -1016,6 +1079,7 @@ function action(type,id) {
       return;
     case 'import-save':ui.pickSaveFile();return;
     case 'buy-stock':case 'sell-stock':{
+      if(type==='sell-stock'&&isRouteKeepsake(id))return;
       const buying=type==='buy-stock',trade=transact(state,buying?'buy':'sell',id,ui.marketPlace());
       if(!trade) return;
       ui.toast(buying?'Purchased '+trade.name:'Sold '+trade.name,trade.price+' '+currencies[trade.currency].name,'bag');
@@ -1157,7 +1221,10 @@ watchGamepad(input=>{
     else controller.navigate(controller.layer,input);
     return;
   }
-  if(!active) {controller.navigate(document.querySelector('#welcome'),input);return;}
+  if(!active) {
+    if(pressed(padButton.circle)&&ui.closeTidesNews())return;
+    controller.navigate(document.querySelector('#welcome'),input);return;
+  }
 
   if(dungeonInput) {
     const panel=dungeonInput.panel();
@@ -1188,7 +1255,10 @@ watchGamepad(input=>{
   if(building){
     if(pressed(padButton.circle)) {toggleBuild();return;}
     const step=Number(Boolean(pressed(padButton.right)))-Number(Boolean(pressed(padButton.left)));
-    if(step) selectPiece(buildTypes[(buildTypes.indexOf(state.selected)+step+buildTypes.length)%buildTypes.length]);
+    if(step){
+      const options=availableBuildPieces(state,buildTypes);
+      selectPiece(options[(options.indexOf(state.selected)+step+options.length)%options.length]);
+    }
     if(pressed(padButton.r1)) world.rotate();
     if(pressed(padButton.r2)) world.tryBlock(false);
     if(pressed(padButton.l2)) world.tryBlock(true);
@@ -1242,7 +1312,7 @@ window.addEventListener('keydown',e=>{
   else if(key==='r'&&building) world.rotate();
   else if(key==='r'&&state.riding) action('ride-current');
   else if(key===' '){e.preventDefault();world.jump();}
-  else if(building&&/^[1-9]$/.test(key)) selectPiece(buildTypes[Number(key)-1]);
+  else if(building&&/^[1-9]$/.test(key)) selectPiece(availableBuildPieces(state,buildTypes)[Number(key)-1]);
   else if(!building&&/^[1-4]$/.test(key)) action('quick-slot',['attack','bow','dodge','potion'][Number(key)-1]);
 });
 window.addEventListener('keyup',e=>{
