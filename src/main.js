@@ -35,7 +35,7 @@ import {home,currencies,cropFood,extensions,workHomestead,propertyArea,propertyA
 import {makeHomestead} from './homestead-art.js';
 import {marketAtPlace,transact} from './market.js';
 import {trackingDistance} from './item-tracking.js';
-import {trackingSelection} from './quest-tracking.js';
+import {canTrackFriend,trackingSelection} from './quest-tracking.js';
 import {townServices,townServiceAt} from './town-data.js';
 import {caches,kitchen,markTownVisit,takeBlessing,townLifeAction} from './town-life.js';
 import {ownsGameWindow,onGameWindowClose} from './game-window.js';
@@ -332,6 +332,7 @@ function bond(id) {
   const trust=(state.bonds[id]??0)+1; state.bonds[id]=trust;
   if(trust>=spec.trust) {
     state.companions.push(id);state.active=id;
+    if(state.trackingFriend===id) clearTracking();
     ui.toast(spec.name+' joined you!','Choose who roams with you in the Field Guide.','paw');
     audio.play('success');
   } else {
@@ -686,8 +687,8 @@ function showTracking(source){
 }
 
 function clearTracking(){
-  state.trackingItem=null;state.trackingQuest=null;
-  world?.syncTracking();showTracking(null);
+  state.trackingItem=null;state.trackingQuest=null;state.trackingFriend=null;
+  showTracking(world?.syncTracking());
 }
 
 function advanceTrail(token,type){
@@ -919,7 +920,7 @@ function action(type,id) {
     case 'track-item':{
       if(!Object.hasOwn(items,id)||!world) return;
       if(building) toggleBuild();
-      state.trackingItem=id;state.trackingQuest=null;
+      state.trackingItem=id;state.trackingQuest=null;state.trackingFriend=null;
       const source=world.syncTracking();
       if(source?.kind==='bounty'&&state.bounties.target!==source.id) world.combat('track',source.id);
       showTracking(source);
@@ -928,10 +929,16 @@ function action(type,id) {
     case 'track-quest':{
       if(!world||!villagers.some(v=>v.id===id)||state.quests[id]==='done') return;
       if(building) toggleBuild();
-      state.trackingQuest=id;state.trackingItem=null;
+      state.trackingQuest=id;state.trackingItem=null;state.trackingFriend=null;
       showTracking(world.syncTracking());
       menu(null);ui.refresh();persist();return;
     }
+    case 'track-friend':
+      if(!world||!canTrackFriend(state,id)) return;
+      if(building) toggleBuild();
+      state.trackingFriend=id;state.trackingItem=null;state.trackingQuest=null;
+      showTracking(world.syncTracking());
+      menu(null);persist();return;
     case 'open-tracked-recipe':
       if(Object.hasOwn(recipes,id)) menu('craft',id);
       return;
@@ -940,7 +947,7 @@ function action(type,id) {
         selectPiece(id);if(!building) toggleBuild();
       }
       return;
-    case 'clear-item-track':case 'clear-quest-track':
+    case 'clear-item-track':case 'clear-quest-track':case 'clear-friend-track':
       clearTracking();ui.refresh();persist();return;
     case 'close':{
       const view=ui.opened==='homestead'&&autoPropertyView;
@@ -1050,9 +1057,10 @@ function action(type,id) {
     }
     case 'feed-crop':feedCrop(id);return;
     case 'track-bounty':
-      world.combat('track',id);menu(null);persist();return;
-    case 'clear-bounty':
-      world.combat('untrack');ui.refresh();persist();return;
+      if(world.combat('track',id)){clearTracking();menu(null);persist();}
+      return;
+    case 'clear-bounty':case 'clear-bounty-track':
+      world.combat('untrack');showTracking(world.syncTracking());ui.refresh();persist();return;
     case 'save': {
       const saved=persist();
       if(saved==='browser') ui.toast('Progress saved','You can come back anytime.','cloud-check');

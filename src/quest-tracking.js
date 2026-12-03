@@ -1,6 +1,12 @@
 import {items,recipes,regions,species,villagers,wildlife,questReady} from './content.js';
 import {homeland,spells} from './horizons.js';
 import {closest,findItemTarget} from './item-tracking.js';
+import {findBanditCamp} from './map-placement.js';
+import {BANDITS} from './combat.js';
+import {dungeonEntrances} from './dungeons.js';
+import {cavePoints} from './adventure-doors.js';
+import {christmasDate,christmasPetDays} from './christmas.js';
+import {santaStops} from './christmas-stops.js';
 
 const people=new Map(villagers.map(npc=>[npc.id,npc]));
 const creatures=new Map(wildlife.map(([id,x,z,,realm=homeland])=>[id,{realm,x,z}]));
@@ -9,7 +15,45 @@ export function trackingSelection(state){
   const quest=people.get(state.trackingQuest);
   if(quest&&state.quests[quest.id]!=='done') return {id:quest.id,kind:'quest',title:quest.quest};
   const id=state.trackingItem;
-  return Object.hasOwn(items,id)?{id,kind:'item',title:items[id][0]}:null;
+  if(Object.hasOwn(items,id)) return {id,kind:'item',title:items[id][0]};
+  const friend=state.trackingFriend;
+  if(canTrackFriend(state,friend)) return {id:friend,kind:'friend',title:species[friend]?.name??'Missing friend'};
+  const bounty=BANDITS.find(wanted=>wanted.id===state.bounties.target);
+  return bounty?{id:bounty.id,kind:'bounty',title:bounty.name}:null;
+}
+
+export function canTrackFriend(state,id){
+  if(typeof id!=='string') return false;
+  if(state.bounties.abducted?.pet===id) return true;
+  return !state.companions.includes(id)&&(creatures.has(id)||species[id]?.reefIcon||
+    (Object.hasOwn(christmasPetDays,id)&&christmasDate().active));
+}
+
+export function findFriendTarget(state,id,{creature,santa,camp}={}){
+  if(!canTrackFriend(state,id)) return null;
+  const name=species[id]?.name??'your friend';
+  const missing=state.bounties.abducted;
+  if(missing?.pet===id){
+    const site=camp?camp(missing):findBanditCamp(missing.realm,missing);
+    return site?{id,kind:'creature',realm:missing.realm,...site,label:'Rescue '+name+' from the bandit camp'}:null;
+  }
+  const habitat=creatures.get(id);
+  if(habitat) return {id,kind:'creature',...habitat,...creature?.(id),label:'Find '+name};
+  if(species[id]?.reefIcon){
+    const cave=dungeonEntrances.find(entrance=>entrance.place==='corsairCove');
+    const [x,z]=cavePoints(cave,0,1.42);
+    return {id,kind:'creature',realm:cave.realm,x,z,label:'Find '+name+' in '+species[id].place,
+      note:'Dive inside '+cave.name+' as a mermaid'};
+  }
+  const stop=closest(state,santaStops.map(stop=>({...stop,...santa?.(stop.id)})));
+  return stop?{...stop,id,kind:'creature',label:'Visit Santa for '+name+' · December '+christmasPetDays[id]}:null;
+}
+
+export function findBountyTarget(id,camp){
+  const wanted=BANDITS.find(bounty=>bounty.id===id);
+  if(!wanted) return null;
+  const site=camp?camp(wanted):findBanditCamp(wanted.realm,wanted);
+  return site?{id,kind:'bounty',realm:wanted.realm,...site,label:wanted.name+'’s camp outside town'}:null;
 }
 
 export function findQuestTarget(state,id,{resources=null,resident,creature}={}){

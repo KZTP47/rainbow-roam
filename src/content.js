@@ -133,7 +133,7 @@ export function newGame() {
     companions:[], petCurve:petCurveVersion, petXP:{}, styleSpoils:{}, riding:null, stories:{}, evolutions:{}, petClub:newPetClub(), jewelry:[], christmas:{}, active:null, quests:{poppy:'active'}, crafted:{}, placed:{}, blocks:[],
     wallet:{coins:30,badges:0},homestead:newHomestead(),loot:[],townLife:newTownLife(),bounties:{target:null,captured:{},abducted:null,raidClock:0},
     spirehaven:{dials:{},aligned:false},roomActivities:{},trails:{},dungeons:newDungeons(),health:5,
-    discoveries:['village'], harvested:{}, selected:'plank', trackingItem:null, trackingQuest:null, sound:true, time:8
+    discoveries:['village'], harvested:{}, selected:'plank', trackingItem:null, trackingQuest:null, trackingFriend:null, sound:true, time:8
   };
 }
 
