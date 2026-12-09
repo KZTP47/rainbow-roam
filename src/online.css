@@ -4,6 +4,14 @@
 .online-fields label {display:grid;gap:3px;min-width:0;font-size:.83rem;font-weight:750}
 .online-fields input,.online-fields select {width:100%;min-width:0;padding:7px 8px;border:1px solid #b7ad97;border-radius:7px;background:#fffdf7;color:#35453e;font:inherit}
 .online-actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.online-world-code {display:grid;gap:9px;padding:14px;border:1px solid #95ab8d;border-radius:12px;background:#edf2e1}
+.online-world-code h3 {font-size:1.15rem;color:#354b36}
+.online-world-code-row {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.online-world-code-row code {min-width:0;max-width:100%;padding:8px 10px;border:1px solid #b5c3a6;border-radius:8px;background:#fffdf7;color:#273d2b;font-size:.95rem;font-weight:700;overflow-wrap:anywhere;user-select:all}
+.online-world-code p {font-size:.875rem}
+.online-copy-status:empty {display:none}
+.online-world-code [data-online-copy-fallback] {display:grid;gap:4px;font-size:.875rem}
+.online-world-code [data-online-copy-fallback] input {width:100%;min-width:0;padding:7px;border:1px solid #b5c3a6;border-radius:7px;background:#fffdf7;font:inherit}
 .online-roster {display:grid;gap:6px}
 .online-roster:empty {display:none}
 .online-entry .small-action,.online-panel>.small-action {justify-self:start}

@@ -3,6 +3,7 @@ const button=(text,action,style='small-action')=>`<button type="button" class="$
 
 export function onlinePanel(room,{items,stock,tradable,initialCode=''}){
   const connected=room.phase==='online';
+  const hosting=connected&&room.role==='host';
   const friends=room.peers.filter(peer=>peer.role!=='invader');
   const label=room.role==='host'?'Hosting your world':room.role==='guest'?'Visiting a world':room.role==='invader'?'Invasion':'Play with friends';
   const itemName=id=>items[id]?.[0]??id;
@@ -12,18 +13,25 @@ export function onlinePanel(room,{items,stock,tradable,initialCode=''}){
   const option=id=>`<option value="${escape(id)}">${escape(itemName(id))}</option>`;
   return `<div class="online-panel">
     <strong>${label}</strong>
-    ${room.status?`<p class="muted" role="status">${escape(room.status)}</p>`:''}
+    ${room.status&&!hosting?`<p class="muted" role="status">${escape(room.status)}</p>`:''}
     ${room.phase==='offline'?`<form class="online-fields" data-online-form="connect">
       <label>Traveler name<input name="name" maxlength="24" autocomplete="nickname" placeholder="Traveler"></label>
       <button class="primary" type="submit" value="host">Host my world</button>
-      <small>Anyone with your world code can attempt an invasion while you host.</small>
+      <small>Your world code appears here once you start hosting. Anyone with the code can attempt an invasion while you host.</small>
       <label>World code or invite link<input name="code" maxlength="320" spellcheck="false" value="${escape(initialCode)}"></label>
       <div class="online-actions"><button class="primary" type="submit" value="join">Request to join</button>
         <button class="small-action online-invade" type="submit" value="invade">Invade world</button></div>
     </form>`:!connected?button('Cancel connection','online-leave'):`
-      ${room.role==='host'?`<div class="online-fields"><label>World code<input readonly value="${escape(room.id)}" data-world-code></label>
-        <div class="online-actions">${button('Copy world code','online-code')}${button('Copy invite link','online-invite')}</div>
-        <small>Invites let one friend join directly. Join requests appear below.</small></div>`:''}
+      ${hosting?`<section class="online-world-code" aria-labelledby="online-world-code-title">
+        <h3 id="online-world-code-title">Your world code</h3>
+        <div class="online-world-code-row"><code data-world-code>${escape(room.id)}</code>
+          ${button('Copy world code','online-code','primary')}</div>
+        <p>Share this code so friends can request to join. Anyone with it can also attempt an invasion while you host.</p>
+        <div class="online-actions">${button('Copy invite link','online-invite')}
+          <small>A one-use link lets one friend join directly.</small></div>
+        <p class="online-copy-status" data-online-copy-status role="status"></p>
+        <label data-online-copy-fallback hidden>Text to copy<input readonly spellcheck="false"></label>
+      </section>`:''}
       ${room.requests.map(request=>`<section class="online-entry"><strong>${escape(request.name)} wants to join</strong>
         <div class="online-actions">${button('Accept','online-accept:'+request.id)}${button('Decline','online-deny:'+request.id)}</div></section>`).join('')}
       <div class="online-roster">${room.peers.map(peer=>`<section class="online-entry"><strong>${escape(peer.name)}</strong>
