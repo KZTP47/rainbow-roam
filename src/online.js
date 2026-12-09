@@ -1,6 +1,6 @@
 import {createPeerTransport} from './online-transport.js';
 
-const protocol=1;
+const protocol=2;
 const maxFriends=3;
 const meleeDistance=2.7;
 const bowDistance=13;
@@ -42,9 +42,11 @@ export function cleanOnlineFrame(raw,validPlace,cleanLook){
 export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   const links=new Map(),requests=new Map(),invites=new Map(),trades=new Map(),reservations=new Set();
   const cooldowns=new Map(),duelHealth=new Map();
+  const duelOffers=new Map(),duels=new Map();
   let role=null,phase='offline',localName='Traveler',hostId=null,followId=null,connectionTimer=0,worldSync=null;
   let roster=[],status='',session=0,lastWorld='',lastSync=0,initiation=null,lastNotified='',lastSend=0;
   let incomingTrade=null,tradeBusy=false,tradeConsent=null,tradeHost=null;
+  let incomingDuel=null,duel=null,challengePending=false;
   const displayId=()=>transport.id;
   const selfFrame=()=>cleanOnlineFrame(game.frame(),game.validPlace,game.cleanLook);
   const localPlayer=()=>({...selfFrame(),id:displayId(),name:localName,role});
@@ -80,7 +82,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
       role,phase,status,id:displayId(),hostId,following:followId,
       peers:participants().filter(peer=>peer.id!==displayId()),
       requests:[...requests.values()].map(({id,name})=>({id,name})),
-      trade:incomingTrade,tradeBusy,copy:game.hasVisit()
+      trade:incomingTrade,tradeBusy,copy:game.hasVisit(),incomingDuel,duel,challengePending
     };
   }
   function participants(){
@@ -105,6 +107,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     if(followId===id) followId=null;
     if(link?.role==='invader')duelHealth.clear();
     abortTradesWith(id);
+    for(const offer of duelOffers.values())if(offer.from===id||offer.to===id)endDuelOffer(offer,'The player left.');
+    finishDuel(duels.get(id),'The player left.');
     if(link?.role) info(link.name+' left the world');
     broadcastPeers();
     update();
@@ -116,6 +120,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     links.clear();requests.clear();invites.clear();duelHealth.clear();cooldowns.clear();
     for(const trade of trades.values())if(trade.stage!=='commit') finishTrade(trade,false);
     trades.clear();reservations.clear();roster=[];incomingTrade=null;tradeBusy=false;tradeConsent=null;tradeHost=null;
+    for(const offer of duelOffers.values())clearTimeout(offer.timer);
+    duelOffers.clear();duels.clear();duel=null;incomingDuel=null;challengePending=false;
     worldSync=null;lastWorld='';lastNotified='';lastSend=0;lastSync=0;
     transport.stop();
     if(visiting) game.continueOffline();
@@ -232,6 +238,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
         if(link.role==='guest'&&samePlace(selfFrame(),link.frame))game.remoteAttack({...link.frame,id},packet.kind);
       }else if(packet.type==='pvp'&&attackKind(packet.kind)){
         playerAttack(id,packet.target,packet.kind);
+      }else if(packet.type.startsWith('duel-')&&link.role==='guest'){
+        duelInput(id,packet);
       }else if(packet.type==='leave'){
         transport.disconnect(id);
       }else if(packet.type.startsWith('trade-')&&link.role==='guest'){
@@ -284,6 +292,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
       game.reward(packet.id,packet.kind);
     }else if(packet.type==='invasion-end'&&role==='invader'){
       send(hostId,'leave');closeLocal(packet.won?'Invasion won. Your reward was saved.':'You were defeated. Your world visit is now offline.');
+    }else if(packet.type.startsWith('duel-')&&role==='guest'){
+      handleDuelNotice(packet);
     }else if(packet.type.startsWith('trade-')&&role==='guest'){
       handleLocalTrade(packet);
     }
@@ -302,6 +312,10 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     if(now-lastSend<95)return;
     lastSend=now;
     if(role==='host'){
+      for(const match of new Set(duels.values())){
+        const [first,second]=match.players.map(id=>participants().find(peer=>peer.id===id));
+        if(!samePlace(first,second))finishDuel(match,'The players are on different maps.');
+      }
       for(const [id,link] of links){
         if(!link.role&&now-link.received>50000)transport.disconnect(id);
       }
@@ -327,16 +341,19 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   }
 
   function hostile(first,second){return first&&second&&first.role!==second.role&&(first.role==='invader'||second.role==='invader');}
-  function pvpTarget(){
+  function pvpTarget(id=null){
     if(phase!=='online')return null;
     const local=localPlayer();
-    return peers().filter(peer=>hostile(local,peer)&&samePlace(local,peer)&&distance(local,peer)<=bowDistance)
-      .sort((a,b)=>distance(local,a)-distance(local,b))[0]??null;
+    const target=peers().filter(peer=>(!id||id===peer.id)&&(peer.id===duel?.opponent||hostile(local,peer))&&
+      samePlace(local,peer)&&distance(local,peer)<=bowDistance)
+      .sort((a,b)=>distance(local,a)-distance(local,b))[0];
+    return target&&target.id===duel?.opponent?{...target,health:duel.opponentHealth,sparring:true}:target??null;
   }
-  function pvpAttack(kind){
+  function pvpAttack(kind,id=null){
     if(!attackKind(kind))return false;
-    const other=pvpTarget();
+    const other=pvpTarget(id);
     if(!other)return false;
+    if(id&&kind!=='bow'&&distance(selfFrame(),other)>meleeDistance)return false;
     if(role==='host')playerAttack(displayId(),other.id,kind);
     else send(hostId,'pvp',{target:other.id,kind});
     return true;
@@ -346,16 +363,24 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     const attacker=players.find(peer=>peer.id===attackerId);
     const target=players.find(peer=>peer.id===targetId);
     const range=kind==='bow'?bowDistance:meleeDistance;
-    if(!hostile(attacker,target)||!samePlace(attacker,target)||distance(attacker,target)>range||
+    const duelMatch=duels.get(attackerId);
+    const sparring=duelMatch&&duels.get(targetId)===duelMatch;
+    if(attackerId===targetId||(!sparring&&!hostile(attacker,target))||!samePlace(attacker,target)||distance(attacker,target)>range||
         !attacker.grounded||!target.grounded||attacker.transit||target.transit||
         !game.canFight(attacker,target))return;
     const now=Date.now();
     if((cooldowns.get(attackerId)??0)>now)return;
     cooldowns.set(attackerId,now+(kind==='bow'?900:560));
     if(target.dodging)return;
-    const health=duelHealth.get(targetId)??target.health;
+    const health=sparring?duelMatch.health.get(targetId):duelHealth.get(targetId)??target.health;
     const damage=Math.min(health,(kind==='bow'?.85:1.26)*(target.guard?.35:1));
     if(damage<=0)return;
+    if(sparring){
+      duelMatch.health.set(targetId,Math.max(0,health-damage));
+      if(health-damage<=.001)finishDuel(duelMatch,attacker.name+' won the duel.');
+      else publishDuel(duelMatch,'duel-health');
+      return;
+    }
     duelHealth.set(targetId,Math.max(0,health-damage));
     if(targetId===displayId())game.takeDamage(damage,'pvp');
     else send(targetId,'damage',{amount:damage,source:'pvp'});
@@ -382,6 +407,98 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     const receipt=transactionId();
     for(const peer of new Set(contributors))if(links.get(peer)?.role==='guest')
       send(peer,'reward',{id:receipt,kind:'co-op'});
+  }
+
+  function duelTo(id,packet){
+    if(id===displayId())handleDuelNotice(packet);
+    else transport.send(id,packet);
+  }
+  function requestDuel(target){
+    if(phase!=='online'||role==='invader'||challengePending||incomingDuel||duel)return;
+    challengePending=true;
+    const packet={type:'duel-request',target};
+    if(role==='host')duelInput(displayId(),packet);
+    else if(!transport.send(hostId,packet))handleDuelNotice({type:'duel-ended',reason:'The connection closed.'});
+    update();
+  }
+  function respondToDuel(accept){
+    if(!incomingDuel)return;
+    const packet={type:'duel-answer',id:incomingDuel.id,accept};
+    incomingDuel=null;
+    if(role==='host')duelInput(displayId(),packet);
+    else transport.send(hostId,packet);
+    update();
+  }
+  function stopDuel(){
+    if(!duel)return;
+    const packet={type:'duel-stop',id:duel.id};
+    if(role==='host')duelInput(displayId(),packet);
+    else transport.send(hostId,packet);
+  }
+  function readyDuel(from,to){
+    return samePlace(from,to)&&from.id!==to.id&&from.role!=='invader'&&to.role!=='invader'&&
+      from.grounded&&to.grounded&&!from.transit&&!to.transit&&distance(from,to)<=7&&game.canFight(from,to);
+  }
+  function duelInput(id,packet){
+    if(packet.type==='duel-stop'){
+      const match=duels.get(id);
+      if(match?.id===packet.id)finishDuel(match,'A player ended the duel.');
+      return;
+    }
+    if(packet.type==='duel-request'){
+      const players=participants();
+      const from=players.find(peer=>peer.id===id),to=players.find(peer=>peer.id===packet.target);
+      const busy=[...duelOffers.values()].some(offer=>[offer.from,offer.to].some(peer=>peer===id||peer===packet.target));
+      if(!readyDuel(from,to)||duels.has(id)||duels.has(packet.target)||busy){
+        duelTo(id,{type:'duel-ended',reason:'Move closer to an available friend to challenge them.'});return;
+      }
+      const offer={id:transactionId(),from:id,to:to.id};
+      offer.timer=setTimeout(()=>endDuelOffer(offer,'The challenge expired.'),30000);
+      duelOffers.set(offer.id,offer);
+      duelTo(to.id,{type:'duel-offer',id:offer.id,from:id,name:from.name});
+      return;
+    }
+    const offer=duelOffers.get(packet.id);
+    if(packet.type!=='duel-answer'||offer?.to!==id)return;
+    if(packet.accept!==true){endDuelOffer(offer,'The challenge was declined.');return;}
+    const players=participants();
+    const pair=[offer.from,offer.to].map(peer=>players.find(player=>player.id===peer));
+    if(!readyDuel(...pair)){endDuelOffer(offer,'The players moved out of range.');return;}
+    clearTimeout(offer.timer);duelOffers.delete(offer.id);
+    const match={id:offer.id,players:[offer.from,offer.to],health:new Map(pair.map(player=>[player.id,5]))};
+    for(const peer of match.players)duels.set(peer,match);
+    publishDuel(match,'duel-start');
+  }
+  function endDuelOffer(offer,reason){
+    clearTimeout(offer.timer);duelOffers.delete(offer.id);
+    for(const peer of [offer.from,offer.to])duelTo(peer,{type:'duel-ended',reason});
+  }
+  function publishDuel(match,type){
+    for(const id of match.players){
+      const opponent=match.players.find(peer=>peer!==id);
+      duelTo(id,{type,id:match.id,opponent,health:match.health.get(id),opponentHealth:match.health.get(opponent)});
+    }
+  }
+  function finishDuel(match,reason){
+    if(!match)return;
+    for(const id of match.players)duels.delete(id);
+    for(const id of match.players)duelTo(id,{type:'duel-ended',id:match.id,reason});
+  }
+  function handleDuelNotice(packet){
+    if(packet.type==='duel-offer'&&token(packet.id)&&token(packet.from)){
+      incomingDuel={id:packet.id,from:packet.from,name:nameOf(packet.name)};
+      info(incomingDuel.name+' challenged you','Accept in Online or right-click their avatar.');
+    }else if((packet.type==='duel-start'||(packet.type==='duel-health'&&duel?.id===packet.id))&&
+      token(packet.id)&&token(packet.opponent)&&between(packet.health,0,5)&&between(packet.opponentHealth,0,5)){
+      duel={id:packet.id,opponent:packet.opponent,health:packet.health,opponentHealth:packet.opponentHealth};
+      challengePending=false;incomingDuel=null;
+      if(packet.type==='duel-health')return;
+      info('Duel started','Use your normal combat controls.');
+    }else if(packet.type==='duel-ended'){
+      duel=null;incomingDuel=null;challengePending=false;
+      info('Duel ended',typeof packet.reason==='string'?packet.reason.slice(0,140):'');
+    }
+    update();
   }
 
   function offerOkay(offer){
@@ -482,6 +599,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   return {
     describe,host,join,leave,invite:invitation,approve:id=>admit(id),deny,tick,follow,
     propose:proposed,approveTrade,isRemote,peers,pvpTarget,pvpAttack,hitPeer,encounterWon,
+    requestDuel,respondToDuel,stopDuel,duelLife:()=>duel?.health,
     pvpInRange:()=>Boolean(pvpTarget()),following:()=>followId,role:()=>role,
     attack:kind=>isRemote()&&role==='guest'&&send(hostId,'attack',{kind}),
     shutdown:()=>closeLocal('')

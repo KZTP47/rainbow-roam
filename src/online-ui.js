@@ -1,7 +1,7 @@
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const button=(text,action,style='small-action')=>`<button type="button" class="${style}" data-action="${escape(action)}">${escape(text)}</button>`;
 
-export function onlinePanel(room,{items,stock,tradable,initialCode=''}){
+export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=null}){
   const connected=room.phase==='online';
   const hosting=connected&&room.role==='host';
   const friends=room.peers.filter(peer=>peer.role!=='invader');
@@ -22,6 +22,7 @@ export function onlinePanel(room,{items,stock,tradable,initialCode=''}){
       <div class="online-actions"><button class="primary" type="submit" value="join">Request to join</button>
         <button class="small-action online-invade" type="submit" value="invade">Invade world</button></div>
     </form>`:!connected?button('Cancel connection','online-leave'):`
+      <small>${room.role==='invader'?'Right-click a player in the world to attack.':'Right-click a player in the world to trade, challenge them to a duel, or follow them.'}</small>
       ${hosting?`<section class="online-world-code" aria-labelledby="online-world-code-title">
         <h3 id="online-world-code-title">Your world code</h3>
         <div class="online-world-code-row"><code data-world-code>${escape(room.id)}</code>
@@ -37,19 +38,74 @@ export function onlinePanel(room,{items,stock,tradable,initialCode=''}){
       <div class="online-roster">${room.peers.map(peer=>`<section class="online-entry"><strong>${escape(peer.name)}</strong>
         <small>${peer.role==='invader'?'Invader':peer.role==='host'?'Host':'Guest'}</small>
         ${peer.role!=='invader'&&room.role!=='invader'?button(room.following===peer.id?'Stop following':'Follow','online-follow:'+peer.id):''}</section>`).join('')}</div>
+      ${room.incomingDuel?`<section class="online-entry"><strong>Duel challenge from ${escape(room.incomingDuel.name)}</strong>
+        <div class="online-actions">${button('Accept duel','online-duel-accept')}${button('Decline duel','online-duel-decline')}</div></section>`
+        :room.duel?button('End duel','online-duel-stop'):room.challengePending?'<p role="status">Waiting for the duel reply…</p>':''}
       ${tradeChoice?`<section class="online-entry"><strong>Trade with ${escape(tradeChoice.name)}</strong>
         <p>They offer ${tradeChoice.giveCount} × ${escape(itemName(tradeChoice.give))} for ${tradeChoice.wantCount} × ${escape(itemName(tradeChoice.want))}.</p>
         <div class="online-actions">${button('Accept trade','online-trade-accept')}${button('Decline trade','online-trade-decline')}</div></section>`
         :room.tradeBusy?'<p role="status">Waiting for trade confirmation…</p>':friends.length&&owned.length&&room.role!=='invader'?`
         <form class="online-fields" data-online-form="trade"><strong>Trade items</strong>
-          <label>Trade with<select name="peer">${friends.map(peer=>`<option value="${escape(peer.id)}">${escape(peer.name)}</option>`).join('')}</select></label>
+          <label>Trade with<select name="peer">${friends.map(peer=>`<option value="${escape(peer.id)}"${peer.id===tradePeer?' selected':''}>${escape(peer.name)}</option>`).join('')}</select></label>
           <div class="online-trade-fields"><label>Offer<select name="give">${owned.map(option).join('')}</select></label>
             <label>Quantity<input name="giveCount" type="number" min="1" max="99" value="1" required></label>
             <label>Request<select name="want">${wanted.map(option).join('')}</select></label>
             <label>Quantity<input name="wantCount" type="number" min="1" max="99" value="1" required></label></div>
           <button class="primary" type="submit">Send trade offer</button>
-        </form>`:''}
+        </form>`:tradePeer?'<p role="status">You have no tradeable items in your bag.</p>':''}
       ${button('Continue offline','online-leave')}`}
     ${room.copy&&room.phase==='offline'?button('Return to my original world','online-return'):''}
   </div>`;
+}
+
+export function createPlayerMenu(root,select){
+  const popup=document.createElement('div');
+  popup.className='online-player-menu';
+  popup.setAttribute('role','menu');
+  popup.hidden=true;
+  root.appendChild(popup);
+  let player=null;
+  function close(){
+    popup.hidden=true;player=null;
+  }
+  function open(peer,actions,x,y){
+    if(!actions.length)return false;
+    player=peer;
+    popup.setAttribute('aria-label','Actions for '+peer.name);
+    const title=document.createElement('strong');
+    title.textContent=peer.name;
+    popup.replaceChildren(title,...actions.map(([verb,label])=>{
+      const option=document.createElement('button');
+      option.type='button';option.dataset.playerCommand=verb;
+      option.setAttribute('role','menuitem');option.textContent=label;
+      return option;
+    }));
+    popup.hidden=false;
+    popup.style.left=Math.max(8,Math.min(x,innerWidth-popup.offsetWidth-8))+'px';
+    popup.style.top=Math.max(8,Math.min(y,innerHeight-popup.offsetHeight-8))+'px';
+    popup.querySelector('button').focus({preventScroll:true});
+    return true;
+  }
+  popup.addEventListener('click',event=>{
+    const option=event.target.closest('button');
+    if(!option||!player)return;
+    const id=player.id;
+    close();
+    select(option.dataset.playerCommand,id);
+  });
+  window.addEventListener('pointerdown',event=>{if(!popup.hidden&&!popup.contains(event.target))close();},true);
+  window.addEventListener('resize',close);
+  window.addEventListener('keydown',event=>{
+    if(popup.hidden)return;
+    const keys=['ArrowDown','ArrowUp','Home','End','Escape','Tab'];
+    if(!keys.includes(event.key))return;
+    if(event.key==='Tab'){close();return;}
+    event.preventDefault();event.stopImmediatePropagation();
+    if(event.key==='Escape'){close();return;}
+    const buttons=[...popup.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);
+    const focused=event.key==='Home'?0:event.key==='End'?buttons.length-1:
+      (index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length;
+    buttons[focused]?.focus({preventScroll:true});
+  },true);
+  return {open,close,selected:()=>player?.id};
 }

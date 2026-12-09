@@ -18,7 +18,7 @@ import './controller.css';
 import './christmas.css';
 import './online.css';
 import {createOnlineWorld,parseRoomCode} from './online.js';
-import {onlinePanel} from './online-ui.js';
+import {createPlayerMenu,onlinePanel} from './online-ui.js';
 import {christmasDate,christmasPetDays,christmasTreats,claimChristmasGift} from './christmas.js';
 import {awardJewel,toggleWornJewel} from './jewelry.js';
 import {jewelShortcut} from './jewel-ui.js';
@@ -81,7 +81,8 @@ const ui=createUI(app,state,{start,action,mapHeight:(realm,x,z)=>world?.mapHeigh
   walkRenderer:()=>world?.renderer,propertyPreview:view=>world?.propertyPreview(view),
   furniturePicture:gift=>world?.furniturePicture(gift),
   trackingJourney:()=>world?.trackingJourney(),southeastWork:()=>world?.southeastWork(),activityContext,importFile,
-  onlineView:()=>onlinePanel(online.describe(),{items,stock:state.inventory,tradable:onlineTradable,initialCode:initialRoom}),
+  onlineView:detail=>onlinePanel(online.describe(),{items,stock:state.inventory,tradable:onlineTradable,
+    initialCode:initialRoom,tradePeer:detail?.tradePeer}),
   onlineSubmit},Boolean(loaded));
 const controller=createControllerUI(app);
 const initialInvite=parseRoomCode(location.hash);
@@ -323,8 +324,51 @@ const online=createOnlineWorld({
   },
   finishTrade:finishOnlineTrade,hasVisit,
   notice:(title,detail)=>ui.toast(title,detail,'compass'),
-  changed(){if(ui.opened==='online')ui.refresh();}
+  changed(){
+    if(playerMenu.selected()&&!online.peers().some(peer=>peer.id===playerMenu.selected()))playerMenu.close();
+    if(ui.opened==='online')ui.refresh();
+  }
 });
+
+const playerMenu=createPlayerMenu(app,choosePlayerAction);
+
+function openPlayerMenu(id,event){
+  if(!id||ui.opened)return false;
+  const room=online.describe();
+  const peer=room.peers.find(player=>player.id===id);
+  if(!peer)return false;
+  const actions=[];
+  if(peer.role==='invader'||room.role==='invader'){
+    if(peer.role!==room.role)actions.push(['attack','Attack']);
+  }else{
+    actions.push(['trade','Trade']);
+    if(room.duel?.opponent===id)actions.push(['stop','End duel']);
+    else if(room.incomingDuel?.from===id)actions.push(['accept','Accept duel'],['decline','Decline duel']);
+    else if(!room.duel&&!room.incomingDuel&&!room.challengePending)actions.push(['challenge','Challenge to duel']);
+    actions.push(['follow',room.following===id?'Stop following':'Follow']);
+  }
+  return playerMenu.open(peer,actions,event.clientX,event.clientY);
+}
+
+function choosePlayerAction(command,id){
+  switch(command){
+    case 'trade':{
+      menu('online',{tradePeer:id});
+      const form=document.querySelector('[data-online-form="trade"]');
+      form?.scrollIntoView({block:'nearest'});
+      form?.querySelector('[name="give"]')?.focus({preventScroll:true});
+      return;
+    }
+    case 'challenge':online.requestDuel(id);return;
+    case 'accept':online.respondToDuel(true);return;
+    case 'decline':online.respondToDuel(false);return;
+    case 'stop':online.stopDuel();return;
+    case 'follow':online.follow(id);return;
+    case 'attack':
+      if(!online.pvpAttack('attack',id))ui.toast('Move closer','Get within reach to attack this player.','sword');
+      return;
+  }
+}
 
 function onlineSubmit(form,fields,verb){
   if(form.dataset.onlineForm==='connect'){
@@ -437,7 +481,7 @@ async function openDungeon(id,{atTower=false,resume=false}={}){
     if(!resume) enterDungeon(state,id,{atTower});
     if(state.dungeons.active!==id) throw new Error('Dungeon destination is unavailable.');
     const unmount=mountDungeon(host,state,{
-      online,onOnline:()=>action('online'),onlineOpen:()=>ui.opened==='online',
+      online,onOnline:()=>action('online'),onOnlinePlayer:openPlayerMenu,onlineOpen:()=>ui.opened==='online',
       save:persist,onBefriend:bond,onStory:(token)=>advanceTrail(token,'dungeon'),
       southeastOpen:()=>Boolean(ui.opened),
       onSoutheast:(life,person)=>person?talkSoutheast(life,person):showSoutheastActivity(life),
@@ -515,7 +559,7 @@ function inspectProperty(player,realm){
 
 function mountWorld() {
   const mounted=createWorld(ui.view,state,{
-    online,
+    online,onOnlinePlayer:openPlayerMenu,
     region:regionReached,cross:crossRealm,inspectProperty,trackingTrail:ui.trackingTrail,
     cacheAt(player,realm){
       const entry=caches[state.townLife.chart];
@@ -587,6 +631,7 @@ function travel(id,allowUndiscovered=false,arrival=null,heading=null) {
 }
 
 function menu(id, detail) {
+  playerMenu.close();
   world?.setPaused(true);
   controller.close();controller.reset();
   if(id!=='homestead') autoPropertyView=null;
@@ -1233,6 +1278,9 @@ function action(type,id) {
     case 'online-follow':online.follow(id);menu(null);return;
     case 'online-trade-accept':online.approveTrade(true);return;
     case 'online-trade-decline':online.approveTrade(false);return;
+    case 'online-duel-accept':online.respondToDuel(true);menu(null);return;
+    case 'online-duel-decline':online.respondToDuel(false);return;
+    case 'online-duel-stop':online.stopDuel();return;
     case 'southeast-play':case 'southeast-endgame':playSoutheast(id,type==='southeast-endgame');return;
     case 'southeast-step':answerSoutheast(id);return;
     case 'christmas-door': {

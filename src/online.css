@@ -17,5 +17,10 @@
 .online-entry .small-action,.online-panel>.small-action {justify-self:start}
 .online-trade-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(66px,5rem);gap:8px}
 .online-invade {color:#762f44}
+.online-player-menu {position:fixed;z-index:60;display:grid;min-width:172px;max-width:calc(100vw - 16px);padding:5px;border:1px solid #aeb99b;border-radius:10px;background:#fff9ed;color:#354b36;box-shadow:0 6px 20px #25342752}
+.online-player-menu[hidden] {display:none}
+.online-player-menu strong {padding:5px 9px;border-bottom:1px solid #d5c9b0;overflow-wrap:anywhere}
+.online-player-menu button {border:0;border-radius:5px;background:none;padding:6px 9px;text-align:left}
+.online-player-menu button:hover,.online-player-menu button:focus-visible {background:#e5efdb}
 .dungeon-mode #overlay:has([data-panel=online]) {z-index:44}
 @media (max-width:680px) {#field-links {max-width:calc(100% - 24px);flex-wrap:wrap}}

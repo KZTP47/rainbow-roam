@@ -1082,7 +1082,7 @@ export function createUI(root, state, actions, hasSave) {
       <p class="muted">Progress is saved in this browser.</p>`;
   }
 
-  const views={...frontier.views,online:()=>actions.onlineView(),activities:()=>town.render(),craft:crafting,journal,stories,storyGame,companions,map,wardrobe:dressingRoom,settings,
+  const views={...frontier.views,online:()=>actions.onlineView(detail),activities:()=>town.render(),craft:crafting,journal,stories,storyGame,companions,map,wardrobe:dressingRoom,settings,
     epics:()=>epicPanel(state,detail?.contact,detail?.near),epicLock:()=>epicLockPanel(state,detail),
     routeCollection:()=>routeCollectionPanel(state.realm,state),
     atlas:voyageAtlas,care:companionCare,petArena,petNursery,wildEncounter,sorting,spells:spellbook,time:timeOfDay,wizardTower};
