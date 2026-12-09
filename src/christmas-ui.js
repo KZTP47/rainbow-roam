@@ -33,10 +33,11 @@ function reward(reveal,petPortrait,furniturePortrait){
     :gift.kind==='pet'?petPortrait(gift.id,'christmas-pet-art')
     :gift.kind==='furniture'?furniturePortrait(gift):icon(giftIcon(gift),35);
   const destination=jewel?'Jewel Box':gift.kind==='pet'?'Field guide':'Satchel';
-  const message=status==='received'?'Added to your '+destination:status==='owned'?'Already in your '+destination:'Opened this December';
+  const message=status==='invitation'?'Invitation unlocked in your Field Guide':status==='received'?'Added to your '+destination:status==='owned'?'Already in your '+destination:'Opened this December';
   return `<div class="christmas-reward-icon ${jewel?'is-jewel':''}">${art}</div>
     <div><small>${types[gift.kind]} · ${message}</small><strong>${gift.count>1?gift.count+' × ':''}${gift.name}</strong>
-    ${gift.detail?`<p>${gift.detail}</p>`:''}</div>`;
+    ${gift.detail?`<p>${gift.detail}</p>`:''}
+      ${status==='invitation'?'<button type="button" class="small-action" data-action="calendar-friend-guide">View invitations</button>':''}</div>`;
 }
 
 export function christmasCalendar(state,reveal,petPortrait,furniturePortrait){

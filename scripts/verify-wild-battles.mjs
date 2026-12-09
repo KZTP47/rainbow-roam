@@ -7,6 +7,7 @@ import {preview} from 'vite';
 import {Box3,Vector3} from 'three';
 import {newGame,SAVE_KEY,species,wildlife} from '../src/content.js';
 import {breedPet,catchWildPet,playPetTurn,rivalMove,startPetBattle,startWildPetBattle} from '../src/pet-club.js';
+import {companionRequirement} from '../src/companion-capture.js';
 import {normalizeSave} from '../src/save-files.js';
 import {createWildArena} from '../src/wild-arena.js';
 
@@ -38,6 +39,18 @@ function verifyRules(){
   state.inventory.treat=2;
   const {id:offspring}=breedPet(state,species,'peach','mint');
   assert(startWildPetBattle(state,species,offspring,target));
+  const ordered=[...new Set(wildlife.map(([id])=>id))];
+  const depth=id=>{
+    let length=0;
+    for(let next=companionRequirement(state,id).prerequisite;next;next=companionRequirement(state,next).prerequisite) length++;
+    return length;
+  };
+  ordered.sort((a,b)=>depth(a)-depth(b));
+  for(const id of ordered){
+    const rule=companionRequirement(state,id);
+    if(!rule.starter&&!state.companions.includes(id))
+      state.inventory[rule.item]=(state.inventory[rule.item]??0)+rule.remaining;
+  }
   const inventory={...state.inventory},coins=state.wallet.coins;
   const defeat=startWildPetBattle(state,species,'mint',target);
   assert.equal(catchWildPet(state,species,defeat),false);
@@ -47,7 +60,7 @@ function verifyRules(){
 
   assert.deepEqual(state.inventory,inventory,'Defeat awards no stock');
   const expectedStock={...inventory};
-  for(const [wild] of wildlife){
+  for(const wild of ordered){
     if(state.companions.includes(wild)) continue;
     const bout=startWildPetBattle(state,species,'mint',wild);
     assert.equal(bout.opponent.name,species[wild].name);
@@ -60,7 +73,9 @@ function verifyRules(){
     assert.equal(bout.result,'won',wild);
     for(const [id,count] of Object.entries(bout.stock))expectedStock[id]=(expectedStock[id]??0)+count;
     assert.equal(playPetTurn(state,bout,'strike'),false);
-    assert(catchWildPet(state,species,bout));
+    const rule=companionRequirement(state,wild);
+    if(!rule.starter)expectedStock[rule.item]-=rule.remaining;
+    assert(catchWildPet(state,species,bout),wild);
     assert.equal(catchWildPet(state,species,bout),false);
     assert.equal(startWildPetBattle(state,species,'mint',wild),null);
   }
@@ -70,7 +85,7 @@ function verifyRules(){
   assert.deepEqual(state.petClub.wins,{});
   const loaded=normalizeSave(JSON.parse(JSON.stringify(state)));
   assert.deepEqual(loaded.companions.toSorted(),state.companions.toSorted());
-  assert.equal(loaded.bonds[target],species[target].trust);
+  assert.equal(loaded.bonds[target],companionRequirement(loaded,target).count);
   assert.equal(loaded.active,'peach');
 
   const arena=startPetBattle(state,'mint','clover');

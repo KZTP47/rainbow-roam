@@ -1,4 +1,5 @@
 import {awardPetXP,petProgress,receiveStock,rewardStock,wardrobeItems} from './adventure-gear.js';
+import {offerCompanion} from './companion-capture.js';
 import {awardJewel} from './jewelry.js';
 
 export const petRivals = Object.freeze({
@@ -106,9 +107,7 @@ function createBattle(state,pet,rival,opponent,wild=false) {
 
 export function catchWildPet(state,species,battle) {
   if(!battle?.wild||battle.result!=='won'||!Object.hasOwn(species,battle.rival)||state.companions.includes(battle.rival)) return false;
-  state.companions.push(battle.rival);
-  state.bonds[battle.rival]=species[battle.rival].trust;
-  return true;
+  return offerCompanion(state,battle.rival,{all:true})?.status==='joined';
 }
 
 export function rivalMove(battle) {

@@ -115,18 +115,20 @@ const namedSites=[
 ];
 
 export function routeScenePlan(map,land,clearScenery,blockers){
-  const {group,id,branchIndex,seed,side,outline,sight}=map;
+  const {group,id,branchIndex,seed,side,outline,sight,rx,rz,tier,contour}=map;
   const branch=themes[group][Math.max(0,branchIndex)];
   const [signature,secondary,cover]=branch;
   const named=namedSites.find(([rule])=>rule.test(map.name))?.[1];
-  const primary=branchIndex<0?'ribbon':signature;
+  const primary=branchIndex<0?'ribbon':named??signature;
   const related=branchIndex<0?signature:secondary;
   const sites=[],plants=[],occupied=[];
   const rand=seeded(seed);
-  const scale=()=>.77+rand()*.50;
+  const compact=tier==='pocket',wide=tier==='grounds';
+  const scale=()=>(compact?.58:.76)+rand()*(wide?.63:.45);
   const contact=epicContacts[id];
   const preserve=[...routeResources[id].map(([,x,z])=>[x,z,1.30]),
-    [-9,10,2.4],[9,13,2.4],[0,5,1.8],[5.9,-2.5,2.2],[contact.x,contact.z,1.75]];
+    [-9,10,2.4],[9,13,2.4],[0,5,1.8],[5.9,-2.5,2.2],[contact.x,contact.z,1.75],
+    [0,2,7.4],[0,-7.2,3.8]];
   const apart=(x,z,r)=>[...blockers,...preserve,...occupied].every(([px,pz,w,d])=>
     d?Math.abs(x-px)>w+r||Math.abs(z-pz)>d+r:Math.hypot(x-px,z-pz)>w+r);
   const free=(x,z,r)=>land.walkable(x,z)&&land.road(x,z)>r+1.55&&
@@ -143,12 +145,12 @@ export function routeScenePlan(map,land,clearScenery,blockers){
     return true;
   }
   // Place visible groups near the field note before filling the wider district plot.
-  const front=[primary,named??related,related,primary,named??related];
+  const front=compact?[primary,related]:[primary,related,related,primary,named??related];
   for(let n=0;n<front.length;n++){
     const kind=front[n];
     for(let i=0;i<60;i++){
       const a=i*2.399963+(n-2)*.74+side*.44;
-      const r=6.9+i*.19+(n%2)*2.1;
+      const r=(compact?5.8:6.9)+i*.19+(n%2)*2.1;
       const x=sight.x+Math.sin(a)*r,z=sight.z-Math.cos(a)*r*.77;
       if(place(kind,x,z,scale(),siteWidths[kind],true))break;
     }
@@ -161,23 +163,23 @@ export function routeScenePlan(map,land,clearScenery,blockers){
     }
   }
   // Offset rings, courts, alternating banks, and diagonals produce different sightlines.
-  for(let i=0;i<210&&sites.length<15;i++){
+  for(let i=0;i<230&&sites.length<(compact?6:15);i++){
     const a=rand()*Math.PI*2;
-    const r=14+rand()*26;
-    const x=Math.sin(a)*r+(outline===2?side*5:0);
-    const z=Math.cos(a)*r*(outline===4?.72:1)+(outline===1?5:0);
+    const r=.32+rand()*.49;
+    const x=Math.sin(a)*r*rx+(outline===2?side*5:0);
+    const z=Math.cos(a)*r*rz*(contour==='inlet'?.76:1)+(outline===1?5:0);
     const kind=[primary,related,related,named??primary,habitat[group]][i%5];
     place(kind,x,z,scale(),siteWidths[kind]??canopyWidth[kind],Boolean(siteWidths[kind]));
   }
   const native=habitat[group];
-  for(let i=0;i<280&&sites.length<35;i++){
-    const a=rand()*Math.PI*2,r=14+rand()*33;
-    const x=Math.sin(a)*r,z=Math.cos(a)*r;
+  for(let i=0;i<300&&sites.length<(compact?12:wide?39:28);i++){
+    const a=rand()*Math.PI*2,r=.35+rand()*.53;
+    const x=Math.sin(a)*r*rx,z=Math.cos(a)*r*rz;
     place(native,x,z,.64+rand()*.57,canopyWidth[native],false);
   }
   // Low foreground cover is deliberately finer and near the path, outside its walking lane.
-  for(let i=0;i<420&&plants.length<112;i++){
-    const a=rand()*Math.PI*2,r=6+rand()*38,x=Math.sin(a)*r,z=Math.cos(a)*r;
+  for(let i=0;i<480&&plants.length<(compact?59:wide?122:92);i++){
+    const a=rand()*Math.PI*2,r=.16+rand()*.74,x=Math.sin(a)*r*rx,z=Math.cos(a)*r*rz;
     const near=land.road(x,z);
     if(near>15&&i%3!==0||!free(x,z,.80))continue;
     plants.push({x,y:land.height(x,z),z,yaw:a,s:.60+rand()*.77,phase:rand()*Math.PI*2});
@@ -185,7 +187,7 @@ export function routeScenePlan(map,land,clearScenery,blockers){
   const forage=[];
   const items=forageTypes[cover];
   for(const {x,z} of plants){
-    if(land.road(x,z)>9.7||forage.some(([,u,v])=>Math.hypot(x-u,z-v)<5.2))continue;
+    if(land.road(x,z)>9.7||forage.some(([,u,v])=>Math.hypot(x-u,z-v)<(compact?3.4:5.2)))continue;
     forage.push([items[forage.length%items.length],x,z]);
     if(forage.length===5)break;
   }

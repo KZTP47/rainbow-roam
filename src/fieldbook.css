@@ -168,3 +168,5 @@
   .evolution-arrow{left:33px;top:-17px;transform:rotate(90deg);width:21px;height:21px}
   .evolution-index button{gap:5px;padding:6px;font-size:.73rem}
 }
+.friend-capture {display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.wild-catch-cost {align-self:center;color:#fff4d8}

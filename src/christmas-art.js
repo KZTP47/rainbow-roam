@@ -66,12 +66,12 @@ export function christmasGiftDisplay(root){
   parcel(root,.28,0,-.17,.41,.30,.32,'#bc7b46',cream);
 }
 
-export function makeChristmasFurniture(root,id){
+export function makeChristmasFurniture(root,id,mounted=false){
   switch(id){
     case 'christmasWreath':
-      box(root,wood,0,.06,0,.55,.12,.38);
-      box(root,brass,0,.41,-.09,.067,.75,.062);
-      wreath(root,0,.74,0,.28);
+      if(!mounted) box(root,wood,0,.06,0,.55,.12,.38);
+      if(!mounted) box(root,brass,0,.41,-.09,.067,.75,.062);
+      wreath(root,0,mounted?0:.74,0,.28);
       break;
     case 'christmasRug':
       box(root,cream,0,.027,0,1.55,.053,1.02);

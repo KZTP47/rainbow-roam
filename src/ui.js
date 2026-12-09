@@ -9,7 +9,7 @@ import {fashionReferenceCard} from './fashion-reference.js';
 import {premiumClothes,premiumCollections} from './premium-clothes.js';
 import {premiumProgress,premiumRoutes} from './premium-progress.js';
 import {signalNames,storyChapters,storyIndex,storyLocked,storyStep,validPuzzleMove} from './story-trails.js';
-import {fitToRide,petProgress,wardrobeSlots,wardrobeStock} from './adventure-gear.js';
+import {ableToCarryRider,adventureQuickSlots,fitToRide,petProgress,wardrobeSlots,wardrobeStock} from './adventure-gear.js';
 import {wardWorkshops} from './ward-workshops.js';
 import {movableHotbar} from './hotbar-layout.js';
 import {icon} from './icons.js';
@@ -17,13 +17,13 @@ import {createJewelBox,createJewelReveal,jewelDialog,jewelShortcut} from './jewe
 import {paintJewels} from './jewel-art.js';
 import {christmasCalendar} from './christmas-ui.js';
 import {christmasPets,christmasPetDays,christmasTreats} from './christmas.js';
-import {items, recipes, species, villagers, regions, regionAt, canAfford, questReady} from './content.js';
+import {items, recipes, species, villagers, regions, regionAt, canAfford, recipeAvailable, questReady} from './content.js';
 import {wardrobe,supportsFacialHair} from './wardrobe.js';
 import {chartHandoff,chartPins,isWorldChartRealm,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
 import {geography,groundRealmAt,surfaceGeography,worldPoint} from './overworld.js';
 import {mapItemRoute,mapTrackingCard} from './map-item-route.js';
 import {atlas,homeland,houses,spells,realmRegions} from './horizons.js';
-import {cropFood,furnishings,nearHomestead} from './homestead.js';
+import {cropFood,furnishings,nearHomestead,propertyArea} from './homestead.js';
 import {BANDITS} from './combat.js';
 import {frontierPanels} from './frontier-panels.js';
 import {createTownPanel} from './town-life-ui.js';
@@ -35,7 +35,8 @@ import {portraitIds} from './portrait-ids.js';
 import {dungeonEntrances} from './dungeons.js';
 import {availablePets,breedingParents,petMoves,petRivals,rivalCues,rivalMove} from './pet-club.js';
 import './pet-club.css';
-import {currentFriend,evolutionColumns,evolutionIds,evolutionRequirement,friendForm,friendStage} from './evolutions.js';
+import {companionRequirement} from './companion-capture.js';
+import {currentFriend,evolutionColumns,evolutionIds,evolutionRequirement,friendForm,friendStage,displayedFriendStage} from './evolutions.js';
 import {epicPanel,epicLockPanel,collectionIcon,routeCollectionPanel} from './route-epic-ui.js';
 import {availableBuildPieces,routeFriends,routeFriendHomes,routeItemDetails} from './route-epics.js';
 import {paintRouteArtwork} from './route-collection-art.js';
@@ -78,7 +79,6 @@ const stageMoves={
 };
 const nav=[['bag','Bag','I'],['jewelry','Jewel Box',jewelShortcut.label,jewelShortcut.badge],
   ['companions','Friends','C'],['craft','Craft','K'],['journal','Journal','J'],['map','Map','M']];
-const quickSlots=[['attack','Strike','sword'],['bow','Bow','bow'],['dodge','Dodge','wind'],['potion','Heartleaf potion','heart']];
 const itemIcon=(id)=>icon(items[id][1]);
 const pictureSets={...portraitIds,wanted:BANDITS.map(b=>b.id)};
 const newFriendIds=['dewbutton','pet-frostfern','pet-emberbells','pet-starcups','silkskip','rollbud','pealfoot'];
@@ -144,6 +144,8 @@ const cover = typeof __ROAM_OFFLINE_COVER__ === 'string'
   : import.meta.env.BASE_URL + 'roam-cover.webp';
 
 import {trails,friendHabitats} from './town-trails.js';
+import {southeastLife} from './southeast-life.js';
+import {southeastGameNames} from './southeast-games.js';
 
 function logo() {
   return `<span class="brand-mark"><i></i><i></i><i></i>${icon('sparkle',13)}</span>`;
@@ -184,7 +186,7 @@ export function createUI(root, state, actions, hasSave) {
       sproutPictures.set(id,picture);
       return `<img class="art-tile pet-sprout ${extra}" src="${picture}" alt="" draggable="false">`;
     }
-    const stage=friendStage(state,id);
+    const stage=displayedFriendStage(state,id);
     return stage||Object.hasOwn(hollyPets,id)||Object.hasOwn(southeastSpecies,id)?picturedForm(id,stage,extra):portrait(id,'field',extra);
   };
   function furniturePortrait(gift){
@@ -231,8 +233,8 @@ export function createUI(root, state, actions, hasSave) {
       <div id="toast-stack" aria-live="polite"></div>
       <button id="interact" data-action="interact" hidden></button>
       <div id="adventure-hotbar" role="group" aria-label="Adventure hotbar">
-        ${quickSlots.map(([id,label,symbol],index)=>`<button type="button" data-action="quick-slot:${id}" data-quick="${id}"
-          aria-label="${label}" title="${label} (${index+1})"><kbd class="keyboard-label">${index+1}</kbd><kbd class="controller-label">${['R2','R1','○','↓'][index]}</kbd>${icon(symbol,17)}${id==='potion'?'<span data-quick-count></span>':''}</button>`).join('')}
+        ${adventureQuickSlots.map(([id,label,symbol,controllerKey],index)=>`<button type="button" data-action="quick-slot:${id}" data-quick="${id}"
+          aria-label="${label}" aria-keyshortcuts="${index+1}" title="${label} (${index+1})"${id==='ride'?' hidden':''}><kbd class="keyboard-label">${index+1}</kbd><kbd class="controller-label">${controllerKey}</kbd>${icon(symbol,17)}${id==='potion'?'<span data-quick-count></span>':''}</button>`).join('')}
       </div>
       <div id="flight-status" hidden></div>
       <div id="item-trail-status" hidden></div>
@@ -271,6 +273,11 @@ export function createUI(root, state, actions, hasSave) {
 
   const el=(id)=>root.querySelector('#'+id);
   const overlay=el('overlay'), hud=el('hud');
+  let southeastTable=null,closeSoutheastTable=null;
+  function clearSoutheastTable(){
+    closeSoutheastTable?.();
+    closeSoutheastTable=null;southeastTable=null;
+  }
   const welcome=el('welcome'),tidesNews=el('tides-news');
   function showTidesNews(open,focus=true){
     if(!open&&tidesNews.hidden)return false;
@@ -284,7 +291,7 @@ export function createUI(root, state, actions, hasSave) {
     }else if(focus)welcome.querySelector('[data-action="tides-news"]').focus({preventScroll:true});
     return true;
   }
-  const jewelBox=createJewelBox(state);
+  const jewelBox=createJewelBox(state,id=>actions.action('wear-jewel',id));
   const jewelReveal=createJewelReveal(el('jewel-reveal'));
   let opened=null, detail=null, returnFocus=null,wildPlayback=null;
   let saveMessage='',saveMessageKind='',propertyCleanup=null,entryPreviews={};
@@ -371,8 +378,8 @@ export function createUI(root, state, actions, hasSave) {
   function crafting() {
     const tabs=[['all','All recipes'],['ready','Ready to craft'],['food','Treats'],['build','Building'],['decor','Furniture']];
     const category=(id,r)=>Object.hasOwn(furnishings,id)||routeItemDetails[id]?.role==='furniture'?'decor':r.build?'build':'food';
-    const ready=Object.entries(recipes).filter(([,r])=>canAfford(state.inventory,r.cost)).length;
-    const stock=Object.entries(recipes).filter(([id,r])=>(!routeItemDetails[id]||routeItemDetails[id].realm===state.realm||
+    const ready=Object.values(recipes).filter(r=>recipeAvailable(state,r)&&canAfford(state.inventory,r.cost)).length;
+    const stock=Object.entries(recipes).filter(([id,r])=>recipeAvailable(state,r)&&(!routeItemDetails[id]||routeItemDetails[id].realm===state.realm||
       state.inventory[id]>0||Object.keys(r.cost).some(part=>routeItemDetails[part]&&state.inventory[part]>0))&&
       (craftTab==='all'||(craftTab==='ready'?canAfford(state.inventory,r.cost):craftTab===category(id,r))));
     return `<div class="folio-feature workbench-feature"><span class="feature-art" aria-hidden="true">${itemBadge('lantern')}${itemBadge('wood')}${itemBadge('treat')}</span>
@@ -494,14 +501,18 @@ export function createUI(root, state, actions, hasSave) {
   const friendTabs=[
     ['new','New friends'],['local','Nearby'],['bonded','Befriended'],['all','All creatures'],['evolutions','Evolution chart']
   ];
-  const renderFriendTabs=()=>`<div class="tab-row folio-tabs">${friendTabs.map(([id,label])=>
+  const calendarInvitations=()=>Object.keys(christmasPetDays).filter(id=>
+    !state.companions.includes(id)&&companionRequirement(state,id).invited);
+  const renderFriendTabs=()=>`<div class="tab-row folio-tabs">${[...friendTabs,
+    ...(calendarInvitations().length||friendFilter==='invitations'?[['invitations','Calendar invitations']]:[])].map(([id,label])=>
     `<button data-action="friend-filter:${id}" aria-pressed="${friendFilter===id}">${label}</button>`).join('')}</div>`;
   const orderedLineages=evolutionIds.toSorted((a,b)=>species[a].name.localeCompare(species[b].name));
 
   function evolutionChart(){
-    const id=evolutionId??state.active??(state.companions.includes('pearly')?'pearly':state.companions[0]??'pearly');
+    const id=evolutionId??[state.active,...state.companions].find(id=>evolutionIds.includes(id))??'pearly';
     const forms=[0,1,2].map(stage=>friendForm(id,stage));
-    const stage=friendStage(state,id), owned=state.companions.includes(id);
+    const stage=friendStage(state,id), shown=displayedFriendStage(state,id), owned=state.companions.includes(id);
+    const capture=companionRequirement(state,id);
     const careAvailable=owned&&state.bounties.abducted?.pet!==id&&state.townLife.trip?.pet!==id;
     const rows=orderedLineages.map(baseId=>{
       const base=species[baseId], middle=friendForm(baseId,1), final=friendForm(baseId,2);
@@ -524,8 +535,8 @@ export function createUI(root, state, actions, hasSave) {
         ${forms.map((form,index)=>{
           const req=evolutionRequirement(state,id,index);
           const obtained=owned&&index<=stage;
-          const current=owned&&index===stage;
-          const status=current?'Current form':obtained?'Unlocked':index===0?(christmasPetDays[id]?'Calendar gift':'Wild form'):req.ready?'Ready to evolve':'Locked';
+          const current=owned&&index===shown;
+          const status=current?'Displayed form':obtained?'Unlocked':index===0?(christmasPetDays[id]?'Calendar gift':'Wild form'):req.ready?'Ready to evolve':'Locked';
           const offering=req&&items[req.item][0];
           return `<li class="evolution-stage" data-stage="${index+1}" ${current?'aria-current="step"':''} style="--form-accent:${form.accent}">
             ${index?`<span class="evolution-arrow" aria-hidden="true">${icon('arrow-right',17)}</span>`:''}
@@ -533,19 +544,20 @@ export function createUI(root, state, actions, hasSave) {
             <div class="evolution-stage-copy"><small>Stage ${index+1} · ${status}</small>
               <h4${current?' tabindex="-1"':''}>${form.name}</h4><p>${form.lore}</p></div>
             <div class="evolution-requirements">
-              ${req?`<strong>From ${forms[index-1].name}</strong>
+              ${obtained?'':req?`<strong>From ${forms[index-1].name}</strong>
                 <span>${icon('sparkles',14)} Level ${req.level}${owned&&!obtained?' · '+req.petLevel+' now':''}</span>
                 <span>${icon('heart',14)} ${req.affinity} friendship${owned&&!obtained?` · ${Math.min(req.friendship,req.affinity)}/${req.affinity}`:''}</span>
                 <span>${icon(items[req.item][1],14)} Offer ${req.count} × ${offering}${owned&&!obtained?` · ${req.stock} in bag`:''}</span>
                 ${req.away&&!obtained?'<span>Wait for your friend to return.</span>':''}
                 ${owned&&index===stage+1?action('Evolve','evolve-friend:'+id+'/'+index,'sparkles',`aria-label="Evolve into ${form.name}" ${req.ready?'':'disabled'}`,'small-action evolution-button'):''}`
-                :christmasPetDays[id]?`<strong>Santa’s Christmas Calendar</strong><span>Open the December ${christmasPetDays[id]} door</span>`
-                :`<strong>Befriend in ${form.place}</strong><span>Offer ${form.trust} × ${items[form.favorite][0]}</span>`}
+                :`<strong>${capture.starter?'Starter companion':'Befriend in '+form.place}</strong>${captureInstructions(capture)}`}
+              ${obtained&&stage>0?action(current?'Displaying':'Display this form','show-friend-form:'+id+'/'+index,'eye',
+                'aria-label="Display '+form.name+'" aria-pressed="'+current+'"','small-action evolution-button'):''}
             </div>
           </li>`;
         }).join('')}
         </ol>
-        <p class="evolution-hint">Win battles to gain XP. Pet, feed, or play with your friend to raise friendship. Evolving uses the listed offering.</p>
+        <p class="evolution-hint">${owned&&stage>0?'Switching between unlocked appearances is free.':'Win battles to gain XP. Pet, feed, or play with your friend to raise friendship. Evolving uses the listed offering.'}</p>
       </section>
       <section class="evolution-browser" aria-label="Browse evolution lines">
         <ul class="evolution-index">${rows}</ul>
@@ -568,6 +580,13 @@ export function createUI(root, state, actions, hasSave) {
     if(!query&&lineage.nextElementSibling!==browser) lineage.after(browser);
   }
 
+  function captureInstructions(rule,{includeProgress=false}={}){
+    const showProgress=includeProgress&&rule.progress>0;
+    return `${rule.day&&!rule.invited?`<span>Open Santa’s December ${rule.day} door.</span>`:''}
+      <span>${rule.count} × ${items[rule.item][0]}${showProgress?' · '+rule.progress+'/'+rule.count+' trust':''}</span>
+      ${rule.prerequisite?`<span>${rule.ready?'Befriended':'Befriend first'} · ${species[rule.prerequisite].name}</span>`:''}`;
+  }
+
   function companions() {
     friendFilter??=state.companions.length?'bonded':'new';
     if(friendFilter==='evolutions') return evolutionChart();
@@ -575,7 +594,8 @@ export function createUI(root, state, actions, hasSave) {
     if(friendFilter==='all'||friendFilter==='bonded'){
       for(const id of Object.keys(state.petClub.offspring)) entries.push([id,currentFriend(state,id)]);
     }
-    const roster=entries.filter(([id,spec])=>
+    const roster=entries.filter(([id,spec])=>friendFilter==='invitations'?
+      Object.hasOwn(christmasPetDays,id)&&!state.companions.includes(id)&&companionRequirement(state,id).invited:
       friendFilter==='all'||(friendFilter==='new'?spec.reefIcon||Object.hasOwn(friendHabitats,id)||Object.hasOwn(routeFriendHomes,id):
         friendFilter==='local'?spec.place===regions[regionKey]?.name:state.companions.includes(id))
     );
@@ -593,11 +613,20 @@ export function createUI(root, state, actions, hasSave) {
       const away=state.townLife.trip?.pet===id;
       const trailHome=routeFriendHomes[id];
       const level=befriended?petProgress(state,id):null;
+      const capture=befriended?null:companionRequirement(state,id);
+      const rideControls=befriended&&ableToCarryRider(id,species)?`<div class="companion-actions">
+        ${fitToRide(state,id,species)?action(state.riding===id?'Dismount':'Ride','ride:'+id,'paw','','small-action'):''}
+        ${action(state.rideHotbar?'Remove Ride from hotbar':'Add Ride to hotbar','ride-hotbar:'+id,
+          state.rideHotbar?'x':'plus','title="Adventure hotbar · Slot 5"','small-action')}</div>`:'';
       return `<article class="companion-card folio-friend" style="--fur:${spec.color};--accent:${spec.accent}">
         <div class="friend-plate">${friendPortrait(id,'specimen')}${befriended?`<span class="friend-attached">${icon(missing?'pin':'heart',14)}</span>`:''}</div>
         <div class="friend-description"><strong>${spec.name}</strong><small>${spec.family} · ${spec.place}</small>
-        ${befriended?`<p>${spec.lore}</p>`:christmasPetDays[id]?`<p>Open Santa’s December ${christmasPetDays[id]} door.</p>`:`<p class="offering">${portrait(spec.favorite,'item','ingredient-art')}
-          Likes ${items[spec.favorite][0].toLowerCase()} · ${spec.trust} ${spec.trust===1?'offering':'offerings'} ${trackItem(spec.favorite)}</p>`}
+        ${befriended?`<p>${spec.lore}</p>`:`<div class="offering friend-capture">
+          ${capture.starter?'<strong>Petalwick starter</strong>':''}
+          ${captureInstructions(capture,{includeProgress:true})}
+          ${trackItem(capture.item)}
+          ${capture.day&&capture.invited?action('Offer '+items[capture.item][0],
+            'invite-calendar-friend:'+id,'paw',capture.ready&&capture.stock>=Math.min(1,capture.remaining)?'':'disabled','small-action'):''}</div>`}
         <div class="friend-location-actions">${canTrackFriend(state,id)?action(state.trackingFriend===id?'Stop tracking':missing?'Track rescue':'Track habitat',
           state.trackingFriend===id?'clear-friend-track':'track-friend:'+id,missing?'heart':'pin',
           'aria-label="'+(state.trackingFriend===id?'Stop tracking ':missing?'Track rescue for ':'Track habitat for ')+spec.name+'" aria-pressed="'+(state.trackingFriend===id)+'"','friend-habitat-button'):''}
@@ -605,10 +634,10 @@ export function createUI(root, state, actions, hasSave) {
           trailHome&&!state.discoveries.includes(trailHome)?'disabled title="Discover this map to unlock fast travel"':'','small-action'):''}</div>
         ${level?`<div class="friend-xp"><span>Level ${level.level}</span>${level.next?
           `<progress value="${level.current}" max="${level.next}" aria-label="XP to next level"></progress><small>${level.current}/${level.next} XP</small>`:'<small>Max level</small>'}</div>`:''}
-        ${friendStage(state,id)>0?`<small>Stage ${friendStage(state,id)+1} · ${species[id].name} line</small>`:''}
+        ${friendStage(state,id)>0?`<small>Showing stage ${displayedFriendStage(state,id)+1} · Stage ${friendStage(state,id)+1} unlocked</small>`:''}
         ${evolutionIds.includes(id)?action('Evolution line','show-lineage:'+id,'sparkles','','small-action friend-line-button'):''}
         ${missing?'<strong class="missing-friend">Missing · See the bounty board</strong>':away?'<strong>Out foraging · Check expeditions</strong>':befriended?`<div class="companion-actions"><button data-action="buddy:${id}" class="small-action companion-button" aria-label="${state.active===id?'Send to rest':'Roam together'}">${icon(state.active===id?'moon':'paw',14)} ${state.active===id?'Rest':'Roam'}</button>
-          <button data-action="care-for:${id}" class="small-action" aria-label="Care for ${spec.name}">${icon('heart',14)} Care</button>${fitToRide(state,id,species)?action(state.riding===id?'Dismount':'Ride','ride:'+id,'paw','','small-action'):''}</div>`:''}</div></article>`;
+          <button data-action="care-for:${id}" class="small-action" aria-label="Care for ${spec.name}">${icon('heart',14)} Care</button></div>`:''}${rideControls}</div></article>`;
     }).join('')||'<p class="folio-empty">No creatures are listed here. Try a different tab or explore another place.</p>'}</div>`;
   }
 
@@ -674,11 +703,20 @@ export function createUI(root, state, actions, hasSave) {
     const featured=mapRealm===state.realm?null:mapPlace??atlas[mapRealm].entry;
     const safePortals=mapPlacements(mapRealm).portals;
     const portals=safePortals.filter(portal=>!mapPlace||portal.place===mapPlace);
+    const destination=mapPlace??mapRealm;
+    const life=southeastLife(mapRealm);
+    const hosts=life?.residents.filter(npc=>npc.game)??[];
+    const localWork=life?.activity.steps[state.southeastLife.activities[life.id]??0];
+    const workSite=mapRealm===state.realm&&actions.southeastWork?.();
+    const workPin=workSite&&mapPinStyle(mapRealm,{x:workSite.point[0],z:workSite.point[1]},mapPlace);
     return tabs+tools+`<div class="atlas-actions">
+       ${action(state.trackingMap===destination?'Stop tracking':'Track this map',state.trackingMap===destination?'clear-map-track':'track-map:'+destination,'pin','','small-action')}
        ${mapPlace?action('Full regional map','inspect-map:'+mapRealm,'map','','small-action'):''}
        ${featured?mapTravel(featured,'Travel to '+regions[featured].name,'small-action'):''}
        ${mapRealm==='hogwarts'||state.magic.known.length?action('Spellbook','spells','sparkles','','small-action'):''}</div>
       <h3 class="regional-map-title">${title}</h3>
+      ${life?`<p class="southeast-host-note">${icon('message-circle',14)} ${hosts.map(npc=>`${southeastGameNames[npc.game]} with ${npc.name}`).join(' · ')}<br>
+        ${localWork?life.activity.title+' · '+localWork.label:life.activity.title+' · Complete'}</p>`:''}
       ${mapRealm==='sky'?`<details class="aerie-directory"><summary>Aerie portal locations</summary>
         <p>Find a ground portal to reach an island and unlock fast travel.</p><div class="map-regions">${aeriePortals.filter(({id})=>safePortals.some(portal=>portal.id===id)).map(({id,ground})=>
           action(regions[id].name+' · '+regions[ground.place].name,'inspect-portal:'+id,'rainbow','','atlas-place')).join('')}</div></details>`:''}
@@ -689,6 +727,8 @@ export function createUI(root, state, actions, hasSave) {
       <div class="regional-map">
         <canvas id="bigmap" width="1050" height="660" aria-label="Map of ${title}"></canvas>
         ${mapItemRoute(journey,tracking,mapRealm,mapPlace)}
+        ${workPin?`<span class="cave-map-pin southeast-work-pin" style="--mx:${workPin.x}%;--my:${workPin.y}%"
+          title="${workSite.step.label}">${icon('sparkles',15)}<span>${workSite.step.label}</span></span>`:''}
         ${portals.map(portal=>{
           const pin=mapPinStyle(mapRealm,portal,mapPlace);
           const tip='Aerie portal to '+regions[portal.destination.place].name;
@@ -734,7 +774,7 @@ export function createUI(root, state, actions, hasSave) {
     const id=state.active,spec=currentFriend(state,id);
     if(!spec) return `<p class="muted">Choose a befriended creature to roam with you.</p>${action('Open field guide','companions','paw','','panel-link')}`;
     const history=state.care[id]??{affinity:0};
-    const food=[...cropFood,...Object.keys(kitchen),...Object.keys(christmasTreats)].filter(id=>state.inventory[id]>0).map(id=>
+    const food=[...cropFood,...Object.keys(kitchen),...Object.keys(christmasTreats),'softcapBiscuit'].filter(id=>state.inventory[id]>0).map(id=>
       `<div class="item-inline-actions">${action('Feed '+items[id][0].toLowerCase(),'feed-crop:'+id,'sprout',history.resting?'disabled':'','small-action')}${trackItem(id)}</div>`).join('');
     const affinity=history.affinity,label=history.resting?'Taking a nap':affinity>=8?'Inseparable':affinity>=3?'Trusting you':'Getting to know you';
     return `<div class="care-profile" style="--pet:${spec.accent}">
@@ -784,16 +824,17 @@ export function createUI(root, state, actions, hasSave) {
   function wildEncounter(){
     const {id}=detail;
     const leave=action('Leave','close',null,'','small-action');
-    const spec=species[id],eligible=availablePets(state);
+    const spec=species[id],eligible=availablePets(state),capture=companionRequirement(state,id);
+    const offer=`<div class="friend-capture">${captureInstructions(capture,{includeProgress:true})}</div>`;
     const introduction=`<div class="wild-intro">${friendPortrait(id)}<div><strong>${spec.family}</strong><p>${spec.place}</p></div></div>`;
     if(!eligible.length){
       const hint=state.companions.length?'Bring an available companion to battle.':
         'Offer a treat to a wild friend first so you have a companion to battle with.';
-      return `${introduction}<p class="pet-message">${hint}</p>${leave}`;
+      return `${introduction}${offer}<p class="pet-message">${hint}</p>${leave}`;
     }
-    return `${introduction}<form class="pet-form" data-pet-form="wild-match">
+    return `${introduction}${offer}<form class="pet-form" data-pet-form="wild-match">
       <label>Your companion <select name="pet" required>${petOptions(eligible,state.active)}</select></label>
-      <p>Win the battle to catch ${spec.name} and add them to your Friends.</p>
+      <p>${capture.starter?'Win to catch '+spec.name+'.':'Win the battle to offer the remaining items together.'}</p>
       <div><button class="primary" type="submit">Start battle</button>${leave}</div>
     </form>`;
   }
@@ -858,9 +899,16 @@ export function createUI(root, state, actions, hasSave) {
     if(result&&controls.dataset.result!==result){
       const restoreFocus=controls.contains(document.activeElement);
       controls.dataset.result=result;
-      controls.innerHTML=(result==='won'?action('Catch '+battle.opponent.name,'wild-catch','paw'):
+      const capture=companionRequirement(state,battle.rival);
+      const cost=capture.starter?0:capture.remaining;
+      const canCatch=capture.ready&&capture.invited&&capture.stock>=cost;
+      const requirement=!capture.ready?'Befriend '+species[capture.prerequisite].name+' first.':
+        cost?'Offer '+cost+' × '+items[capture.item][0]+' · '+capture.stock+' in bag.':'';
+      controls.innerHTML=(result==='won'?
+        (requirement?`<small class="wild-catch-cost">${requirement}</small>`:'')+
+        action('Catch '+battle.opponent.name,'wild-catch','paw',canCatch?'':'disabled'):
         action('Try again','wild-rematch','sword'))+action('Leave','close',null,'','small-action');
-      if(restoreFocus) controls.firstElementChild.focus({preventScroll:true});
+      if(restoreFocus) controls.querySelector("button:not(:disabled)")?.focus({preventScroll:true});
     }
     for(const button of controls.querySelectorAll('[data-action^="pet-turn:"]')){
       button.setAttribute('aria-disabled',String(Boolean(playback)));
@@ -1043,13 +1091,14 @@ export function createUI(root, state, actions, hasSave) {
   }
 
   function showPanel(id, info=null) {
+    if(info?.table!==southeastTable)clearSoutheastTable();
     if(id==='wardrobe'&&info==='collection') wardrobeTab='collection';
     if(id==='wardrobe'&&Object.hasOwn(premiumClothes,info?.premium)){
       wardrobeTab='premium';premiumTryOn=false;garmentBack=false;premiumPreview=info.premium;premiumCollection=premiumClothes[premiumPreview].collection;portraitView='full';
     }
     const arena=id==='wildEncounter'&&Boolean(info?.battle);
     root.classList.toggle('wild-arena-mode',arena);
-    hud.inert=arena||id==='jewelry'||id==='christmas';
+    hud.inert=arena||id==='jewelry'||id==='christmas'||Boolean(info?.table);
     if(!arena) wildPlayback=null;
     if(id==='jewelry') jewelReveal.clear();
     if(!id) {
@@ -1072,6 +1121,7 @@ export function createUI(root, state, actions, hasSave) {
       frontier.openProperty(info?.view??info);
       if(info?.view) frontier.editProperty(info.view,info.slot);
     }
+    if(id==='companions'&&info?.filter==='invitations') friendFilter='invitations';
     if(id==='activities') town.show(info);
     if(id==='market') frontier.openMarket(info);
     opened=id; detail=info;
@@ -1116,7 +1166,25 @@ export function createUI(root, state, actions, hasSave) {
     const expansionOpen=opened==='homestead'&&overlay.querySelector('.property-expansion')?.open;
     const focused=overlay.contains(document.activeElement)?document.activeElement.dataset.action:null;
     if(opened==='dialog') {
-      const {npc,text,button,command,topic,note,choices}=detail;
+      const {npc,text,button,command,topic,note,choices,table}=detail;
+      if(table){
+        if(southeastTable===table)return;
+        southeastTable=table;
+        overlay.className='dialog-overlay southeast-game-overlay';
+        overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="dialog-title" class="dialog southeast-game-dialog">
+          <div class="dialog-head"><span class="portrait" style="--portrait:${npc.colors[1]}">${icon('message-circle',24)}</span>
+          <div><small>${npc.role}</small><h2 id="dialog-title">${npc.name}</h2></div>
+          <button class="round close" data-action="close" aria-label="Close game">${icon('x',21)}</button></div>
+          <div class="southeast-table" aria-live="off"><p>Setting up the game…</p></div></section>`;
+        const mount=overlay.querySelector('.southeast-table');
+        import('./southeast-games-ui.js').then(({mountSoutheastGame})=>{
+          if(southeastTable===table&&mount.isConnected)closeSoutheastTable=mountSoutheastGame(mount,table);
+        }).catch(error=>{
+          if(mount.isConnected)mount.textContent='The game could not open. Close this table and try again.';
+          console.error(error);
+        });
+        return;
+      }
       overlay.className='dialog-overlay';
       overlay.innerHTML=`<section role="dialog" aria-modal="true" aria-labelledby="dialog-title" class="dialog">
         <div class="dialog-head"><span class="portrait" style="--portrait:${npc.colors[1]}">${icon('message-circle',24)}</span>
@@ -1196,10 +1264,12 @@ export function createUI(root, state, actions, hasSave) {
     if(!building) return;
     const tip=el('build-tip');
     const stock=state.inventory[state.selected]??0;
+    const inside=propertyArea(state.player,state.realm,state.homestead);
+    const indoors=state.homestead.owned&&inside&&inside!=='garden';
     tip.innerHTML=`<div class="build-status">${icon('hammer',17)} <strong>Build mode</strong><button data-action="build" title="Exit build mode" aria-label="Exit build mode">${icon('x',16)}</button></div>
       <div class="block-picker">${availableBuildPieces(state,Object.keys(recipes).filter(id=>recipes[id].build)).map((id,i)=>`<button class="${state.selected===id?'active':''}" data-action="piece:${id}" title="${items[id][0]}" aria-label="Select ${items[id][0]}">${i<9?`<kbd>${i+1}</kbd>`:''}${itemIcon(id)}<small>${state.inventory[id]??0}</small></button>`).join('')}</div>
-      <p>${items[state.selected][0]} · ${stock?'Aim at the ground or a block':'Craft more at the bench'} ${trackItem(state.selected)}</p>
-      <div class="build-keys keyboard-label"><span>Click to place</span><span>Right-click to remove</span><span><kbd>R</kbd> Rotate</span></div>
+      <p>${items[state.selected][0]} · ${stock?(indoors?'Aim at the floor':'Aim at the ground or a block'):'Craft more at the bench'} ${trackItem(state.selected)}</p>
+      <div class="build-keys keyboard-label"><span>Click to place</span><span>Right-click to remove</span><span><kbd>R</kbd> Rotate</span>${indoors?'<span>Drag to orbit</span>':''}</div>
       <div class="build-keys controller-label"><span><kbd>← →</kbd> Piece</span><span><kbd>R2</kbd> Place</span><span><kbd>L2</kbd> Remove</span><span><kbd>R1</kbd> Rotate</span><span><kbd>○</kbd> Exit</span></div>`;
     el('reticle').classList.toggle('valid',valid);
   }
@@ -1395,9 +1465,9 @@ export function createUI(root, state, actions, hasSave) {
       panel.hidden=!tracking;
       if(!tracking){panel.dataset.readout='';panel.replaceChildren();return;}
       const {kind,title,id}=tracking;
-      const where=trackingText(source);
-      const hint=!source?.realm?'':source.kind==='craft'?'Crafting bench':needsFlight?'Take flight · '+trackingRegion(source):
-        source.realm!==state.realm?trackingRegion(source)+' · '+Math.round(distance)+' m':distance<=2?'Within reach':Math.round(distance)+' m';
+      const where=kind==='map'?(source?.note??''):trackingText(source);
+      const hint=!source?.realm?'':source.kind==='craft'?'Crafting bench':source.arrived?'You are here':needsFlight?'Take flight · '+trackingRegion(source):
+        source.realm!==state.realm&&kind!=='map'?trackingRegion(source)+' · '+Math.round(distance)+' m':distance<=2?'Within reach':Math.round(distance)+' m';
       const showBearing=source?.realm&&source.kind!=='craft'&&distance>2;
       if(showBearing){
         const start=worldPoint(state.realm,state.player.x,state.player.z),end=worldPoint(bearing.realm,bearing.x,bearing.z);
@@ -1409,7 +1479,7 @@ export function createUI(root, state, actions, hasSave) {
       panel.dataset.readout=readout;
       panel.dataset.phase=source?.phase??'';
       panel.innerHTML=`<span class="trail-icon${showBearing?' trail-bearing':''}">${icon(showBearing?'chevron-up':source?.phase==='turn-in'?'check':'sparkles',19)}</span><div><strong>${title}</strong>
-        <small>${where}${hint&&hint!==where?' · '+hint:''}</small>
+        <small>${[where,hint!==where?hint:''].filter(Boolean).join(' · ')}</small>
         ${source?.kind==='craft'?action('Open crafting','open-tracked-recipe:'+source.id,'hammer','','item-track-button'):''}
         ${source?.kind==='build'?action('Build here','prepare-quest-build:'+source.id,'hammer','','item-track-button'):''}</div>
         <button type="button" class="item-track-stop" data-action="clear-${kind}-track" title="Stop ${kind} tracking" aria-label="Stop ${kind} tracking">${icon('x',16)}</button>`;
@@ -1431,7 +1501,7 @@ export function createUI(root, state, actions, hasSave) {
     error(message){
       el('game-alert').hidden=false; el('game-alert').textContent=message;
     },
-    update(region, candidate, clock, now,landing,room,trail) {
+    update(region, candidate, clock, now,landing,room,trail,canRide) {
       const bearing=root.querySelector('.story-bearing'), step=storyStep(state);
       if(step&&bearing&&!opened){
         const {player}=state;
@@ -1480,15 +1550,29 @@ export function createUI(root, state, actions, hasSave) {
       }
       const label=el('region');
       const place=room?.name??regions[region].name;
+      const district=tidesMaps[state.realm]?.district;
+      const island=district? tidesMaps[district].name : state.realm==='sky'?regions[region].name:atlas[state.realm].name;
       if(label.textContent!==place){
         label.textContent=place;
-        el('region-note').textContent=room?.kind==='homestead'?'Inside the homestead':
+      }
+      {
+        const note=room?.kind==='homestead'?'Inside the homestead':
           room?'Inside '+(room.town??'Spirehaven'):regions[region].note;
+        const location=room||island===place||island===note?note:island+' · '+note;
+        if(el('region-note').textContent!==location) el('region-note').textContent=location;
       }
       const hotbar=el('adventure-hotbar');
       const stock=state.inventory.hpPotion??0;
       const fighting=el('view').classList.contains('combat-in-progress');
       for(const button of hotbar.querySelectorAll('[data-quick]')){
+        if(button.dataset.quick==='ride'){
+          const label=state.riding?'Dismount':'Ride companion';
+          button.hidden=!state.rideHotbar;
+          button.disabled=!canRide;
+          button.setAttribute('aria-label',label);
+          button.title=label+' (5)';
+          continue;
+        }
         button.disabled=Boolean(state.transit)||(button.dataset.quick==='potion'?stock<1||state.health>=5:!fighting);
       }
       hotbar.querySelector('[data-quick-count]').textContent=stock;

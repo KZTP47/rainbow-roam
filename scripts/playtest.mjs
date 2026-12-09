@@ -253,7 +253,8 @@ try {
   const rare=wildlife.find(([id])=>id==='nebula');
   await seedAtTitle((save,[,x,z])=>{
     Object.assign(save.player,{x,z:z+1.25,yaw:0});
-    Object.assign(save.inventory,{crystal:2,petal:2});
+    Object.assign(save.inventory,{crystal:2,petal:2,charm:2});
+    if(!save.companions.includes('thimble')) save.companions.push('thimble');
     save.time=21.5;
   },rare);
   await press(page,'k');
@@ -262,15 +263,15 @@ try {
   await prompt(page).getByText('Offer '+items.charm[0].toLowerCase()).waitFor();
   await press(page,'e');
   const warming=await persisted(page,s=>s.bonds.nebula===1);
-  await prompt(page).getByText('Nebulamane · 1/2 trust').waitFor();
+  await prompt(page).getByText('Nebulamane · 1/4 trust').waitFor();
   assert(!warming.companions.includes('nebula'));
-  await press(page,'e');
+  for(let i=0;i<3;i++) await press(page,'e');
   await persisted(page,s=>s.companions.includes('nebula'));
   assert.equal((await saved(page)).inventory.charm,0);
   await page.locator('#interact').waitFor({state:'hidden'});
   await snapshot(page,'starglass-ridge');
   await page.close();
-  console.log('Rare two-offering unicorn and its recipe verified');
+  console.log('Rare four-offering unicorn and its recipe verified');
 
   const mobile=await openPage({width:390,height:844},true);
   await snapshot(mobile,'mobile-title');

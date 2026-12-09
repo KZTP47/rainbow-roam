@@ -4,7 +4,7 @@ export const currencies={
   coins:{name:'Suncoins',singular:'Suncoin',icon:'sun'},
   badges:{name:'Ranger badges',singular:'Ranger badge',icon:'sparkles'}
 };
-export const home={name:'Clover Cottage',price:24,x:12,z:23,arrival:[12,29]};
+export const home={name:'Clover Cottage',price:24,x:12,z:23,arrival:[12,29],sign:[15.65,28.8]};
 export const crops={
   cloverSeed:{name:'Sweet clover seeds',crop:'sweetClover',time:12000,price:3,color:'#91b382'},
   carrotSeed:{name:'Honey carrot seeds',crop:'honeyCarrot',time:20000,price:5,color:'#ed9e6b'},
@@ -12,6 +12,7 @@ export const crops={
 };
 export const furnishings={
   ...christmasFurnishings,
+  sunleafPlaque:{name:'Sunleaf welcome plaque',icon:'sun',color:'#b8825c',price:10},
   patchRug:{name:'Patchwork rug',icon:'heart',color:'#d88ba1',price:10},
   moonLamp:{name:'Moonflower lamp',icon:'lamp',color:'#b6a4cf',price:13},
   herbShelf:{name:'Herb shelf',icon:'sprout',color:'#90ac83',price:11},
@@ -33,15 +34,37 @@ export const extensions={
   wizardTower:{name:'Wizard Tower',icon:'sparkles',color:'#a999d4',offset:14,spots:['Starglass window','Chart table'],cost:{coins:18,stone:7,crystal:2},
     summary:'Link your homestead to wizard towers built in dungeons.',service:'Travel by wizard tower'}
 };
+export const homesteadLayoutVersion=2;
+export const exteriorSpots=[
+  {name:'Over the front door',x:0,z:2.33,mount:true},
+  {name:'Left of the cottage path',x:-2.55,z:6.25},
+  {name:'Beside the garden gate',x:4.85,z:4.45},
+  {name:'Across from the garden',x:7.45,z:5.25}
+];
+export const exteriorOffset=16;
+export const fitsExterior=(item,slot)=>Boolean(exteriorSpots[slot])&&(!exteriorSpots[slot].mount||['christmasWreath','sunleafPlaque'].includes(item));
+export const porchRoofBounds={x0:-3.10,x1:3.10,z0:1.66,z1:5.24};
 export const homesteadLayout={
-  sunroom:{x:-4.34,z:-.18,halfWidth:1.46,halfDepth:1.55,door:{side:'east',offset:0},join:'west'},
-  workshop:{x:1.42,z:-3.60,halfWidth:1.32,halfDepth:1.51,door:{side:'south',offset:0},join:'north'},
-  loft:{x:-1.57,z:-3.83,halfWidth:1.26,halfDepth:1.74,door:{side:'south',offset:0},join:'north'},
-  kitchen:{x:4.19,z:.12,halfWidth:1.31,halfDepth:1.64,door:{side:'west',offset:0},join:'east'},
-  companionNook:{x:-4.63,z:3.57,halfWidth:1.45,halfDepth:1.31,door:{side:'south',offset:0}},
-  wizardTower:{x:-4.63,z:7.78,halfWidth:1.48,halfDepth:1.45,door:{side:'south',offset:0}}
+  sunroom:{x:-4.22,z:-.48,halfWidth:1.35,halfDepth:1.55,door:{side:'east',offset:0},join:'west'},
+  workshop:{x:1.43,z:-3.58,halfWidth:1.31,halfDepth:1.51,door:{side:'south',offset:0},join:'north'},
+  loft:{x:-1.48,z:-3.81,halfWidth:1.38,halfDepth:1.74,door:{side:'south',offset:0},join:'north'},
+  kitchen:{x:3.98,z:-.26,halfWidth:1.11,halfDepth:1.52,door:{side:'west',offset:0},join:'east'},
+  companionNook:{x:-1.91,z:3.40,halfWidth:1.03,halfDepth:1.33,door:{side:'north',offset:0},join:'south'},
+  wizardTower:{x:1.92,z:3.52,halfWidth:1.03,halfDepth:1.45,door:{side:'south',offset:0},join:'south',linkDoor:'north'}
 };
+export function migrateHomesteadPosition(player,homestead){
+  if(!homestead?.owned||homestead.layoutVersion===homesteadLayoutVersion) return player;
+  const olderWings={companionNook:[-4.63,3.57,1.45,1.31],wizardTower:[-4.63,7.78,1.48,1.45]};
+  for(const [id,[x,z,w,d]] of Object.entries(olderWings)){
+    if(homestead.extensions?.[id]&&Math.abs(player.x-home.x-x)<w&&Math.abs(player.z-home.z-z)<d){
+      const [nextX,nextZ]=homesteadServicePoint(id);
+      return {...player,x:nextX,z:nextZ};
+    }
+  }
+  return player;
+}
 export const homesteadDoorHalfWidth=.66;
+export const wingOpenings=(room,side)=>side===room.door.side?[room.door.offset]:side===room.linkDoor?[0]:[];
 export function homesteadServicePoint(id){
   const room=Object.hasOwn(homesteadLayout,id)?homesteadLayout[id]:null;
   return room?[home.x+room.x,home.z+room.z]:undefined;
@@ -52,14 +75,17 @@ export const towerDoorZ=wizardTowerPoint[1]+homesteadLayout.wizardTower.halfDept
 export function propertyDoors(homestead){
   if(!homestead?.owned) return [];
   return [['house',home.x,home.z+2.18],...Object.entries(homesteadLayout).flatMap(([id,room])=>{
-    if(!homestead.extensions?.[id]) return [];
+    if(!homestead.extensions?.[id]||room.join&&!room.linkDoor) return [];
     const {side}=room.door;
     const shiftX=side==='east'?room.halfWidth:side==='west'?-room.halfWidth:0;
     const shiftZ=side==='south'?room.halfDepth:side==='north'?-room.halfDepth:0;
     return [[id,home.x+room.x+shiftX,home.z+room.z+shiftZ]];
   })];
 }
-export const plots=Array.from({length:6},(_,i)=>[18+i%2*2.1,21+Math.floor(i/2)*1.8]);
+export const gardenOffsetX=1.30;
+export const gardenArrival=[19+gardenOffsetX,25.25];
+export const gardenExit=[19+gardenOffsetX,27.1];
+export const plots=Array.from({length:6},(_,i)=>[18+gardenOffsetX+i%2*2.1,21+Math.floor(i/2)*1.8]);
 export const farmItems={
   ...Object.fromEntries(Object.entries(crops).map(([id,crop])=>[id,[crop.name,'sprout']])),
   sweetClover:['Sweet clover','flower-2'],honeyCarrot:['Honey carrot','sprout'],cloudberry:['Cloudberry','cherry'],
@@ -81,7 +107,7 @@ export const starterMarket={name:'Petalwick Supply Cart',goods:supplies};
 export const sellPrice=id=>cropFood.includes(id)?5:Object.hasOwn(furnishings,id)?3:1;
 
 export function newHomestead(){
-  return {owned:false,plots:Array(plots.length).fill(null),decor:Array(rooms.length).fill(null),extensions:{}};
+  return {owned:false,layoutVersion:homesteadLayoutVersion,exterior:exteriorSpots.map(()=>null),plots:Array(plots.length).fill(null),decor:Array(rooms.length).fill(null),extensions:{}};
 }
 
 export function normalizeHomestead(raw){
@@ -93,6 +119,8 @@ export function normalizeHomestead(raw){
       return Object.hasOwn(crops,row?.seed)&&Number.isFinite(row.readyAt)&&row.readyAt>0
         ? {seed:row.seed,readyAt:row.readyAt,watered:row.watered===true}:null;
     }),
+    layoutVersion:homesteadLayoutVersion,
+    exterior:exteriorSpots.map((_,i)=>Object.hasOwn(furnishings,raw.exterior?.[i])&&fitsExterior(raw.exterior[i],i)?raw.exterior[i]:null),
     decor:rooms.map((_,i)=>Object.hasOwn(furnishings,raw.decor?.[i])?raw.decor[i]:null),
     extensions:Object.fromEntries(Object.entries(extensions).flatMap(([id,room])=>{
       const built=raw.extensions?.[id];
@@ -123,6 +151,8 @@ export function canExpand(state,id){
 }
 
 function slotLocation(homestead,index){
+  const outside=index-exteriorOffset;
+  if(exteriorSpots[outside]) return {name:exteriorSpots[outside].name,decor:homestead.exterior,local:outside,outside:true};
   if(index<rooms.length) return {name:rooms[index],decor:homestead.decor,local:index};
   for(const [id,room] of Object.entries(extensions)){
     const local=index-room.offset;
@@ -143,13 +173,13 @@ export function propertyArea(player,realm,homestead){
     if(homestead?.owned&&homestead.extensions?.[id]&&
       Math.abs(player.x-home.x-room.x)<room.halfWidth-.10&&Math.abs(player.z-home.z-room.z)<room.halfDepth-.10) return id;
   }
-  if(player.x>17.05&&player.x<21.35&&player.z>19.65&&player.z<25.83) return 'garden';
+  if(player.x>17.05+gardenOffsetX&&player.x<21.35+gardenOffsetX&&player.z>19.65&&player.z<25.83) return 'garden';
   return null;
 }
 
 export function propertyArrival(view,homestead){
   if(view==='house') return [home.x,home.z+1.5];
-  if(view==='garden') return [19,25.25];
+  if(view==='garden') return gardenArrival;
   if(homestead?.extensions?.[view]&&Object.hasOwn(homesteadLayout,view)) return homesteadServicePoint(view);
 }
 
@@ -222,7 +252,7 @@ export function workHomestead(state,action,slot,item,now=Date.now()){
       decor[local]=null;
       return {title:'Furniture put away',detail:furnishings[prior].name+' returned to your satchel.'};
     }
-    if(!Object.hasOwn(furnishings,item)||!(inventory[item]>0)||prior===item) return null;
+    if(!Object.hasOwn(furnishings,item)||!(inventory[item]>0)||prior===item||location.outside&&!fitsExterior(item,local)) return null;
     if(prior) inventory[prior]=(inventory[prior]??0)+1;
     decor[local]=item;
     inventory[item]--;

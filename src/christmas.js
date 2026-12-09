@@ -114,11 +114,7 @@ export function claimChristmasGift(state,day,now=new Date()){
   if(christmasClaimed(state,date.year,day)) return {gift,status:'opened'};
   let status='received';
   if(gift.kind==='pet'){
-    if(state.companions.includes(gift.id)) status='owned';
-    else {
-      state.companions.push(gift.id);
-      state.bonds[gift.id]=gift.trust;
-    }
+    status=state.companions.includes(gift.id)?'owned':'invitation';
   }else if(gift.source==='christmas'){
     if(state.jewelry.includes(gift.id)) status='owned';
     else state.jewelry.push(gift.id);

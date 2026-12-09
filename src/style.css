@@ -197,6 +197,11 @@ kbd {display:inline-flex;justify-content:center;align-items:center;font:800 10px
 .dialog .portrait {background:color-mix(in srgb,var(--portrait) 38%,#fff6df);color:#6b5361}
 .dialog h2 {font-size:24px}
 .dialog>p {margin:11px 0;font-size:14px;line-height:1.47;font-weight:700;color:#5f5847}
+#overlay.southeast-game-overlay {align-items:center;padding:var(--edge);background:#26333d8c}
+.southeast-game-dialog {width:min(580px,100%);max-height:calc(100dvh - var(--edge)*2);overflow:auto}
+.dungeon-mode #overlay.dialog-overlay {z-index:32;padding-bottom:var(--edge)}
+.southeast-host-note {font-size:12px;color:#625b4b;padding-top:5px}
+.southeast-work-pin {color:#783d1e;background:#fff2c9}
 .dialog .dialog-note {border-left:3px solid #c29d66;padding-left:10px}
 .dialog-choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr));gap:6px;margin:12px 0}
 .dialog-choices .primary {min-height:42px;justify-content:flex-start;text-align:left;font-size:12px}
@@ -250,8 +255,8 @@ kbd {display:inline-flex;justify-content:center;align-items:center;font:800 10px
   #buddy {bottom:calc(64px + env(safe-area-inset-bottom));right:var(--edge);padding:4px;gap:4px}
   #buddy>span {width:21px;height:21px}
   #buddy strong {font-size:11px}
-  #interact {bottom:calc(128px + env(safe-area-inset-bottom));gap:5px;padding:5px 8px 5px 5px}
-  #adventure-hotbar {bottom:calc(86px + env(safe-area-inset-bottom))}
+  #interact {bottom:calc(150px + env(safe-area-inset-bottom));gap:5px;padding:5px 8px 5px 5px}
+  #adventure-hotbar {bottom:calc(106px + env(safe-area-inset-bottom))}
   #adventure-hotbar button {width:30px;height:29px}
   #interact kbd {min-width:22px;height:22px}
   #interact strong {font-size:12px}

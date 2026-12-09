@@ -1,17 +1,37 @@
+import {companionRequirement} from './companion-capture.js';
 import {items,recipes,regions,species,villagers,wildlife,questReady} from './content.js';
-import {homeland,spells} from './horizons.js';
+import {atlas,homeland,spells} from './horizons.js';
 import {closest,findItemTarget} from './item-tracking.js';
 import {findBanditCamp} from './map-placement.js';
 import {BANDITS} from './combat.js';
 import {dungeonEntrances} from './dungeons.js';
 import {cavePoints} from './adventure-doors.js';
 import {christmasDate,christmasPetDays} from './christmas.js';
+import {tidesMaps} from './tides-atlas.js';
+import {burrows} from './southeast.js';
 import {santaStops} from './christmas-stops.js';
 
 const people=new Map(villagers.filter(npc=>!npc.epic).map(npc=>[npc.id,npc]));
 const creatures=new Map(wildlife.map(([id,x,z,,realm=homeland])=>[id,{realm,x,z}]));
 
+export function mapDestination(id){
+  if(typeof id!=='string') return null;
+  if(Object.hasOwn(tidesMaps,id)&&tidesMaps[id].floor){
+    const cave=dungeonEntrances.find(entry=>entry.id===burrows);
+    const [x,z]=cavePoints(cave,0,1.42);
+    return {id,kind:'map',realm:cave.realm,x,z,label:'Lantern Burrows entrance',name:tidesMaps[id].name,
+      floor:tidesMaps[id].floor,note:'Enter at Rootgate Clearing and follow the sealed passages'};
+  }
+  const place=Object.hasOwn(atlas,id)?regions[atlas[id].entry]:Object.hasOwn(regions,id)?regions[id]:null;
+  if(!place) return null;
+  const [x,z]=place.travel??[place.x,place.z];
+  const name=Object.hasOwn(atlas,id)?atlas[id].name:place.name;
+  return {id,realm:place.realm??homeland,x,z,name,kind:'map',label:name};
+}
+
 export function trackingSelection(state){
+  const destination=mapDestination(state.trackingMap);
+  if(destination) return {id:destination.id,kind:'map',title:destination.name};
   const quest=people.get(state.trackingQuest);
   if(quest&&state.quests[quest.id]!=='done') return {id:quest.id,kind:'quest',title:quest.quest};
   const id=state.trackingItem;
@@ -36,6 +56,11 @@ export function findFriendTarget(state,id,{creature,santa,camp}={}){
   if(missing?.pet===id){
     const site=camp?camp(missing):findBanditCamp(missing.realm,missing);
     return site?{id,kind:'creature',realm:missing.realm,...site,label:'Rescue '+name+' from the bandit camp'}:null;
+  }
+  const requirement=companionRequirement(state,id);
+  if(requirement&&!requirement.ready&&(requirement.invited||!requirement.day)){
+    const first=findFriendTarget(state,requirement.prerequisite,{creature,santa,camp});
+    if(first) return {...first,note:first.note??'Befriend '+species[first.id].name+' first'};
   }
   const habitat=creatures.get(id);
   if(habitat) return {id,kind:'creature',...habitat,...creature?.(id),label:'Find '+name};
@@ -91,13 +116,14 @@ export function findQuestTarget(state,id,{resources=null,resident,creature}={}){
       return {id:goal.spell,kind:'spell',realm:'hogwarts',x,z,label:spell.name+' at the '+spell.label.toLowerCase()};
     }
     if(goal.bond){
-      const spec=species[goal.bond];
-      if(!(state.inventory[spec.favorite]>0)){
+      const target=findFriendTarget(state,goal.bond,{creature});
+      if(!target) return null;
+      const spec=species[target.id];
+      if(spec&&!(state.inventory[spec.favorite]>0)){
         const offering=stock(spec.favorite,'Bring an offering for '+spec.name);
         if(offering) return offering;
       }
-      const site=creatures.get(goal.bond);
-      return {id:goal.bond,kind:'creature',...site,...creature?.(goal.bond),label:'Befriend '+spec.name};
+      return target;
     }
     if(goal.item){
       const have=state.inventory[goal.item]??0;

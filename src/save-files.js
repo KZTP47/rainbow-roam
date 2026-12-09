@@ -1,22 +1,23 @@
 import {items,recipes,species,regions,villagers,newGame,SAVE_KEY} from './content.js';
 import {normalizeStories} from './story-trails.js';
-import {wardrobeSlots,migratePetXP,levelXP,petLevelCap,petCurveVersion} from './adventure-gear.js';
+import {wardrobeSlots,migratePetXP,levelXP,petLevelCap,petCurveVersion,normalizeCombatGear,protectionAmulet,fitToRide} from './adventure-gear.js';
 import {evolutionIds} from './evolutions.js';
 import {atlas,homeland,houses,spells} from './horizons.js';
 import {normalizeLook} from './wardrobe.js';
-import {normalizeHomestead} from './homestead.js';
-import {normalizeBounties} from './combat.js';
+import {normalizeHomestead,migrateHomesteadPosition} from './homestead.js';
+import {normalizeBounties,grantBountyGrandPrize} from './combat.js';
 import {normalizeLoot} from './loot.js';
 import {normalizeTownLife} from './town-life.js';
 import {inHold} from './marigold.js';
 import {dialFaces,starDials} from './spirehaven-rooms.js';
 import {trails} from './town-trails.js';
+import {normalizeSoutheastLife} from './southeast-life.js';
 import {normalizeRoomActivities} from './regional-interiors.js';
 import {normalizeDungeons} from './dungeons.js';
 import {normalizePetClub} from './pet-club.js';
-import {normalizeJewels} from './jewelry.js';
+import {normalizeJewels,normalizeWornJewels} from './jewelry.js';
 import {normalizeChristmas} from './christmas.js';
-import {canTrackFriend} from './quest-tracking.js';
+import {canTrackFriend,mapDestination} from './quest-tracking.js';
 import {normalizeEpics,routeCurves,routeItemDetails} from './route-epics.js';
 
 const format='rainbow-roam-save';
@@ -85,15 +86,18 @@ export function normalizeSave(saved){
     return [id,Math.min(levelXP(petLevelCap,id),amount)];
   }));
   const styleSpoils=filtered(saved.styleSpoils,['pet','bandit','monster'],counterValue);
-  const riding=!mode&&active&&(saved.riding===active)&&species[active]?.kind==='unicorn'?active:null;
-  return {
-    ...fresh,...normalizeStories(saved.stories,saved.storyTrack),realm,petXP,styleSpoils,riding,companions,petClub,jewelry:normalizeJewels(saved.jewelry),christmas:normalizeChristmas(saved.christmas),active,blocks,discoveries,bounties,townLife,loot:normalizeLoot(saved.loot),
-    player:{x:number(saved.player.x,0,-480,480),z:number(saved.player.z,10,-480,480),yaw:number(saved.player.yaw,0,-1e6,1e6),
+  const riding=!mode&&active===saved.riding&&fitToRide({companions,bounties,townLife},active,species)?active:null;
+  const position=realm===homeland&&!mode?migrateHomesteadPosition(saved.player,saved.homestead):saved.player;
+  const normalized={
+    ...fresh,...normalizeStories(saved.stories,saved.storyTrack),realm,petXP,styleSpoils,riding,companions,petClub,jewelry:normalizeJewels(saved.jewelry),wornJewels:normalizeWornJewels(saved.wornJewels,saved.jewelry),christmas:normalizeChristmas(saved.christmas),active,blocks,discoveries,bounties,townLife,loot:normalizeLoot(saved.loot),
+    player:{x:number(position.x,0,-480,480),z:number(position.z,10,-480,480),yaw:number(saved.player.yaw,0,-1e6,1e6),
       ...(realm==='silvercoast'&&!mode&&saved.player.belowDeck===true&&inHold(saved.player.x,saved.player.z)?{belowDeck:true}:{})},
     transit:['fly','swim'].includes(mode)&&Number.isFinite(saved.transit.y)
       ? {mode,y:number(saved.transit.y,0,-100,110),mount:companions.includes(mount)&&mount!==bounties.abducted?.pet&&mount!==townLife.trip?.pet?mount:null}
       : null,
     look,time:number(saved.time,8,0,24)%24,sound:saved.sound!==false,
+    friendAppearances:filtered(saved.friendAppearances,companions.filter(id=>evolutionIds.includes(id)),(value,id)=>
+      [0,1,2].includes(value)&&[1,2].includes(saved.evolutions?.[id])&&value<=saved.evolutions[id]?value:undefined),
     evolutions:filtered(saved.evolutions,companions.filter(id=>evolutionIds.includes(id)),
       stage=>stage===1||stage===2?stage:undefined),
     stamp:filtered(saved.stamp,regionIds,v=>v===true||v===1?true:undefined),
@@ -105,6 +109,9 @@ export function normalizeSave(saved){
       mastered:filtered(magic?.mastered,spellIds,v=>v===true?true:undefined)},
     wallet:{coins:counter(saved.wallet?.coins,fresh.wallet.coins),badges:counter(saved.wallet?.badges)},
     inventory:filtered(saved.inventory,itemIds,counterValue),
+    combatGear:normalizeCombatGear(saved.combatGear,saved.inventory),
+    rideHotbar:saved.rideHotbar===true,
+    protectionOn:saved.protectionOn===true&&saved.inventory[protectionAmulet]>0,
     bonds:filtered(saved.bonds,speciesIds,counterValue),
     quests:isRecord(saved.quests)?filtered(saved.quests,questIds,v=>v==='active'||v==='done'?v:undefined):fresh.quests,
     epics:normalizeEpics(saved.epics),
@@ -112,15 +119,18 @@ export function normalizeSave(saved){
     placed:filtered(saved.placed,itemIds,counterValue),
     harvested:filteredHarvests(saved.harvested),
     selected:known(recipes,saved.selected)&&recipes[saved.selected].build?saved.selected:fresh.selected,
-    trackingItem,trackingQuest,
+    trackingMap:mapDestination(saved.trackingMap)?.id??null,trackingItem,trackingQuest,
     trackingFriend:!trackingItem&&!trackingQuest&&canTrackFriend({companions,bounties},saved.trackingFriend)?saved.trackingFriend:null,
     homestead:normalizeHomestead(saved.homestead),
     dungeons:normalizeDungeons(saved.dungeons),health:number(saved.health,5,.1,5),
     trails:filtered(saved.trails,Object.keys(trails),v=>Number.isInteger(v)&&v>0&&v<=5?v:undefined),
     roomActivities:normalizeRoomActivities(saved.roomActivities),
+    southeastLife:normalizeSoutheastLife(saved.southeastLife),
     spirehaven:{aligned:saved.spirehaven?.aligned===true,dials:filtered(saved.spirehaven?.dials,starDials,value=>
       Number.isInteger(value)&&value>=0&&value<dialFaces.length?value:undefined)}
   };
+  grantBountyGrandPrize(normalized);
+  return normalized;
 }
 
 function counterValue(value){

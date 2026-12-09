@@ -1,18 +1,23 @@
+import {companionRequirement} from './companion-capture.js';
 import {items,species} from './content.js';
 import {regionalMonster} from './dungeon-fauna.js';
 import {burrowWallDetail,mountBurrowArt} from './burrow-art.js';
 import {movableHotbar} from './hotbar-layout.js';
-import {receiveStock,rewardStock,wardrobeStock} from './adventure-gear.js';
+import {receiveStock,rewardStock,wardrobeStock,combatModifier} from './adventure-gear.js';
+import {burrows,burrowNames} from './southeast.js';
+import {makeBountyTitle} from './combat.js';
 import {storyStep} from './story-trails.js';
 import {bossArt,bossHit,bossStrike} from './adventure-bosses.js';
 import * as T from 'three';
 import {padButton} from './gamepad.js';
-import {animate,branch,creature,part} from './models.js';
+import {animate,branch,creature,part,person} from './models.js';
+import {southeastLife} from './southeast-life.js';
+import {burrowCamp} from './southeast-visit.js';
 import {defaultLook,normalizeLook} from './wardrobe.js';
 import {traveler} from './traveler.js';
 import {disposeHuman} from './human.js';
 import {icon} from './icons.js';
-import {awardJewel} from './jewelry.js';
+import {awardJewel,toggleWornJewel} from './jewelry.js';
 import {createJewelBox,createJewelReveal,jewelDialog,jewelShortcut} from './jewel-ui.js';
 import {
   buildDungeonTower,changeDiveDepth,changeDungeonFloor,drinkDungeonPotion,dungeonCameraDistance,dungeonCanStand,dungeonCell,dungeonCellAt,dungeonDistanceField,
@@ -501,7 +506,8 @@ function createWorld(stage,layout,state){
     scene.add(actor.group);
     return {id,actor,cell};
   });
-  const player=traveler(normalizeLook(state.look??defaultLook));
+  const dressedPlayer=()=>traveler(normalizeLook(state.look??defaultLook),state.wornJewels);
+  let player=dressedPlayer();
   player.group.scale.setScalar(.79);scene.add(player.group);
   const railPoint=sceneGroup(scene,layout.entry);
   const bolt=part(railPoint,'diamond',glow('#fff5c3'),0,0,0,.11,.13,.11);
@@ -536,13 +542,22 @@ function createWorld(stage,layout,state){
     camera.aspect=clientWidth/clientHeight;camera.updateProjectionMatrix();
   });
   observed.observe(stage);
-  return {scene,renderer,camera,player,blade,tide,friends,bubbles,lantern,flare,railPoint,bolt,strike,wardRing,chestArts,tower,enemies,exitMarker,seal,portals,animateBurrow,cleanup(){
+  return {scene,renderer,camera,get player(){return player;},changeJewelry(){
+    const next=dressedPlayer();
+    next.group.position.copy(player.group.position);
+    next.group.rotation.copy(player.group.rotation);
+    next.group.scale.copy(player.group.scale);
+    next.group.visible=player.group.visible;
+    scene.remove(player.group);disposeHuman(player.group);
+    player=next;scene.add(player.group);
+    return player;
+  },blade,tide,friends,bubbles,lantern,flare,railPoint,bolt,strike,wardRing,chestArts,tower,enemies,exitMarker,seal,portals,animateBurrow,cleanup(){
     observed.disconnect();
     disposeHuman(player.group);
     const geos=new Set(),materials=new Set();
     scene.traverse(object=>{
       if(object.userData.undergroundOwned) geos.add(object.geometry);
-      if(object.userData.undergroundOwned||object.material?.isMeshBasicMaterial) materials.add(object.material);
+      if(object.userData.undergroundOwned||(object.material?.isMeshBasicMaterial&&!object.userData.wornJewelry)) materials.add(object.material);
     });
     geos.forEach(item=>item.dispose());materials.forEach(item=>item.dispose());
     renderer.dispose();renderer.forceContextLoss();
@@ -618,7 +633,9 @@ function dungeonPrompt(layout,position,progress,expedition,state){
     const friend=layout.friends.find(f=>near(f.cell)&&!state.companions.includes(f.id));
     if(friend){
       const spec=species[friend.id];
-      return {kind:'befriend',friend,label:'Offer '+items[spec.favorite][0]+' to '+spec.name};
+      const {ready,prerequisite,item,count,progress}=companionRequirement(state,friend.id);
+      return {kind:'befriend',friend,label:ready?'Offer '+items[item][0]+' to '+spec.name+' · '+progress+'/'+count:
+        'Befriend '+species[prerequisite].name+' before '+spec.name};
     }
   }
   if(layout.diveMouth&&near(layout.diveMouth)&&state.look?.morph===5)
@@ -718,7 +735,8 @@ export function mountDungeon(host,state,callbacks={}){
   });
 }
 
-function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{},onBefriend,onStory=()=>null},remount){
+function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{},onBefriend,onStory=()=>null,
+    southeastOpen=()=>false,onSoutheast=()=>{}},remount){
   const progress=state.dungeons,trip=progress.expeditions[progress.active];
   const {layout:floor,expedition,diving}=dungeonLayer(state);
   if(trip?.diving&&!diving)trip.diving=false;
@@ -738,9 +756,33 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   const stage=get('.underground-stage');
   const world=createWorld(stage,layout,state);
   if(world.seal&&expedition.seal) world.seal.visible=false;
-  const {camera,renderer,scene,player,enemies,chestArts,tower}=world;
+  const {camera,renderer,scene,enemies,chestArts,tower}=world;
+  const localLife=layout.burrow?southeastLife(layout.id,layout.depth):null;
+  const camp=localLife?burrowCamp(layout):null;
+  const campActors=[];
+  if(camp){
+    const table=sceneGroup(scene,camp);
+    part(table,'cube','#7d543c',0,.35,0,.78,.12,.43);
+    for(const x of [-.30,.30])part(table,'cube','#674337',x,.15,0,.07,.29,.28);
+    part(table,'cube','#b96a58',0,.44,0,.47,.035,.28);
+    part(table,'cyl','#753e56',.37,.54,-.14,.095,.23,.095);
+    part(table,'diamond',glow('#ffda89'),.37,.72,-.14,.12,.20,.12);
+    const spots=[[-.61,-.51],[.61,-.51],[.0,.62]];
+    const crew=localLife.residents.filter(npc=>npc.game).concat(localLife.residents.filter(npc=>!npc.game)).slice(0,spots.length);
+    crew.forEach((npc,index)=>{
+      const [x,z]=spots[index],look=person(npc.colors,false,index);
+      look.group.position.set(camp.wx+x,0,camp.wz+z);
+      look.group.rotation.y=Math.atan2(-x,-z);
+      look.group.scale.setScalar(.66);
+      scene.add(look.group);
+      campActors.push({npc,look});
+    });
+  }
+  let player=world.player;
   const overlay=get('.underground-overlay'),control=get('.underground-interact');
-  const jewelBox=createJewelBox(state);
+  const jewelBox=createJewelBox(state,id=>{
+    if(toggleWornJewel(state,id)){player=world.changeJewelry();persist();}
+  });
   const jewelReveal=createJewelReveal(get('.jewel-reveal-host'));
   const health=get('[data-underground-hp]'),life=get('.underground-health progress');
   const targetBadge=get('.underground-target'),toast=get('.underground-toast'),zoneLabel=get('[data-underground-zone]');
@@ -769,6 +811,34 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   // A single visited tile in an older save is evidence of entering its room.
   for(const room of rooms.values())if(room.some(index=>visited.has(index)))room.forEach(reveal);
 
+  const trackedFloor=layout.burrow?burrowNames.findIndex((_,index)=>state.trackingMap===burrows+'-'+(index+1)):-1;
+  const titleMark=makeBountyTitle(state,scene);
+  function trackedPassage(){
+    if(trackedFloor<0||trackedFloor===layout.depth) return null;
+    if(trackedFloor<layout.depth) return {exit:layout.exit,hint:'Return through the previous passage'};
+    if(!expedition.seal) return {exit:layout.puzzle?.approach,hint:'Open the rune seal'};
+    if(!defeated.has('guardian')) {
+      const warden=enemies.find(enemy=>enemy.kind==='guardian');
+      return {exit:warden?dungeonCellAt(layout,warden.x,warden.z):null,hint:'Defeat the floor warden'};
+    }
+    return {exit:layout.descent,hint:'Take the passage down'};
+  }
+
+  function paintTrackedPassage(ctx,x,z){
+    const target=trackedPassage()?.exit;
+    if(!target) return;
+    const field=dungeonDistanceField(layout,target);
+    let at=dungeonCellAt(layout,expedition.position.x,expedition.position.z);
+    ctx.save();ctx.translate(x,z);
+    ctx.lineWidth=3;ctx.strokeStyle='#ffe094';ctx.setLineDash([6,4]);ctx.beginPath();
+    if(at) ctx.moveTo((at.x+.5)*mapScale,(at.z+.5)*mapScale);
+    for(let i=0;at&&i<layout.tiles.length;i++){
+      at=dungeonStep(layout,at,field);
+      if(at) ctx.lineTo((at.x+.5)*mapScale,(at.z+.5)*mapScale);
+    }
+    ctx.stroke();ctx.restore();
+  }
+
   function paintMap(expanded){
     const {x,z,yaw}=expedition.position;
     if(!expanded&&!chartDirty&&x===lastMiniX&&z===lastMiniZ&&yaw===lastMiniYaw)return;
@@ -777,12 +847,13 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     if(expanded){
       expanded.width=chart.width;expanded.height=chart.height;
       const ctx=expanded.getContext('2d');
-      ctx.drawImage(chart,0,0);drawHeading(ctx,cx,cz,yaw,mapScale);
+      ctx.drawImage(chart,0,0);paintTrackedPassage(ctx,0,0);drawHeading(ctx,cx,cz,yaw,mapScale);
       return;
     }
     const ctx=mini.getContext('2d'),half=mini.width/2;
     ctx.fillStyle='#262335';ctx.fillRect(0,0,mini.width,mini.height);
     ctx.drawImage(chart,half-cx,half-cz);
+    paintTrackedPassage(ctx,half-cx,half-cz);
     drawHeading(ctx,half,half,yaw,mapScale*1.28);
     lastMiniX=x;lastMiniZ=z;lastMiniYaw=yaw;
   }
@@ -844,7 +915,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       '<p class="underground-legend"><span>● '+(diving?'Bubble chimney':layout.depth?'Stair or portal':'Cave mouth or stairs')+'</span>'+
       (diving?'<span>● Sea friend</span>':layout.tower?'<span>● Tower site</span>':'')+
       (layout.puzzle?'<span class="rune-legend">● Rune seal</span>':'')+
-      (layout.inscription?'<span style="color:#93def9">● Inscription</span>':'')+'<span>● Chest</span></p>');
+      (layout.inscription?'<span style="color:#93def9">● Inscription</span>':'')+'<span>● Chest</span></p>'+
+      (trackedFloor>=0?`<p><strong>Tracking ${burrowNames[trackedFloor]}</strong> · ${trackedPassage()?.hint??'You are on this floor'}</p>`:''));
     paintMap(get('[data-underground-chart]'));
   }
 
@@ -886,7 +958,9 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     runeSequence=[];
     const runes=Object.entries(runeSymbols).map(([id,[name,symbol]])=>
       '<button type="button" data-underground="rune" data-rune="'+id+'">'+icon(symbol,22)+'<span>'+name+'</span></button>').join('');
-    openPanel('seal',layout.puzzle.title,'<p>'+layout.puzzle.clue+'</p><div class="underground-runes">'+runes+'</div>'+
+    const rubbing=layout.burrow&&!layout.depth&&(state.southeastLife.activities.darkdungeonforest??0)>=2
+      ?'<p class="rune-feedback">Rootgate rubbing · Begin with '+runeSymbols[layout.puzzle.order[0]][0]+'.</p>':'';
+    openPanel('seal',layout.puzzle.title,'<p>'+layout.puzzle.clue+'</p>'+rubbing+'<div class="underground-runes">'+runes+'</div>'+
       '<p class="rune-feedback" role="status">Choose three runes in order.</p>'+
       '<button type="button" class="underground-primary" data-underground="rune-reset">Clear runes</button>');
   }
@@ -928,12 +1002,26 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       if(Math.hypot(mark.wx+.68-p.x,mark.wz+.52-p.z)<1.70)
         return {kind:'story',token:next.token,label:next.label};
     }
-    return dungeonPrompt(layout,expedition.position,progress,expedition,state);
+    const normal=dungeonPrompt(layout,expedition.position,progress,expedition,state);
+    if(normal||!camp)return normal;
+    const playerPosition=expedition.position;
+    const near=campActors.map(actor=>({actor,d:Math.hypot(actor.look.group.position.x-playerPosition.x,actor.look.group.position.z-playerPosition.z)}))
+      .filter(({d})=>d<1.38).sort((a,b)=>a.d-b.d)[0];
+    const current=localLife.activity.steps[state.southeastLife.activities[localLife.id]??0];
+    if(current&&Math.hypot(camp.wx-playerPosition.x,camp.wz-playerPosition.z)<1.17&&(!near||near.d>.54)){
+      return {kind:'burrow-activity',label:current.label};
+    }
+    return near?{kind:'burrow-host',npc:near.actor.npc,label:'Talk to '+near.actor.npc.name}:null;
   }
 
   function interact(){
     const current=encounterPrompt();
-    if(!current||activePanel||dead) return;
+    if(!current||activePanel||dead||southeastOpen()) return;
+    if(current.kind==='burrow-host'||current.kind==='burrow-activity'){
+      keys.clear();grabbed=null;
+      onSoutheast(localLife,current.npc);
+      return;
+    }
     if(current.kind==='story'){
       const result=onStory(current.token);
       if(result) notify(result.reward?'Story complete':result.next.label);
@@ -955,10 +1043,11 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       return;
     }
     if(current.kind==='befriend'){
-      const id=current.friend.id,spec=species[id];
-      if(!(state.inventory[spec.favorite]>0)){notify('Bring '+items[spec.favorite][0]+' · Look inside the Drift Bottle.');return;}
-      onBefriend(id);
-      notify(spec.name+' joined your Friends!');
+      const id=current.friend.id,spec=species[id],result=onBefriend(id);
+      if(result?.status==='locked') notify('Befriend '+species[result.prerequisite].name+' first.');
+      else if(result?.status==='stock') notify('Bring '+items[result.item][0]+' · Check the Drift Bottle or forage on land.');
+      else if(result?.status==='partial') notify(spec.name+' · '+result.progress+'/'+result.count+' trust');
+      else if(result?.status==='joined') notify(spec.name+' joined your Friends!');
       return;
     }
     if(current.kind==='exit'){
@@ -1038,7 +1127,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       if(id==='blade'){
         strikeYaw=target&&distance(target,p)>.02?Math.atan2(target.x-p.x,target.z-p.z):p.yaw;
         strikeUntil=elapsed+.27;
-        if(target) dealDamage(target,29);
+        if(target) dealDamage(target,Math.round(29*combatModifier(state,'blade')));
       }else{
         boltStart.set(p.x+Math.sin(p.yaw)*.48,.97,p.z+Math.cos(p.yaw)*.48);
         boltEnd.set(target?.x??p.x+Math.sin(p.yaw)*3.5,.87,target?.z??p.z+Math.cos(p.yaw)*3.5);
@@ -1056,7 +1145,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
           }
         }
         bulletUntil=elapsed+.31;
-        if(target) dealDamage(target,23);
+        if(target) dealDamage(target,Math.round(23*combatModifier(state,'bow')));
       }
     }
     cooldowns.set(id,elapsed+slot.cooldown);
@@ -1121,7 +1210,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   }
 
   function keydown(event){
-    if(event.altKey||event.ctrlKey||event.metaKey) return;
+    if(southeastOpen()||event.altKey||event.ctrlKey||event.metaKey) return;
     const key=event.key.toLowerCase();
     if(key==='tab'&&activePanel==='jewelry'){
       const buttons=[...overlay.querySelectorAll('button:not(:disabled),a[href],select')]
@@ -1206,7 +1295,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   function drive(input,blocked=false) {
     controllerBlocked=blocked;
     gamepad=input;
-    if(!input||blocked||activePanel||dead) return;
+    if(!input||blocked||activePanel||dead||southeastOpen()) return;
     const {pressed}=input;
     if(pressed(padButton.left)) {showMap();return;}
     if(pressed(padButton.right)) togglePerspective();
@@ -1253,7 +1342,8 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       const before={x:enemy.x,z:enemy.z};
       enemy.move=false;
       if(moveEnemy(layout,enemy,p,field,dt,elapsed)){
-        const amount=elapsed<guardUntil?Math.max(1,Math.floor(enemy.damage*.23)):enemy.damage;
+        const damage=Math.max(1,Math.round(enemy.damage*combatModifier(state,'armor')));
+        const amount=elapsed<guardUntil?Math.max(1,Math.floor(damage*.23)):damage;
         progress.health=Math.max(0,progress.health-amount);flashUntil=elapsed+.25;
         reportHealth();persist();
         if(progress.health<=0){collapse();return;}
@@ -1359,6 +1449,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       actor.group.rotation.y=Math.atan2(p.x-pos.x,p.z-pos.z);
       animate(actor,elapsed+home.index,false);
     }
+    titleMark.update(player.group);
     renderer.render(scene,camera);
   }
 
@@ -1366,8 +1457,9 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     if(closed) return;
     const dt=T.MathUtils.clamp((now-last)/1000,0,.075);
     last=now;
-    const moving=!activePanel&&!dead&&!controllerBlocked&&walk(dt);
-    if(!activePanel&&!dead&&!controllerBlocked){
+    const canPlay=!activePanel&&!dead&&!controllerBlocked&&!southeastOpen();
+    const moving=canPlay&&walk(dt);
+    if(canPlay){
       elapsed+=dt;progress.flare=Math.max(0,(progress.flare??0)-dt);discover();fight(dt);renderPrompt();drawTarget();
       if(!toast.hidden&&elapsed>=toastUntil) toast.hidden=true;
       shell.classList.toggle('underground-hit',elapsed<flashUntil);
@@ -1376,6 +1468,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
         get('[data-underground="'+id+'"]').style.setProperty('--underground-recharge',String(remain/cooldown));
       }
     }
+    for(const actor of campActors)animate(actor.look,elapsed,false);
     paintMap();
     view(dt,moving);
     frame=requestAnimationFrame(tick);
@@ -1391,7 +1484,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   const canvas=renderer.domElement;
   canvas.addEventListener('contextmenu',event=>event.preventDefault(),listener);
   canvas.addEventListener('pointerdown',event=>{
-    if(activePanel||dead||grabbed||(event.button!==0&&event.button!==2)) return;
+    if(activePanel||dead||southeastOpen()||grabbed||(event.button!==0&&event.button!==2)) return;
     grabbed={id:event.pointerId,x:event.clientX,y:event.clientY,button:event.button,dragging:event.button===2};
     canvas.setPointerCapture(event.pointerId);
   },listener);
@@ -1434,7 +1527,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     destroy(){
       if(closed) return;
       closed=true;options.abort();cancelAnimationFrame(frame);jewelReveal.clear();
-      releaseBar();world.cleanup();shell.remove();
+      releaseBar();titleMark.dispose();world.cleanup();shell.remove();
     }
   };
 }

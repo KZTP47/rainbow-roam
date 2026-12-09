@@ -106,6 +106,32 @@ const anchorEdges=[];
 const origin=1800,spacing=134,columns=20;
 const evenAngle=Math.PI*2;
 
+// Physical footprints, in world units. Keep the route grid and stable realm IDs
+// so older exploration progress and realm-local saves still resolve.
+const sizesByTier={
+  pocket:[28,24], lane:[37,32], stop:[46,40], grounds:[57,51]
+};
+const silhouettes=['spit','terraces','hollow','ridge','inlet','mesa','oval'];
+const namedLayouts={
+  'trail-dawn-flag-terrace':['pocket','spit'],
+  'trail-foamlatch-tower':['stop','terraces'],
+  'trail-pipwheel-lane':['lane','inlet'],
+  'trail-honey-press-field':['grounds','oval'],
+  'trail-windfall-shed':['stop','hollow'],
+  'trail-the-glass-loom':['stop','ridge'],
+  'trail-the-steep-hoist':['grounds','ridge']
+};
+export const southeastLandmarkPlots={
+  'trail-dawn-flag-terrace':['flag-terrace',0,-9,4.2,3.8],
+  'trail-foamlatch-tower':['foamlatch',0,-11,17,17],
+  'trail-pipwheel-lane':['pipwheel',0,-16,10,7.8],
+  'trail-honey-press-field':['honey-press',0,-12,9.2,7],
+  'trail-windfall-shed':['windfall-barn',0,-14,12.4,11.1],
+  'trail-the-glass-loom':['glass-loom',0,-18,24,10.4],
+  'trail-the-steep-hoist':['steep-hoist',0,-17,9.2,8.8],
+  pearlyharbor:['dry-dock',37,-29,18,14]
+};
+
 function hash(value){
   let seed=2166136261;
   for(const letter of value)seed=Math.imul(seed^letter.charCodeAt(0),16777619);
@@ -116,16 +142,25 @@ function map(group,name,kind,branch,order,branchIndex){
   const index=slots.length,id='trail-'+name.toLowerCase().replace(/’/g,'').replace(/[^a-z]+/g,'-');
   if(routeMaps[id])throw new Error('Duplicate southeast map name: '+name);
   const seed=hash(id),palette=palettes[group][seed%2],side=seed%2===0?-1:1;
+  const [tier,contour]=namedLayouts[id]??[
+    branchIndex<0?'grounds':['pocket','lane','stop','grounds','lane','stop'][((seed>>>9)+order)%6],
+    silhouettes[((seed>>>12)+order)%silhouettes.length]
+  ];
+  const [wide,deep]=sizesByTier[tier];
+  const rx=wide+(seed>>>16)%4;
+  const rz=deep+(seed>>>20)%4;
   const outline=seed%5;
   const [feature,note]=details[kind];
-  const sight={x:side*(9+seed%5),z:-5+(seed>>>4)%5,yaw:0,kind,name:feature,note,primary:palette[3],accent:palette[1]};
+  const sight={x:side*((tier==='pocket'?8:10)+seed%4),z:-5+(seed>>>4)%5,yaw:0,kind,name:feature,note,primary:palette[3],accent:palette[1]};
   const travel=[0,5],marker=[sight.x,sight.z+2.7];
   slots.push(id);
-  routeMaps[id]={id,entry:id,group,name,note:branch,kind,order,branchIndex,style:styles[group],palette,seed,side,outline,
-    tone:palette[0],x:origin+spacing*(index%columns),z:origin+spacing*Math.floor(index/columns),rx:59,rz:59,sight,
+  routeMaps[id]={id,entry:id,group,name,note:branch,kind,order,branchIndex,style:styles[group],palette,seed,side,outline,tier,contour,
+    tone:palette[0],x:origin+spacing*(index%columns),z:origin+spacing*Math.floor(index/columns),rx,rz,sight,
     forage:encounters[group][(seed>>>3)%2],familiar:encounters[group][1-(seed>>>3)%2]};
   routePlaces[id]={name,realm:id,x:0,z:0,travel,marker,sight,note:branch,color:palette[0]};
-  routeResources[id]=[['berry',-5,10],['petal',5,9],['wood',-6,-10],['stone',7,-11],['crystal',-4,-18]];
+  routeResources[id]=tier==='pocket'
+    ?[['berry',-5,9],['petal',5,8],['wood',-3,-7],['stone',5,-7],['crystal',-4,-12]]
+    :[['berry',-5,10],['petal',5,9],['wood',-6,-10],['stone',7,-11],['crystal',-4,-18]];
   neighbors.set(id,[]);
   return id;
 }
@@ -165,17 +200,43 @@ for(const [a,b] of [
 
 export const isRouteMap=id=>Object.hasOwn(routeMaps,id);
 
+const resolvedGates=new Map();
 function gateAt(id,destination){
   const spec=routeMaps[id],links=neighbors.get(id),slot=links.indexOf(destination);
-  const angle=slot*evenAngle/links.length+((spec.seed>>>7)%12)*Math.PI/6;
-  return [Math.sin(angle)*29,Math.cos(angle)*29];
+  if(!resolvedGates.has(id)){
+    const plots=[[spec.sight.x,spec.sight.z+.9,6.5,7.25]];
+    const landmark=southeastLandmarkPlots[id];
+    if(landmark) plots.push(landmark.slice(1));
+    const bearing=((spec.seed>>>7)%12)*Math.PI/6;
+    const ring=links.map((_,i)=>bearing+i*evenAngle/links.length);
+    const positions=rotation=>ring.map(angle=>[
+      Math.sin(angle+rotation)*spec.rx*.66,Math.cos(angle+rotation)*spec.rz*.66
+    ]);
+    function clear([x,z]){
+      const length=Math.hypot(x,z),dx=x/length,dz=z/length;
+      const width=3.8*Math.abs(dx)+2.35*Math.abs(dz);
+      const depth=3.8*Math.abs(dz)+2.35*Math.abs(dx);
+      return plots.every(([u,v,w,d])=>
+        Math.abs(x-2*dx-u)>width+w/2+.18||Math.abs(z-2*dz-v)>depth+d/2+.18);
+    }
+    // Keep exits evenly spaced while rotating the whole set around fixed scenery.
+    let gates=positions(0);
+    for(let i=0;i<60&&!gates.every(clear);i++){
+      gates=positions((i%2===0?1:-1)*Math.ceil((i+1)/2)*.09);
+    }
+    resolvedGates.set(id,gates);
+  }
+  return resolvedGates.get(id)[slot];
 }
 
 export function routeRoad(id,x,z){
   const map=routeMaps[id];
   const index=Math.round((Math.atan2(x,z)+Math.PI)*12);
   const bend=(1+(map.seed>>>index%17)%7)*(index%2?-1:1);
-  return [[0,0],[x*.29+z*bend/29,z*.29-x*bend/29],[x*.59,z*.59],[x*.869,z*.869],[x,z]];
+  const length=Math.hypot(x,z)||1,arrive=Math.max(.78,1-4/length);
+  const elbow=map.contour==='ridge'||map.contour==='terraces';
+  return [[0,0],[x*.29+z*bend*(elbow?.057:.039),z*.29-x*bend*(elbow?.057:.039)],
+    [x*.59-z*bend*(elbow?.023:.007),z*.59+x*bend*(elbow?.023:.007)],[x*arrive,z*arrive],[x,z]];
 }
 
 export const routeLinks=[
@@ -199,29 +260,32 @@ const sizes={awning:[6.5,4.4],sundial:[6,6],coral:[8,5],arch:[8,4.6],farm:[6.8,6
   terrace:[6.6,6.2],observatory:[7,7],shophouse:[7,6],pasar:[11.1,7]};
 
 export const routeStructures=Object.fromEntries(slots.map(id=>{
-  const {style,seed,sight}=routeMaps[id];
-  const kinds=architecture[style],plots=[];
+  const {style,seed,sight,rx,rz,tier}=routeMaps[id];
+  const named=southeastLandmarkPlots[id];
+  const kinds=architecture[style],plots=named?[named]:[];
   const gates=neighbors.get(id).map(other=>gateAt(id,other));
   const lanes=gates.map(([x,z])=>routeRoad(id,x,z));
-  const radius=style==='canal'||style==='garden'?17:18;
-  for(let i=0;i<68&&plots.length<6;i++){
+  const radius=tier==='pocket'?12:tier==='lane'?15:19;
+  const limit=tier==='pocket'?2:tier==='lane'?4:tier==='grounds'?8:6;
+  for(let i=0;i<100&&plots.length<limit;i++){
     const angle=(seed%311)/38+i*2.399963;
-    const r=radius+(i%7)*1.59+(seed>>>13)%3*.49;
+    const r=radius+(i%7)*(tier==='pocket'?.70:1.55)+(seed>>>13)%3*.36;
     const x=Math.round(Math.sin(angle)*r*10)/10,z=Math.round(Math.cos(angle)*r*10)/10;
     const kind=kinds[(i+seed%9)%kinds.length],[w,d]=sizes[kind];
+    if(Math.hypot((Math.abs(x)+w/2)/(rx*.85),(Math.abs(z)+d/2)/(rz*.85))>.91)continue;
     if(Math.abs(x-sight.x)<w/2+3.62&&Math.abs(z-sight.z-.9)<d/2+4)continue;
     const clearance=Math.hypot(w/2,d/2);
     if(gates.some(([u,v])=>Math.hypot(x-u*.932,z-v*.932)<5+clearance))continue;
     if(lanes.some(lane=>pathDistance(lane,x,z)<Math.min(w,d)*.38+2.25))continue;
     if(plots.some(([,u,v,a,b])=>Math.abs(x-u)<(w+a)/2+.82&&Math.abs(z-v)<(d+b)/2+.82))continue;
-    if(Math.abs(x)<8.7&&z>-22&&z<15)continue;
+    if(Math.abs(x)<9.2&&z>-22&&z<15)continue;
     plots.push([kind,x,z,w,d]);
   }
   return [id,plots];
 }));
 
 export function routeMapAt(x,z){
-  if(x<origin-59||z<origin-59)return null;
+  if(x<origin-spacing/2||z<origin-spacing/2)return null;
   const col=Math.round((x-origin)/spacing),row=Math.round((z-origin)/spacing);
   if(col<0||col>=columns||row<0)return null;
   const id=slots[row*columns+col],cell=routeMaps[id];
