@@ -3,7 +3,7 @@ import {premiumClothes} from './premium-clothes.js';
 import {unlockPremium} from './premium-progress.js';
 import './adventure-gear.css';
 import {advanceStory,followStory,signalNames,storyIndex,storyPuzzle,storyStep,validPuzzleMove} from './story-trails.js';
-import {equipStock,sleepThroughNight,combatGear,protectionAmulet,protectionActive,adventureQuickSlots,ableToCarryRider} from './adventure-gear.js';
+import {equipStock,sleepThroughNight,combatGear,protectionAmulet,protectionActive,adventureQuickSlots,ableToCarryRider,fitToRide} from './adventure-gear.js';
 import './property-map.css';
 import './property-walk.css';
 import './property-entry.css';
@@ -16,6 +16,9 @@ import './combat.css';
 import './jewelry.css';
 import './controller.css';
 import './christmas.css';
+import './online.css';
+import {createOnlineWorld,parseRoomCode} from './online.js';
+import {onlinePanel} from './online-ui.js';
 import {christmasDate,christmasPetDays,christmasTreats,claimChristmasGift} from './christmas.js';
 import {awardJewel,toggleWornJewel} from './jewelry.js';
 import {jewelShortcut} from './jewel-ui.js';
@@ -26,9 +29,9 @@ import {makeAudio} from './audio.js';
 import {items,recipes,species,regions,villagers,restTimes,newGame,canAfford,recipeAvailable,questReady,regionAt} from './content.js';
 
 import {sideConversations} from './dialogue.js';
-import {wardrobe,defaultLook,supportsFacialHair} from './wardrobe.js';
+import {wardrobe,defaultLook,supportsFacialHair,normalizeLook} from './wardrobe.js';
 import {atlas,homeland,houses,spells} from './horizons.js';
-import {loadGame,saveGame,readSaveFile,downloadSave} from './save-files.js';
+import {loadGame,saveGame,readSaveFile,downloadSave,normalizeSave,selectSaveSlot,selectedSaveSlot} from './save-files.js';
 import {offerCompanion} from './companion-capture.js';
 import {currentFriend,evolveFriend,selectFriendAppearance,friendStage,friendForm} from './evolutions.js';
 import {breedPet,catchWildPet,playPetTurn,startPetBattle,startWildPetBattle} from './pet-club.js';
@@ -47,12 +50,15 @@ import {dialFaces,roomPoint,turnStarDial} from './spirehaven-rooms.js';
 import {wards,wardPetPoint} from './city-wards.js';
 import {createTrailGames,friendHabitats} from './town-trails.js';
 import {answerRoomActivity} from './regional-interiors.js';
-import {dungeonEntrances,enterDungeon} from './dungeons.js';
+import {dungeonEntrances,dungeonLayout,enterDungeon} from './dungeons.js';
 import {isSoutheast} from './southeast.js';
 import {advanceSoutheastActivity,recordSoutheastGame,southeastLife} from './southeast-life.js';
 import {southeastGameNames} from './southeast-games.js';
 
-const loaded=loadGame();
+let saveSlot=selectedSaveSlot(),soloBackup=null,onlineTransition=false,onlineGeometry='',onlineCheckpointAt=0,visitLastPosition=null;
+const visitSave=saveSlot==='visit'?loadGame('visit'):null;
+if(!visitSave)saveSlot='solo';
+const loaded=visitSave??loadGame();
 const state=loaded??newGame();
 const app=document.querySelector('#app');
 const audio=makeAudio(()=>state.sound,()=>({realm:state.realm,dungeon:state.dungeons.active}));
@@ -74,16 +80,286 @@ const ui=createUI(app,state,{start,action,mapHeight:(realm,x,z)=>world?.mapHeigh
   drawOutfit:(canvas,framing,preview)=>world?.drawOutfit(canvas,framing,preview),sproutPicture:spec=>world?.sproutPicture(spec),
   walkRenderer:()=>world?.renderer,propertyPreview:view=>world?.propertyPreview(view),
   furniturePicture:gift=>world?.furniturePicture(gift),
-  trackingJourney:()=>world?.trackingJourney(),southeastWork:()=>world?.southeastWork(),activityContext,importFile},Boolean(loaded));
+  trackingJourney:()=>world?.trackingJourney(),southeastWork:()=>world?.southeastWork(),activityContext,importFile,
+  onlineView:()=>onlinePanel(online.describe(),{items,stock:state.inventory,tradable:onlineTradable,initialCode:initialRoom}),
+  onlineSubmit},Boolean(loaded));
 const controller=createControllerUI(app);
+const initialInvite=parseRoomCode(location.hash);
+const initialRoom=initialInvite?initialInvite.id+(initialInvite.invite?'.'+initialInvite.invite:''):'';
+const worldKeys=['homestead','blocks','harvested','roomActivities','dungeons','spirehaven','trails'];
+const profileKeys=['inventory','wallet','look','companions','active','care','petXP','styleSpoils','evolutions','friendAppearances',
+  'petClub','combatGear','protectionOn','jewelry','wornJewels','rideHotbar','bonds','christmas','onlineTrade'];
+const dungeonIds=new Set(dungeonEntrances.map(entry=>entry.id));
+const onlineTradable=id=>typeof id==='string'&&Object.hasOwn(items,id);
+const onlineView=()=>dungeonInput??world;
+const hasVisit=()=>saveSlot==='visit';
+let onlineProfile;
+function profileId(){
+  if(onlineProfile)return onlineProfile;
+  const key='rainbowRoam.onlineProfile';
+  try{
+    const stored=localStorage.getItem(key);
+    if(stored&&/^[a-zA-Z0-9_-]{1,80}$/.test(stored))return onlineProfile=stored;
+  }catch {}
+  onlineProfile=crypto.randomUUID();
+  try{localStorage.setItem(key,onlineProfile);}catch {}
+  return onlineProfile;
+}
+const scopeKey=frame=>frame?.dungeon?frame.dungeon+'/'+frame.depth+(frame.diving?'/diving':''):frame?.realm;
+const captureWorld=()=>({...Object.fromEntries(worldKeys.map(key=>[key,state[key]])),realm:state.realm,time:Math.floor(state.time*4)/4});
+
+function onlineFrame(){
+  const frame=onlineView()?.onlineFrame?.();
+  if(!frame||dungeonLoading)return null;
+  const dungeon=dungeonInput?state.dungeons.active:null;
+  return {...frame,realm:state.realm,dungeon,depth:dungeon?frame.depth??0:0,look:state.look,friend:state.active,
+    riding:state.riding,health:frame.health??state.health,belowDeck:state.player.belowDeck};
+}
+
+function validOnlinePlace(frame){
+  if(typeof frame.realm!=='string'||!Object.hasOwn(atlas,frame.realm))return false;
+  if(frame.dungeon===null||frame.dungeon===undefined)return true;
+  return dungeonIds.has(frame.dungeon)&&Number.isInteger(frame.depth)&&frame.depth>=0&&frame.depth<=12&&
+    Boolean(dungeonLayout(frame.dungeon,frame.depth));
+}
+
+function savedOnlineEnemy(){
+  const frame=onlineFrame(),enemy=onlineView()?.onlineEnemy?.();
+  if(frame&&(hasVisit()||online.role()==='host'||state.onlineEncounter))state.onlineEncounter=enemy?{
+    kind:frame.dungeon?'dungeon':'surface',scope:scopeKey(frame),snapshot:enemy
+  }:null;
+}
+
+function restoreOnlineEnemy(){
+  if(state.onlineEncounter?.scope===scopeKey(onlineFrame())){
+    onlineView()?.setOnlineEnemy?.(state.onlineEncounter.snapshot);
+  }
+}
+
+function checkpointVisit(){
+  if(!hasVisit()||onlineTransition)return;
+  if(!dungeonInput)visitLastPosition={...state.player};
+  if(Date.now()-onlineCheckpointAt<1800)return;
+  onlineCheckpointAt=Date.now();
+  persist(false);
+}
+
+async function applyVisitSnapshot(snapshot,arrival,enemy,joining=false){
+  if(!validOnlinePlace(arrival))throw new Error('The host sent an unknown map.');
+  const current=onlineFrame();
+  const relocate=joining||scopeKey(current)!==scopeKey(arrival);
+  const sceneGeometry=JSON.stringify([snapshot.homestead,snapshot.blocks]);
+  if(!relocate&&sceneGeometry===onlineGeometry){
+    if(Number.isFinite(snapshot.time))state.time=Math.min(23.99,Math.max(0,snapshot.time));
+    if(enemy!==undefined)onlineView()?.setOnlineEnemy?.(enemy);
+    return;
+  }
+  if(onlineTransition)throw new Error('Another map change is still finishing.');
+  onlineTransition=true;
+  const previous={...state};
+  const previousWorld=world;
+  const cameFrom=saveSlot;
+  let nextWorld,swapped=false;
+  try{
+    if(joining&&!hasVisit()){
+      persist(false);
+      soloBackup=structuredClone(state);
+    }
+    const patch=Object.fromEntries(worldKeys.filter(key=>Object.hasOwn(snapshot,key)).map(key=>[key,snapshot[key]]));
+    const surface=relocate&&!arrival.dungeon;
+    const player=surface?{x:arrival.x,z:arrival.z,yaw:arrival.yaw,belowDeck:arrival.belowDeck}:state.player;
+    const transit=surface&&arrival.transit?{mode:arrival.transit,y:arrival.y}:surface?null:state.transit;
+    const incoming=normalizeSave({...state,...patch,player,transit,
+      realm:relocate?arrival.realm:state.realm,time:joining?snapshot.time:state.time});
+    if(!relocate)incoming.dungeons=state.dungeons;
+    if(relocate&&!arrival.dungeon)incoming.dungeons.active=null;
+    if(joining||relocate)incoming.riding=null;
+    if(arrival.dungeon&&relocate){
+      const expedition=incoming.dungeons.expeditions[arrival.dungeon];
+      if(!expedition)throw new Error('The host sent an incomplete dungeon.');
+      incoming.dungeons.active=arrival.dungeon;
+      expedition.depth=arrival.depth;
+      if(arrival.diving)expedition.diving=true;
+      const floor=arrival.diving?expedition.reef:arrival.depth?expedition.floors?.[arrival.depth]:expedition;
+      if(!floor)throw new Error('The host sent an unknown dungeon floor.');
+      floor.position={x:arrival.x,z:arrival.z,yaw:arrival.yaw};
+      incoming.dungeons.health=joining?100:state.dungeons.health;
+    }
+    Object.assign(state,incoming);
+    if(!dungeonInput||relocate){
+      nextWorld=mountWorld();
+      world=nextWorld;
+      swapped=true;
+      world.setActive(true);world.resetCamera();
+    }
+    saveSlot='visit';
+    if(relocate&&state.dungeons.active){
+      await openDungeon(state.dungeons.active,{resume:true});
+      if(!dungeonInput?.onlineFrame?.())throw new Error('The shared dungeon could not open.');
+    }else if(relocate&&dungeonCleanup){
+      dungeonCleanup();dungeonCleanup=null;
+      app.classList.remove('dungeon-mode');
+    }
+    if(swapped)previousWorld?.destroy();
+    onlineGeometry=sceneGeometry;
+    physicalHome=true;
+    propertyEntry=propertyView();
+    if(!dungeonInput){
+      currentRegion.id=regionAt(state.player.x,state.player.z,state.realm);
+      world.setPaused(Boolean(ui.opened&&ui.opened!=='online'));
+    }
+    if(enemy!==undefined)onlineView()?.setOnlineEnemy?.(enemy);
+    selectSaveSlot('visit');
+    if(joining)menu(null);
+    savedOnlineEnemy();persist(false);
+  }catch(error){
+    Object.assign(state,previous);
+    saveSlot=cameFrom;
+    if(swapped){nextWorld.destroy();world=previousWorld;}
+    throw error;
+  }finally{onlineTransition=false;}
+}
+
+async function returnOriginalWorld(){
+  if(!hasVisit()||onlineTransition||online.describe().phase!=='offline')return;
+  const original=loadGame('solo')??soloBackup;
+  if(!original){ui.toast('Original world unavailable','Your local visit is still open.','compass');return;}
+  savedOnlineEnemy();persist(false);
+  const prior={...state},oldWorld=world;
+  const profile=Object.fromEntries(profileKeys.map(key=>[key,state[key]]));
+  onlineTransition=true;
+  try{
+    Object.assign(state,normalizeSave({...original,...profile,onlineEncounter:null}));
+    const replacement=mountWorld();
+    dungeonCleanup?.();dungeonCleanup=null;
+    app.classList.remove('dungeon-mode');
+    world=replacement;oldWorld?.destroy();
+    saveSlot='solo';selectSaveSlot('solo');onlineGeometry='';
+    propertyEntry=propertyView();physicalHome=false;
+    currentRegion.id=regionAt(state.player.x,state.player.z,state.realm);
+    world.setActive(true);menu(null);
+    if(state.dungeons.active)await openDungeon(state.dungeons.active,{resume:true});
+    persist();ui.refresh();
+  }catch(error){
+    Object.assign(state,prior);
+    console.error(error);
+    ui.toast('Could not open your original world','Your visit was saved.','compass');
+  }finally{onlineTransition=false;}
+}
+
+function tradeData(){
+  return state.onlineTrade??={pending:{},completed:{},decisions:{}};
+}
+
+function finishOnlineTrade(id,commit){
+  const trade=tradeData();
+  const pending=trade.pending[id];
+  if(!pending||trade.completed[id])return false;
+  if(commit)gain(pending.want,pending.wantCount);
+  else gain(pending.give,pending.giveCount);
+  trade.completed[id]=commit?'commit':'abort';
+  delete trade.pending[id];
+  persist();ui.refresh();return true;
+}
+
+const online=createOnlineWorld({
+  frame:onlineFrame,validPlace:validOnlinePlace,cleanLook:normalizeLook,
+  canConnect:()=>active&&!importing&&!dungeonLoading&&!onlineTransition&&!state.transit,
+  canInvade:frame=>frame.grounded&&!frame.transit,
+  canFight:(from,to)=>onlineView()?.onlineLineOfSight?.(to,from)??false,
+  spawn(frame,role,occupied){
+    if(frame.dungeon){
+      if(role==='invader'){
+        for(const [x,z] of [[5,0],[-5,0],[0,5],[0,-5],[4,4],[-4,-4]]){
+          const possible=dungeonInput?.onlineSpawn?.({...frame,x:frame.x+x,z:frame.z+z},role);
+          if(possible&&Math.hypot(possible.x-frame.x,possible.z-frame.z)>3&&
+            !occupied.some(peer=>Math.hypot(possible.x-peer.x,possible.z-peer.z)<1.25))return possible;
+        }
+      }
+      return dungeonInput?.onlineSpawn?.(frame,role)??null;
+    }
+    return world?.onlineSpawn?.(frame,role,occupied)??null;
+  },
+  captureWorld,
+  enterWorld:(snapshot,frame,enemy)=>applyVisitSnapshot(snapshot,frame,enemy,true),
+  syncSharedWorld:(snapshot,frame,enemy)=>applyVisitSnapshot(snapshot,frame,enemy),
+  continueOffline(){
+    savedOnlineEnemy();persist();
+  },
+  enemy:()=>onlineView()?.onlineEnemy?.()??null,
+  setEnemy:enemy=>onlineView()?.setOnlineEnemy?.(enemy),
+  remoteAttack:(peer,kind)=>onlineView()?.onlineAttack?.(peer,kind),
+  takeDamage:(amount,source)=>onlineView()?.onlineHit?.(amount,source),
+  reward(id,kind){
+    const rewards={invasion:40,defense:25,'co-op':8};
+    const amount=rewards[kind],trade=tradeData();
+    if(!amount||Object.hasOwn(trade.completed,id))return;
+    trade.completed[id]='reward';
+    state.wallet.coins+=amount;
+    ui.toast(kind==='co-op'?'Co-op reward':kind==='invasion'?'Invasion won':'Invasion repelled','+'+amount+' Suncoins','sword');
+    persist();ui.refresh();
+  },
+  tradable:onlineTradable,hasItems:(id,count)=>(state.inventory[id]??0)>=count,profile:profileId,
+  pendingTrades:host=>Object.keys(tradeData().pending).filter(id=>tradeData().pending[id].host===host),
+  rememberTrade(id,profiles,result){
+    const history=tradeData().decisions??={};
+    history[id]={profiles,result};
+    const ids=Object.keys(history);
+    if(ids.length>180)delete history[ids[0]];
+    if(persist(false))return true;
+    delete history[id];return false;
+  },
+  tradeDecision(id,profile){
+    const decision=tradeData().decisions?.[id];
+    return decision?.profiles.includes(profile)?decision.result:null;
+  },
+  prepareTrade(packet,host){
+    const trade=tradeData(),{id,give,giveCount,want,wantCount}=packet;
+    if(trade.completed[id]||trade.pending[id]||(state.inventory[give]??0)<giveCount)return false;
+    state.inventory[give]-=giveCount;
+    trade.pending[id]={give,giveCount,want,wantCount,host};
+    if(persist(false))return true;
+    delete trade.pending[id];state.inventory[give]+=giveCount;return false;
+  },
+  finishTrade:finishOnlineTrade,hasVisit,
+  notice:(title,detail)=>ui.toast(title,detail,'compass'),
+  changed(){if(ui.opened==='online')ui.refresh();}
+});
+
+function onlineSubmit(form,fields,verb){
+  if(form.dataset.onlineForm==='connect'){
+    if(verb==='host')void online.host(fields.get('name'));
+    else void online.join(fields.get('code'),fields.get('name'),verb);
+  }else if(form.dataset.onlineForm==='trade'){
+    online.propose(fields.get('peer'),{give:fields.get('give'),want:fields.get('want'),
+      giveCount:Number(fields.get('giveCount')),wantCount:Number(fields.get('wantCount'))});
+  }
+}
+
+async function copyOnline(value,title){
+  if(!value)return;
+  try{await navigator.clipboard.writeText(value);ui.toast(title,'Ready to share.','compass');}
+  catch{
+    const code=document.querySelector('[data-world-code]');
+    if(code){code.value=value;code.focus();code.select();}
+    ui.toast('Copy the selected link or code','','compass');
+  }
+}
+
+setInterval(()=>{
+  if(!active)return;
+  online.tick();
+  if(online.isRemote())checkpointVisit();
+},95);
 
 const trailGames=createTrailGames(state,{menu,persist,play:kind=>audio.play(kind),inside:()=>world?.insideRoom()});
 
 function persist(show=true) {
   if(!ownsGameWindow()) return null;
+  if(!onlineTransition)savedOnlineEnemy();
   const previous=saveMode;
   const wardrobeRewards=unlockPremium(state);
-  saveMode=saveGame(state);
+  saveMode=saveGame(state,saveSlot);
   if(show&&wardrobeRewards.length){
     ui.toast(wardrobeRewards.length===1?'Premium garment unlocked':wardrobeRewards.length+' premium garments unlocked',
       wardrobeRewards.length===1?wardrobeRewards[0].name:'See Wardrobe → Premium','shirt');
@@ -129,10 +405,15 @@ async function start() {
   button.removeAttribute('aria-busy');
   ui.setSaveAvailable();ui.showGame(true); world.setActive(true); world.setPaused(false);
   if(state.dungeons.active) await openDungeon(state.dungeons.active,{resume:true});
+  restoreOnlineEnemy();
   persist(); ui.refresh();
+  if(initialRoom)menu('online');
 }
 
 async function openDungeon(id,{atTower=false,resume=false}={}){
+  if(online.isRemote()&&!onlineTransition&&!resume){
+    ui.toast('Your host leads the party','Enter dungeons together from the host’s world.','compass');return;
+  }
   if(dungeonLoading||!dungeonEntrances.some(entry=>entry.id===id)) return;
   const before=structuredClone(state.dungeons),beforeRiding=state.riding;
   dungeonLoading=true;
@@ -146,6 +427,7 @@ async function openDungeon(id,{atTower=false,resume=false}={}){
     if(!resume) enterDungeon(state,id,{atTower});
     if(state.dungeons.active!==id) throw new Error('Dungeon destination is unavailable.');
     const unmount=mountDungeon(host,state,{
+      online,onOnline:()=>action('online'),onlineOpen:()=>ui.opened==='online',
       save:persist,onBefriend:bond,onStory:(token)=>advanceTrail(token,'dungeon'),
       southeastOpen:()=>Boolean(ui.opened),
       onSoutheast:(life,person)=>person?talkSoutheast(life,person):showSoutheastActivity(life),
@@ -172,6 +454,9 @@ async function openDungeon(id,{atTower=false,resume=false}={}){
 
 function leaveDungeon(goHome=false){
   if(dungeonLoading||!dungeonCleanup) return;
+  if(online.isRemote()&&!onlineTransition){
+    ui.toast('Your host leads the party','Use Online to continue offline here.','compass');return;
+  }
   const cave=dungeonEntrances.find(entry=>entry.id===state.dungeons.active);
   if(!cave||goHome&&!state.homestead.extensions.wizardTower) return;
   const angle=cave.yaw??0;
@@ -195,6 +480,11 @@ function leaveDungeon(goHome=false){
   ui.refresh();audio.play('travel');persist();
 }
 function crossRealm(realm,player,transit,held,view){
+  if(online.isRemote()&&!onlineTransition){
+    if(visitLastPosition)Object.assign(state.player,visitLastPosition);
+    world.clearKeys();
+    return;
+  }
   const previous=world;
   state.realm=realm;state.player=player;state.transit=transit;
   world=mountWorld();
@@ -215,6 +505,7 @@ function inspectProperty(player,realm){
 
 function mountWorld() {
   const mounted=createWorld(ui.view,state,{
+    online,
     region:regionReached,cross:crossRealm,inspectProperty,trackingTrail:ui.trackingTrail,
     cacheAt(player,realm){
       const entry=caches[state.townLife.chart];
@@ -249,6 +540,9 @@ function mountWorld() {
 }
 
 function travel(id,allowUndiscovered=false,arrival=null,heading=null) {
+  if(online.isRemote()&&!onlineTransition){
+    ui.toast('Your host leads the party','The world moves when the host travels.','compass');return;
+  }
   const destination=regions[id];
   if(!destination||(!allowUndiscovered&&!state.discoveries.includes(id))) return;
   const realm=destination.realm??homeland;
@@ -309,6 +603,9 @@ function refresh() {
   persist();
 }
 function toggleBuild() {
+  if(online.isRemote()){
+    ui.toast('Building belongs to the host','Continue offline to build in your own copy.','hammer');return;
+  }
   if(!world || !active||world.insideRoom()&&!building) return;
   if(ui.opened) {menu(null);building=true;}
   else building=!building;
@@ -798,7 +1095,7 @@ function cast(id){
 }
 
 async function importFile(file){
-  if(importing||starting) return;
+  if(importing||starting||online.describe().phase!=='offline') return;
   importing=true;
   try {
     const incoming=await readSaveFile(file);
@@ -907,7 +1204,25 @@ function sleep() {
 }
 
 function action(type,id) {
+  if(online.isRemote()&&['homestead-expand','homestead-buy','homestead-plant','homestead-water','homestead-harvest','homestead-decorate','homestead-remove'].includes(type)){
+    ui.toast('This is the host’s homestead','Continue offline to change your local copy.','house');return;
+  }
   switch(type) {
+    case 'online':menu(ui.opened==='online'?null:'online');return;
+    case 'online-code':void copyOnline(online.describe().id,'World code copied');return;
+    case 'online-invite':{
+      const code=online.invite();
+      const base=location.protocol==='file:'?'https://kztp47.github.io/rainbow-roam/':location.href.split('#')[0];
+      if(code)void copyOnline(base+'#room='+code,'Invite link copied');
+      return;
+    }
+    case 'online-accept':online.approve(id);return;
+    case 'online-deny':online.deny(id);return;
+    case 'online-leave':savedOnlineEnemy();online.leave();menu(null);persist(false);return;
+    case 'online-return':void returnOriginalWorld();return;
+    case 'online-follow':online.follow(id);menu(null);return;
+    case 'online-trade-accept':online.approveTrade(true);return;
+    case 'online-trade-decline':online.approveTrade(false);return;
     case 'southeast-play':case 'southeast-endgame':playSoutheast(id,type==='southeast-endgame');return;
     case 'southeast-step':answerSoutheast(id);return;
     case 'christmas-door': {
@@ -1031,10 +1346,12 @@ function action(type,id) {
       return;
     }
     case 'quick-slot':
-      if(building||ui.opened||dungeonCleanup) return;
       if(id==='ride'){
-        if(state.rideHotbar&&world?.canRide(state.active)) action('ride',state.active);
-      }else world?.combat(id);
+        if(building||dungeonCleanup||ui.opened&&ui.opened!=='companions') return;
+        const companion=state.riding??state.active;
+        if(state.riding||fitToRide(state,companion,species)) action('ride',companion);
+        else ui.toast('Choose a rideable companion','In Friends, select Roam on Rudolf or a unicorn.','paw');
+      }else if(!building&&!ui.opened&&!dungeonCleanup) world?.combat(id);
       return;
     case 'wizard-travel':
       if(ui.opened==='wizardTower'&&nearHomestead(state)&&state.homestead.extensions.wizardTower&&state.dungeons.towers[id]){
@@ -1346,7 +1663,7 @@ function action(type,id) {
 
 let controllerMode=false,guardWorld=null;
 const controllerTools=[
-  ['Bag','bag'],['Jewel Box','jewelry'],['Friends','companions'],['Craft','craft'],['Journal','journal'],
+  ['Bag','bag'],['Jewel Box','jewelry'],['Friends','companions'],['Online','online'],['Craft','craft'],['Journal','journal'],
   ['World atlas','map'],['Voyage atlas','atlas'],['Build','build'],['Wardrobe','wardrobe'],
   ['Story trails','stories'],['Companion care','care'],['Spellbook','spells'],['Change time','time'],['Market','market'],
   ['Homestead','homestead'],['Bounties','bounties'],['Town life','activities'],['Settings','settings']
@@ -1489,6 +1806,12 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat) action('jewelry');
     return;
   }
+  if(!building&&!dungeonCleanup&&(!ui.opened||ui.opened==='companions')&&
+      (key==='5'||e.code==='Numpad5')&&!e.target.closest?.('input,textarea,select,[contenteditable]')){
+    e.preventDefault();
+    if(!e.repeat) action('quick-slot','ride');
+    return;
+  }
   if(ui.opened) return;
   if(state.transit?.mode==='fly'&&(key===' '||key==='x')){
     e.preventDefault();world.setKey(key,true);return;
@@ -1506,7 +1829,7 @@ window.addEventListener('keydown',e=>{
   else if(key==='r'&&state.riding) action('ride-current');
   else if(key===' '){e.preventDefault();world.jump();}
   else if(building&&/^[1-9]$/.test(key)) selectPiece(availableBuildPieces(state,buildTypes)[Number(key)-1]);
-  else if(!building&&/^[1-5]$/.test(key)) action('quick-slot',adventureQuickSlots[Number(key)-1][0]);
+  else if(!building&&/^[1-4]$/.test(key)) action('quick-slot',adventureQuickSlots[Number(key)-1][0]);
 });
 window.addEventListener('keyup',e=>{
   const key=e.key.toLowerCase();
@@ -1517,7 +1840,7 @@ window.addEventListener('blur',()=>world?.clearKeys());
 window.addEventListener('contextmenu',event=>{
   if(active) event.preventDefault();
 },{capture:true});
-onGameWindowClose(()=>{if(active)persist(false);});
+onGameWindowClose(()=>{if(active){savedOnlineEnemy();persist(false);online.shutdown();}});
 function syncChristmas(){
   const date=christmasDate();
   if(date.active===season.active&&(!date.active||date.day===season.day&&date.year===season.year)) return;

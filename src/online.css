@@ -1,0 +1,13 @@
+.online-panel {display:grid;gap:12px}
+.online-panel small {color:#625747;font-weight:650}
+.online-fields,.online-entry {display:grid;gap:8px;padding:12px;border:1px solid #d5c9b0;border-radius:12px;background:#fff9ed}
+.online-fields label {display:grid;gap:3px;min-width:0;font-size:.83rem;font-weight:750}
+.online-fields input,.online-fields select {width:100%;min-width:0;padding:7px 8px;border:1px solid #b7ad97;border-radius:7px;background:#fffdf7;color:#35453e;font:inherit}
+.online-actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.online-roster {display:grid;gap:6px}
+.online-roster:empty {display:none}
+.online-entry .small-action,.online-panel>.small-action {justify-self:start}
+.online-trade-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(66px,5rem);gap:8px}
+.online-invade {color:#762f44}
+.dungeon-mode #overlay:has([data-panel=online]) {z-index:44}
+@media (max-width:680px) {#field-links {max-width:calc(100% - 24px);flex-wrap:wrap}}

@@ -15,7 +15,7 @@ const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, frie
   readFile(new URL('../public/christmas-village.webp',import.meta.url),'base64'),
   readFile(new URL('../public/christmas-portraits.webp',import.meta.url),'base64'),
   readFile(new URL('../public/route-friends.webp',import.meta.url),'base64'),
-  ...['three', 'fraunces', 'nunito', 'southeast-music'].map(name =>
+  ...['three', 'fraunces', 'nunito', 'southeast-music', 'peer-online'].map(name =>
     readFile(new URL('../public/licenses/' + name + '.txt', import.meta.url), 'utf8'))
 ]);
 const music = Object.fromEntries(await Promise.all(Object.keys(southeastTracks).map(async district=>{

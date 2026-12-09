@@ -18,7 +18,7 @@ Open **Settings → DualSense controller controls** for flight, combat, and buil
 
 Open **Journal → Story trails** to find ten adventures for each atlas destination. Look for clues that appear as you follow a trail, talk to its witnesses, solve local puzzles, and explore underground.
 
-Befriend Rudolf or a unicorn, then choose **Ride** in Friends. Choose **Add Ride to hotbar** to mount or dismount your active companion with **5**, **D-pad Right**, or the hotbar button. Pet victories grant XP up to level 100. The two evolutions require levels 25 and 70 plus the listed friendship and offering. Use **Evolution line** to display any unlocked form. The Pet Arena has advanced brackets at levels 25, 50 and 75. Shop, finish stories, or win battles to unlock clothes, pins and premium skins in **Wardrobe → Collection**.
+Befriend Rudolf or a unicorn and select **Roam** in Friends. Press **5** or **D-pad Right** to mount or dismount your active companion on open ground. Choose **Add Ride to hotbar** to display a clickable Ride slot. Pet victories grant XP up to level 100. The two evolutions require levels 25 and 70 plus the listed friendship and offering. Use **Evolution line** to display any unlocked form. The Pet Arena has advanced brackets at levels 25, 50 and 75. Shop, finish stories, or win battles to unlock clothes, pins and premium skins in **Wardrobe → Collection**.
 
 Open **Wardrobe → Premium** to inspect front and back garment illustrations, try on fitted clothes, and find comparable real-world styles on retailers’ sites. Earn them through milestones in ten parts of the game, including exploration, crafting, dungeon runs, and pet training.
 
@@ -29,6 +29,12 @@ Craft or buy a **Trail bed** to rest until morning outdoors or in Clover Cottage
 ## Tides of SunLeaf
 
 Look for a chess-piece marker over game hosts and an amber marker over the next local activity. All 288 surface maps and 12 Lantern Burrows floors have both. Hosts play chess, tic-tac-toe, checkers, Nine Men’s Morris, Congklak, Gaple Dominoes, Dots and Boxes, or Lantern Courier. Read the windsocks before flying through the Sunwash hoops, or help with breakfast in Mushy Town to learn the Softcap biscuit recipe.
+
+## Play together
+
+Open **Online** and choose **Host my world**. Share a one-use invite link or give a friend your world code so they can request to join. The host leads travel and runs shared fights. Open **Online** to follow a friend, offer an item trade nearby, or continue offline where you are. A visitor can return to their original world from the same panel.
+
+An invader who knows a live world code can enter without an approval prompt and challenge the party for a reward. Solo play stays available from the same browser save. Online rooms use WebRTC and public PeerJS Cloud connection signaling. World, encounter and save data are handled by players’ browsers.
 
 ## Santa’s Christmas Calendar
 
