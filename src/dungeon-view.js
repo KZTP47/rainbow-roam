@@ -4,6 +4,7 @@ import {regionalMonster} from './dungeon-fauna.js';
 import {burrowWallDetail,mountBurrowArt} from './burrow-art.js';
 import {movableHotbar} from './hotbar-layout.js';
 import {makePlayerPicker,onlineWalking,stepOnlinePose} from './online-motion.js';
+import {removePeerCompanion,syncPeerCompanion} from './online-companions.js';
 import {receiveStock,rewardStock,wardrobeStock,combatModifier} from './adventure-gear.js';
 import {burrows,burrowNames} from './southeast.js';
 import {makeBountyTitle} from './combat.js';
@@ -598,6 +599,7 @@ function freePeer(actor){
   const {look,label}=actor;
   look.group.removeFromParent();
   disposeHuman(look.group);
+  removePeerCompanion(actor);
   label.material.map.dispose();
   label.material.dispose();
 }
@@ -856,6 +858,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
 
   function onlineFrame(){
     return {...expedition.position,y:player.group.position.y,facing:expedition.position.yaw,moving:localMoving,guard:guardUntil>elapsed,
+      swing:strikeUntil>elapsed?1-T.MathUtils.clamp((strikeUntil-elapsed)/.27,0,1):null,
       health:progress.health/dungeonMaxHealth*5,dungeon:progress.active,depth:floorDepth,diving:Boolean(diving)};
   }
 
@@ -922,7 +925,17 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
       const targetY=Number.isFinite(peer.y)?peer.y:channelBed(layout,dungeonCellAt(layout,peer.x,peer.z),peer.x,peer.z);
       const travel=stepOnlinePose(group,{x:peer.x,z:peer.z,y:targetY,facing:peer.facing??peer.yaw},dt,{limit:4});
       group.visible=peer.health>0&&distance(expedition.position,peer)<22;
-      if(group.visible)animate(avatar.look,elapsed,onlineWalking(avatar,travel,peer.moving,dt));
+      if(group.visible){
+        animate(avatar.look,elapsed,onlineWalking(avatar,travel,peer.moving,dt));
+        if(peer.swing!=null)avatar.look.arms[0].rotation.x=-2*Math.sin(Math.PI*peer.swing);
+        if(peer.guard)avatar.look.arms[1].rotation.x=-1.05;
+      }
+      const buddyPoint=peer.pet&&!diving&&[-.8,.8,Math.PI].map(offset=>{
+        const heading=group.rotation.y+offset;
+        return {x:group.position.x-1.3*Math.sin(heading),z:group.position.z-1.3*Math.cos(heading),
+          y:group.position.y,facing:group.rotation.y,moving:peer.moving};
+      }).find(point=>dungeonCanStand(layout,point.x,point.z,.32)&&visibleBetween(layout,group.position,point));
+      syncPeerCompanion(avatar,peer,scene,elapsed,dt,{point:buddyPoint,show:group.visible&&Boolean(buddyPoint)});
     }
     for(const [id,avatar] of remoteActors){
       if(seen.has(id))continue;

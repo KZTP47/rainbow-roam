@@ -2,7 +2,7 @@ const protocol='rainbow-roam-1';
 const select=1,selected=2,pulse=3,fragment=4;
 const headerSize=9,fragmentSize=12*1024;
 const packetLimit=2*1024*1024,bufferLimit=4*1024*1024;
-const maxPeers=12;
+const maxPeers=18;
 const encoder=new TextEncoder();
 const decoder=new TextDecoder('utf-8',{fatal:true});
 

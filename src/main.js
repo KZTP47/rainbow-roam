@@ -19,6 +19,8 @@ import './christmas.css';
 import './online.css';
 import {createOnlineWorld,parseRoomCode} from './online.js';
 import {createPlayerMenu,onlinePanel} from './online-ui.js';
+import {onlineCompanionFrame} from './online-companions.js';
+import {bountyTitle,creditSharedBounty} from './combat.js';
 import {christmasDate,christmasPetDays,christmasTreats,claimChristmasGift} from './christmas.js';
 import {awardJewel,toggleWornJewel} from './jewelry.js';
 import {jewelShortcut} from './jewel-ui.js';
@@ -113,8 +115,9 @@ function onlineFrame(){
   const frame=onlineView()?.onlineFrame?.();
   if(!frame||dungeonLoading)return null;
   const dungeon=dungeonInput?state.dungeons.active:null;
-  return {...frame,realm:state.realm,dungeon,depth:dungeon?frame.depth??0:0,look:state.look,friend:state.active,
-    riding:state.riding,health:frame.health??state.health,belowDeck:state.player.belowDeck};
+  return {...frame,realm:state.realm,dungeon,depth:dungeon?frame.depth??0:0,look:state.look,
+    pet:onlineCompanionFrame(state,frame.companionPose),bounty:state.bounties.target,
+    protected:protectionActive(state),health:frame.health??state.health,belowDeck:state.player.belowDeck};
 }
 
 function validOnlinePlace(frame){
@@ -289,15 +292,18 @@ const online=createOnlineWorld({
   },
   enemy:()=>onlineView()?.onlineEnemy?.()??null,
   setEnemy:enemy=>onlineView()?.setOnlineEnemy?.(enemy),
-  remoteAttack:(peer,kind)=>onlineView()?.onlineAttack?.(peer,kind),
+  remoteAttack:(peer,kind,encounter)=>onlineView()?.onlineAttack?.(peer,kind,encounter),
   takeDamage:(amount,source)=>onlineView()?.onlineHit?.(amount,source),
-  reward(id,kind){
+  reward(id,kind,details){
     const rewards={invasion:40,defense:25,'co-op':8};
     const amount=rewards[kind],trade=tradeData();
     if(!amount||Object.hasOwn(trade.completed,id))return;
     trade.completed[id]='reward';
     state.wallet.coins+=amount;
-    ui.toast(kind==='co-op'?'Co-op reward':kind==='invasion'?'Invasion won':'Invasion repelled','+'+amount+' Suncoins','sword');
+    const bounty=kind==='co-op'?creditSharedBounty(state,details?.bandit,details?.mode):null;
+    ui.toast(bounty?.grandPrize?bountyTitle:bounty?'Bounty captured':kind==='co-op'?'Co-op reward':
+      kind==='invasion'?'Invasion won':'Invasion repelled',
+      bounty?.grandPrize?'All bounties captured':bounty?bounty.name+' · +'+(bounty.coins+amount)+' Suncoins':'+'+amount+' Suncoins','sword');
     persist();ui.refresh();
   },
   tradable:onlineTradable,hasItems:(id,count)=>(state.inventory[id]??0)>=count,profile:profileId,
@@ -332,6 +338,13 @@ const online=createOnlineWorld({
 
 const playerMenu=createPlayerMenu(app,choosePlayerAction);
 
+function peerNearBattle(peer){
+  if(scopeKey(peer)!==scopeKey(onlineFrame()))return false;
+  const encounter=onlineView()?.onlineEnemy?.();
+  const foes=encounter?.enemies??(encounter?[encounter]:[]);
+  return foes.some(foe=>foe.hp>0&&Math.hypot(foe.x-peer.x,foe.z-peer.z)<16);
+}
+
 function openPlayerMenu(id,event){
   if(!id||ui.opened)return false;
   const room=online.describe();
@@ -341,7 +354,8 @@ function openPlayerMenu(id,event){
   if(peer.role==='invader'||room.role==='invader'){
     if(peer.role!==room.role)actions.push(['attack','Attack']);
   }else{
-    actions.push(['trade','Trade']);
+    if(peerNearBattle(peer))actions.push(['join-battle','Join battle']);
+    actions.push([room.trade?.from===id?'accept-trade':'trade',room.trade?.from===id?'Review trade offer':'Trade']);
     if(room.duel?.opponent===id)actions.push(['stop','End duel']);
     else if(room.incomingDuel?.from===id)actions.push(['accept','Accept duel'],['decline','Decline duel']);
     else if(!room.duel&&!room.incomingDuel&&!room.challengePending)actions.push(['challenge','Challenge to duel']);
@@ -352,11 +366,22 @@ function openPlayerMenu(id,event){
 
 function choosePlayerAction(command,id){
   switch(command){
+    case 'join-battle':
+      if(online.following()!==id)online.follow(id);
+      ui.toast('Joining battle',dungeonInput?'Close in and use your Blade or Arc bolt.':'Close in and use Strike or Bow.','sword');
+      return;
     case 'trade':{
       menu('online',{tradePeer:id});
       const form=document.querySelector('[data-online-form="trade"]');
       form?.scrollIntoView({block:'nearest'});
       form?.querySelector('[name="give"]')?.focus({preventScroll:true});
+      return;
+    }
+    case 'accept-trade':{
+      menu('online',{tradePeer:id});
+      const offer=document.querySelector('[data-online-incoming-trade]');
+      offer?.scrollIntoView({block:'nearest'});
+      offer?.querySelector('button')?.focus({preventScroll:true});
       return;
     }
     case 'challenge':online.requestDuel(id);return;

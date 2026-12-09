@@ -22,6 +22,7 @@ export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=
       <div class="online-actions"><button class="primary" type="submit" value="join">Request to join</button>
         <button class="small-action online-invade" type="submit" value="invade">Invade world</button></div>
     </form>`:!connected?button('Cancel connection','online-leave'):`
+      <small aria-label="World capacity">${room.peers.length+1} / ${room.capacity} players</small>
       <small>${room.role==='invader'?'Right-click a player in the world to attack.':'Right-click a player in the world to trade, challenge them to a duel, or follow them.'}</small>
       ${hosting?`<section class="online-world-code" aria-labelledby="online-world-code-title">
         <h3 id="online-world-code-title">Your world code</h3>
@@ -41,7 +42,7 @@ export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=
       ${room.incomingDuel?`<section class="online-entry"><strong>Duel challenge from ${escape(room.incomingDuel.name)}</strong>
         <div class="online-actions">${button('Accept duel','online-duel-accept')}${button('Decline duel','online-duel-decline')}</div></section>`
         :room.duel?button('End duel','online-duel-stop'):room.challengePending?'<p role="status">Waiting for the duel reply…</p>':''}
-      ${tradeChoice?`<section class="online-entry"><strong>Trade with ${escape(tradeChoice.name)}</strong>
+      ${tradeChoice?`<section class="online-entry" data-online-incoming-trade><strong>Trade offer from ${escape(tradeChoice.name)}</strong>
         <p>They offer ${tradeChoice.giveCount} × ${escape(itemName(tradeChoice.give))} for ${tradeChoice.wantCount} × ${escape(itemName(tradeChoice.want))}.</p>
         <div class="online-actions">${button('Accept trade','online-trade-accept')}${button('Decline trade','online-trade-decline')}</div></section>`
         :room.tradeBusy?'<p role="status">Waiting for trade confirmation…</p>':friends.length&&owned.length&&room.role!=='invader'?`
