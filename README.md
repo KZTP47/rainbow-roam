@@ -30,6 +30,12 @@ Craft or buy a **Trail bed** to rest until morning outdoors or in Clover Cottage
 
 Look for a chess-piece marker over game hosts and an amber marker over the next local activity. All 288 surface maps and 12 Lantern Burrows floors have both. Hosts play chess, tic-tac-toe, checkers, Nine Men’s Morris, Congklak, Gaple Dominoes, Dots and Boxes, or Lantern Courier. Read the windsocks before flying through the Sunwash hoops, or help with breakfast in Mushy Town to learn the Softcap biscuit recipe.
 
+## Play together
+
+Open **Online** and choose **Host my world**. Share a one-use invite link or give a friend your world code so they can request to join. The host leads travel and runs shared fights. Open **Online** to follow a friend, offer an item trade nearby, or continue offline where you are. A visitor can return to their original world from the same panel.
+
+An invader who knows a live world code can enter without an approval prompt and challenge the party for a reward. Solo play stays available from the same browser save. Online rooms use WebRTC and public PeerJS Cloud connection signaling. World, encounter and save data are handled by players’ browsers.
+
 ## Santa’s Christmas Calendar
 
 From December 1 through 31 on your local clock, look for Santa in town. Talk to him and open any doors through today’s date, including days you missed. Progress is shared across towns and starts fresh each December. Gifts include companions, treats, earrings, necklaces, and cottage furniture.

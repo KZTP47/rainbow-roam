@@ -46,6 +46,7 @@ import './route-epics.css';
 import './tides-atlas.css';
 
 const panels={
+  online:['compass','Online worlds'],
   storyGame:['sparkles','Story challenge'],
   stories:['book','Story trails','Follow local stories across the world'],
   journal:['book','Quest journal','Find leads and track active quests'],
@@ -226,8 +227,8 @@ export function createUI(root, state, actions, hasSave) {
       <button id="objective" data-action="journal" aria-label="Open quest journal"></button>
       <div id="intro-hint"><div class="keyboard-label"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span>${icon('mouse',17)} Drag to look</span><span><kbd>E</kbd> Interact</span><span><kbd>M</kbd> World atlas</span></div><div class="controller-label"><span><kbd>Left stick</kbd> Move</span><span><kbd>Right stick</kbd> Look</span><span><kbd>□</kbd> Interact</span></div></div>
       <nav id="field-links" aria-label="Frontier tools">
-        ${[['market','Market','L','bag'],['homestead','Homestead','U','house'],['bounties','Bounties','Y','compass'],['activities','Town life','N','book']].map(([id,label,key,symbol])=>
-          action(label,id,symbol,'title="'+label+' ('+key+')"','field-tool')).join('')}
+        ${[['market','Market','L','bag'],['homestead','Homestead','U','house'],['bounties','Bounties','Y','compass'],['activities','Town life','N','book'],['online','Online','','compass']].map(([id,label,key,symbol])=>
+          action(label,id,symbol,'title="'+label+(key?' ('+key+')':'')+'"','field-tool')).join('')}
       </nav>
       <div id="world-labels" aria-hidden="true"></div>
       <div id="toast-stack" aria-live="polite"></div>
@@ -1081,7 +1082,7 @@ export function createUI(root, state, actions, hasSave) {
       <p class="muted">Progress is saved in this browser.</p>`;
   }
 
-  const views={...frontier.views,activities:()=>town.render(),craft:crafting,journal,stories,storyGame,companions,map,wardrobe:dressingRoom,settings,
+  const views={...frontier.views,online:()=>actions.onlineView(),activities:()=>town.render(),craft:crafting,journal,stories,storyGame,companions,map,wardrobe:dressingRoom,settings,
     epics:()=>epicPanel(state,detail?.contact,detail?.near),epicLock:()=>epicLockPanel(state,detail),
     routeCollection:()=>routeCollectionPanel(state.realm,state),
     atlas:voyageAtlas,care:companionCare,petArena,petNursery,wildEncounter,sorting,spells:spellbook,time:timeOfDay,wizardTower};
@@ -1372,6 +1373,11 @@ export function createUI(root, state, actions, hasSave) {
   });
   overlay.addEventListener('submit',event=>{
     const form=event.target;
+    if(form.dataset.onlineForm){
+      event.preventDefault();
+      actions.onlineSubmit(form,new FormData(form),event.submitter?.value);
+      return;
+    }
     if(!form.dataset.petForm) return;
     event.preventDefault();
     const values=new FormData(form);

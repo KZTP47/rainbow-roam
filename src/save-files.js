@@ -22,6 +22,9 @@ import {normalizeEpics,routeCurves,routeItemDetails} from './route-epics.js';
 
 const format='rainbow-roam-save';
 const checkpointKey='rainbowRoamCheckpoint';
+const slotPreference=SAVE_KEY+'.slot';
+const saveKey=slot=>slot==='visit'?SAVE_KEY+'.visit':SAVE_KEY;
+const tabKey=slot=>slot==='visit'?checkpointKey+'Visit':checkpointKey;
 const maxFileSize=2_000_000;
 const isRecord=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const known=(record,id)=>typeof id==='string'&&Object.hasOwn(record,id);
@@ -126,11 +129,32 @@ export function normalizeSave(saved){
     trails:filtered(saved.trails,Object.keys(trails),v=>Number.isInteger(v)&&v>0&&v<=5?v:undefined),
     roomActivities:normalizeRoomActivities(saved.roomActivities),
     southeastLife:normalizeSoutheastLife(saved.southeastLife),
+    onlineTrade:normalizeOnlineTrade(saved.onlineTrade,itemIds),
+    onlineEncounter:isRecord(saved.onlineEncounter)&&
+      ['surface','dungeon'].includes(saved.onlineEncounter.kind)&&
+      typeof saved.onlineEncounter.scope==='string'&&saved.onlineEncounter.scope.length<=160&&
+      isRecord(saved.onlineEncounter.snapshot)?saved.onlineEncounter:null,
     spirehaven:{aligned:saved.spirehaven?.aligned===true,dials:filtered(saved.spirehaven?.dials,starDials,value=>
       Number.isInteger(value)&&value>=0&&value<dialFaces.length?value:undefined)}
   };
   grantBountyGrandPrize(normalized);
   return normalized;
+}
+
+function normalizeOnlineTrade(raw,knownItems){
+  const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(id);
+  const pending=Object.fromEntries(Object.entries(isRecord(raw?.pending)?raw.pending:{}).slice(0,12).flatMap(([id,entry])=>{
+    if(!validId(id)||!isRecord(entry)||!knownItems.includes(entry.give)||!knownItems.includes(entry.want)||
+      ![entry.giveCount,entry.wantCount].every(count=>Number.isInteger(count)&&count>=1&&count<=99))return [];
+    if(!validId(entry.host))return [];
+    return [[id,{give:entry.give,giveCount:entry.giveCount,want:entry.want,wantCount:entry.wantCount,host:entry.host}]];
+  }));
+  const completed=Object.fromEntries(Object.entries(isRecord(raw?.completed)?raw.completed:{}).slice(-180)
+    .filter(([id,result])=>validId(id)&&['commit','abort','reward'].includes(result)));
+  const decisions=Object.fromEntries(Object.entries(isRecord(raw?.decisions)?raw.decisions:{}).slice(-180)
+    .filter(([id,entry])=>validId(id)&&isRecord(entry)&&['commit','abort'].includes(entry.result)&&
+      Array.isArray(entry.profiles)&&entry.profiles.length<=2&&entry.profiles.every(validId)));
+  return {pending,completed,decisions};
 }
 
 function counterValue(value){
@@ -159,34 +183,45 @@ function decodeCheckpoint(raw){
 
 let lastSavedAt=0;
 
-export function loadGame(){
+export function selectedSaveSlot(){
+  try {return (sessionStorage.getItem(slotPreference)??localStorage.getItem(slotPreference))==='visit'?'visit':'solo';}
+  catch {return 'solo';}
+}
+
+export function selectSaveSlot(slot){
+  const value=slot==='visit'?'visit':'solo';
+  try {sessionStorage.setItem(slotPreference,value);}catch {}
+  try {localStorage.setItem(slotPreference,value);}catch {}
+}
+
+export function loadGame(slot='solo'){
   let shared,tab;
-  try {shared=decodeCheckpoint(localStorage.getItem(SAVE_KEY));} catch {}
-  try {tab=decodeCheckpoint(sessionStorage.getItem(SAVE_KEY));} catch {}
+  try {shared=decodeCheckpoint(localStorage.getItem(saveKey(slot)));} catch {}
+  try {tab=decodeCheckpoint(sessionStorage.getItem(saveKey(slot)));} catch {}
   let latest=shared;
-  for(const checkpoint of [tab,decodeCheckpoint(history.state?.[checkpointKey])]){
+  for(const checkpoint of [tab,decodeCheckpoint(history.state?.[tabKey(slot)])]){
     if(checkpoint&&(!latest||checkpoint.savedAt>latest.savedAt)) latest=checkpoint;
   }
   lastSavedAt=latest?.savedAt??0;
   return latest?.progress??null;
 }
 
-export function saveGame(progress){
+export function saveGame(progress,slot='solo'){
   const savedAt=Math.max(Date.now(),lastSavedAt+1);
   const raw=JSON.stringify({...progress,savedAt});
   try {
-    localStorage.setItem(SAVE_KEY,raw);
+    localStorage.setItem(saveKey(slot),raw);
     lastSavedAt=savedAt;
     return 'browser';
   } catch {}
   try {
-    sessionStorage.setItem(SAVE_KEY,raw);
+    sessionStorage.setItem(saveKey(slot),raw);
     lastSavedAt=savedAt;
     return 'tab';
   } catch {}
   try {
     // A history entry keeps its state across reloads even when site storage is blocked.
-    history.replaceState({...history.state,[checkpointKey]:raw},'');
+    history.replaceState({...history.state,[tabKey(slot)]:raw},'');
     lastSavedAt=savedAt;
     return 'tab';
   } catch {return null;}

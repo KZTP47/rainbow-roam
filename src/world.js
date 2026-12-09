@@ -16,6 +16,7 @@ import {blackLake,campusSigns} from './castle.js';
 import {streamLandscape} from './world-stream.js';
 import {canFly,geography,worldPoint,regionPoint,groundRealmAt,nearestGround,worldBounds,oceanLevel,surfaceRoute} from './overworld.js';
 import {traveler} from './traveler.js';
+import {normalizeLook} from './wardrobe.js';
 import {marketStalls} from './market.js';
 
 import {home as cloverCottage,extensions,homesteadDoorHalfWidth,homesteadLayout,homesteadServicePoint,propertyArea,propertyArrival,propertyDoors,towerDoorZ,wizardTowerPoint} from './homestead.js';
@@ -61,6 +62,7 @@ const up=new T.Vector3(0,1,0);
 const deltaAngle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 
 export function createWorld(container,state,callback) {
+  const online=callback.online;
   const realm=state.realm;
   const valley=realm===homeland;
   const southeastRealm=isSoutheast(realm);
@@ -255,6 +257,8 @@ export function createWorld(container,state,callback) {
   let buddy=null,buddyId=null,buddyStage=0,followTarget=null;
   let building=false,selected=null,rotation=0,preview=null,previewType=null;
   let elapsed=0,lastFrame=0,prevUi=0,prevSun=0,freeLookUntil=0;
+  const onlineActors=new Map();
+  let onlineMoving=false;
   let keys=new Set(),gesture=null, mouseAim=false,wildTap=null,gamepad=null;
   const target=new T.Vector3(),ideal=new T.Vector3();
   const ray=new T.Raycaster(),screen=new T.Vector2(0,0),pointer=new T.Vector2(0,0);
@@ -296,7 +300,7 @@ export function createWorld(container,state,callback) {
     walkable:(x,z)=>placements.clearBuildings(x,z,.58)&&clearPath(x,z,terrainHeight(x,z))&&
       (realm==='sky'||waterSurface(x,z)===null),
     clearShot:(x,z)=>placements.clearBuildings(x,z)&&clearPath(x,z,terrainHeight(x,z)),
-    report:callback.combatReport});
+    report:callback.combatReport,online});
   combat.setActive(false);
   const residents=villagers.filter(v=>(v.realm??homeland)===realm).map(guide=>{
     const gameHost=localLife?.residents.find(person=>person.name===guide.name&&person.game);
@@ -1044,6 +1048,114 @@ export function createWorld(container,state,callback) {
     return clearPath(x,z);
   }
 
+  function peerRoom(x,z) {
+    return roomAt(x,z)??homestead?.cameraRoom?.(x,z)??null;
+  }
+
+  function surfacePeers(){
+    return (online?.peers?.()??[]).filter(peer=>peer.realm===realm&&!peer.dungeon&&typeof peer.id==='string'&&
+      Number.isFinite(peer.x)&&Number.isFinite(peer.z)&&Math.abs(peer.x)<=1000&&Math.abs(peer.z)<=1000);
+  }
+
+  function disposePeer(actor){
+    scene.remove(actor.avatar.group);
+    disposeHuman(actor.avatar.group);
+    actor.label.remove();
+  }
+
+  function updatePeers(dt,peers=surfacePeers()){
+    const live=new Set(peers.map(peer=>peer.id));
+    for(const [id,actor] of onlineActors){
+      if(!live.has(id)){disposePeer(actor);onlineActors.delete(id);}
+    }
+    for(const peer of peers){
+      let actor=onlineActors.get(peer.id);
+      const look=actor&&actor.rawLook===peer.look?actor.look:normalizeLook(peer.look);
+      const appearance=actor?.look===look?actor.appearance:JSON.stringify(look);
+      if(!actor||actor.appearance!==appearance){
+        if(actor) disposePeer(actor);
+        const avatar=traveler(look),label=makeLabel(labels,'','·');
+        avatar.group.name='online-avatar';
+        indoorLayers(avatar.group);
+        avatar.group.position.set(peer.x,Number.isFinite(peer.y)?peer.y:playerFloor(peer.x,peer.z),peer.z);
+        label.dataset.onlinePeer=peer.id;
+        scene.add(avatar.group);
+        actor={avatar,label,appearance};
+        onlineActors.set(peer.id,actor);
+      }
+      actor.look=look;actor.rawLook=peer.look;
+      if(actor.label.dataset.role!==peer.role){
+        actor.label.dataset.role=peer.role;
+        actor.label.firstElementChild.textContent=peer.role==='invader'?'⚔':'●';
+        actor.label.firstElementChild.style.background=peer.role==='invader'?'#a04451':'#436b62';
+      }
+      const name=typeof peer.name==='string'?peer.name.slice(0,40):'Traveler';
+      const tag=peer.role==='invader'?'Invader · '+name:name;
+      if(actor.label.lastElementChild.textContent!==tag) actor.label.lastElementChild.textContent=tag;
+      actor.peer=peer;
+      const position=actor.avatar.group.position,match=peer.transit?null:peerRoom(peer.x,peer.z);
+      const delta=Math.hypot(peer.x-position.x,peer.z-position.z);
+      const factor=delta>12||actor.room!==match?1:1-Math.exp(-dt*12);
+      actor.room=match;
+      position.x=T.MathUtils.lerp(position.x,peer.x,factor);
+      position.y=T.MathUtils.lerp(position.y,Number.isFinite(peer.y)?peer.y:playerFloor(peer.x,peer.z),factor);
+      position.z=T.MathUtils.lerp(position.z,peer.z,factor);
+      const facing=Number.isFinite(peer.facing)?peer.facing:Number.isFinite(peer.yaw)?peer.yaw+Math.PI:0;
+      actor.avatar.group.rotation.y+=deltaAngle(facing,actor.avatar.group.rotation.y)*factor;
+      actor.avatar.group.visible=match===cameraRoom&&
+        Math.hypot(peer.x-state.player.x,peer.z-state.player.z)<64&&
+        (!coastal||Boolean(peer.belowDeck)===Boolean(state.player.belowDeck));
+      animate(actor.avatar,elapsed,Boolean(peer.moving)||delta>.24);
+      if(peer.guard) actor.avatar.arms[1].rotation.x=-1.05;
+    }
+  }
+
+  function followMove(p){
+    const selected=online?.following?.();
+    if(!selected||!grounded||state.transit||building||combat.isFighting()) return null;
+    const peer=surfacePeers().find(person=>person.id===selected&&person.role!=='invader');
+    if(!peer||peer.transit||peer.grounded===false) return null;
+    const dx=peer.x-p.x,dz=peer.z-p.z,gap=Math.hypot(dx,dz);
+    if(gap<2.2)return null;
+    const aim=Math.atan2(dx,dz);
+    for(const offset of [0,.5,-.5,.9,-.9,1.3,-1.3]){
+      const heading=aim+offset;
+      const step=.58,x=p.x+Math.sin(heading)*step,z=p.z+Math.cos(heading)*step;
+      if((realm!=='sky'&&waterSurface(x,z)!==null)||!tryDirection(x,z,false))continue;
+      const strength=T.MathUtils.clamp((gap-2.02)/1.8,.26,1);
+      return {x:Math.sin(heading-p.yaw)*strength,z:Math.cos(heading-p.yaw)*strength,run:gap>7};
+    }
+    return null;
+  }
+
+  function onlineSpawn(origin=state.player,role='guest',occupied=[]){
+    if(!Number.isFinite(origin.x)||!Number.isFinite(origin.z))return null;
+    const yaw=Number.isFinite(origin.yaw)?origin.yaw:state.player.yaw;
+    const invading=role==='invader',room=invading?null:peerRoom(origin.x,origin.z);
+    for(const radius of invading?[5.2,6.1,7.2,8]:[2.2,1.55,3,3.8,1]){
+      for(const offset of [0,.78,-.78,1.57,-1.57,2.25,-2.25,Math.PI]){
+        const heading=yaw+offset,x=origin.x+Math.sin(heading)*radius,z=origin.z+Math.cos(heading)*radius;
+        const y=playerFloor(x,z);
+        if(occupied.some(peer=>Math.hypot(peer.x-x,peer.z-z)<1.55)||
+          (realm!=='sky'&&waterSurface(x,z)!==null)||peerRoom(x,z)!==room||
+          !clearPath(x,z,y)||!tryDirection(x,z,false))continue;
+        return {x,z,y,yaw,belowDeck:coastal&&state.player.belowDeck===true};
+      }
+    }
+    return null;
+  }
+
+  function onlineClearShot(from,to){
+    if(![from?.x,from?.z,to?.x,to?.z].every(Number.isFinite))return false;
+    const steps=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.z-from.z)/.33));
+    if(steps>150)return false;
+    for(let i=1;i<=steps;i++){
+      const step=i/steps,x=T.MathUtils.lerp(from.x,to.x,step),z=T.MathUtils.lerp(from.z,to.z,step);
+      if(!placements.clearBuildings(x,z)||!clearPath(x,z,playerFloor(x,z)))return false;
+    }
+    return true;
+  }
+
   function atTowerDoor(){
     const {x,z}=state.player;
     return valley&&!state.transit&&state.homestead.owned&&state.homestead.extensions.wizardTower&&
@@ -1101,13 +1213,15 @@ export function createWorld(container,state,callback) {
     let x=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0);
     let z=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('w')||keys.has('arrowup')?1:0);
     if(gamepad&&(gamepad.move[0]||gamepad.move[1])) [x,z]=gamepad.move;
+    const follow=x||z?null:followMove(p);
+    if(follow){x=follow.x;z=follow.z;}
     const moving=Boolean(x||z);
     const yaw=p.yaw;
     const cx=Math.cos(yaw),sx=Math.sin(yaw);
     combat.direction(moving?Math.atan2(x*cx+z*sx,-x*sx+z*cx):null);
     if(moving) {
       const length=Math.max(1,Math.hypot(x,z));
-      const boost=keys.has('shift')||gamepad?.sprint;
+      const boost=keys.has('shift')||gamepad?.sprint||follow?.run;
       const speed=(flight?(state.transit.mount?(boost?29:20):(boost?24:16)):swim?(boost?7:5):state.riding?(boost?11:8):insideRoom()?3.55:boost?8.1:5.2)*dt*(state.transit?1:combat.moveMultiplier());
       x=x/length*speed;z=z/length*speed;
       const dx=x*cx+z*sx,dz=-x*sx+z*cx;
@@ -1127,6 +1241,7 @@ export function createWorld(container,state,callback) {
       }
     }
     if(!flight&&!swim)combat.movementImpulse(dt,(x,z)=>tryDirection(x,z,false));
+    onlineMoving=Math.hypot(p.x-xBefore,p.z-zBefore)>.008;
     if(coastal&&!flight&&!swim) switchDeck(p,zBefore);
     const point=worldPoint(realm,p.x,p.z),owner=groundRealmAt(point.x,point.z);
     const surface=waterSurface(p.x,p.z), f=motionFloor(p.x,p.z);
@@ -1624,6 +1739,19 @@ export function createWorld(container,state,callback) {
 
   function drawLabels() {
     const p=state.player;
+    for(const {avatar,label,peer} of onlineActors.values()){
+      label.hidden=true;
+      if(paused||building||!avatar.group.visible||Math.hypot(peer.x-p.x,peer.z-p.z)>43)continue;
+      v.copy(avatar.group.position);v.y+=peer.look?.morph===3?1.95:2.48;
+      camera.getWorldDirection(upDirection);
+      if(scratch.copy(v).sub(camera.position).dot(upDirection)<=0)continue;
+      v.project(camera);
+      label.hidden=Math.abs(v.x)>1.05||Math.abs(v.y)>1.05||v.z>1;
+      if(!label.hidden){
+        label.style.left=(v.x*.5+.5)*100+'%';
+        label.style.top=(.5-v.y*.5)*100+'%';
+      }
+    }
     if(workLabel){
       workLabel.hidden=true;
       if(!paused&&!building&&workSign.visible&&Math.hypot(workSign.position.x-p.x,workSign.position.z-p.z)<22){
@@ -1852,10 +1980,13 @@ export function createWorld(container,state,callback) {
   function frame(ms) {
     frameId=requestAnimationFrame(frame);
     if(!active||contextLost) {lastFrame=ms;return;}
-    if(ms-lastFrame<13 || paused&&!needsRender&&!wildArena) return;
+    const pausedPeers=paused?surfacePeers():null;
+    const sharedWhilePaused=paused&&!online?.isRemote?.()&&pausedPeers.some(peer=>peer.role==='guest');
+    if(ms-lastFrame<13||paused&&!needsRender&&!wildArena&&!pausedPeers.length&&!onlineActors.size)return;
     const dt=Math.min((ms-lastFrame)/1000,.11)||.016;
     lastFrame=ms;
     if(wildArena){
+      if(sharedWhilePaused)combat.update(dt,{actor:player,buddy,camera,eligible:false,sharedWhilePaused});
       wildArena.frame(renderer,dt,canvas.width,canvas.height);
       return;
     }
@@ -1874,7 +2005,7 @@ export function createWorld(container,state,callback) {
           else distance=T.MathUtils.clamp(distance+gamepad.zoom*6*dt,5.8,17);
         }
       }
-      if(localRide)advanceLocalRide(dt);
+      if(localRide){advanceLocalRide(dt);onlineMoving=true;}
       else if(movePlayer(dt,elapsed)) return;
       if(!building&&!state.transit&&grounded&&!combat.isFighting()){
         callback.inspectProperty?.(state.player,realm);
@@ -1889,6 +2020,7 @@ export function createWorld(container,state,callback) {
         a.model.visible=!(state.harvested[a.key]>now)&&Math.hypot(p.x-a.x,p.z-a.z)<32;
       }
       cameraUpdate(dt);
+      if(online) updatePeers(dt);
       titleMark.update(player.group);
       doorSignals.update(elapsed,p,camera);
       updateStoryMark(elapsed);
@@ -1905,6 +2037,9 @@ export function createWorld(container,state,callback) {
       updateEffects(elapsed);
       const region=regionAt(p.x,p.z,realm);
       callback.region(region);
+    }else{
+      if(online) updatePeers(dt,pausedPeers);
+      if(sharedWhilePaused)combat.update(dt,{actor:player,buddy,camera,eligible:false,sharedWhilePaused});
     }
     if(elapsed-prevSun>.42){prevSun=elapsed;updateLighting();}
     if(elapsed-prevUi>.085||paused){
@@ -2022,6 +2157,22 @@ export function createWorld(container,state,callback) {
     toggleFlight,lightLantern,
     combat:combat.action,
     inCombat:combat.isFighting,
+    onlineFrame(){
+      const {x,z,yaw,belowDeck}=state.player;
+      return {x,z,y,yaw,facing:player.group.rotation.y,moving:onlineMoving,grounded,belowDeck:Boolean(belowDeck),
+        transit:state.transit?.mode??null,room:cameraRoom?.id??null,
+        pvpReady:!state.transit&&!cameraRoom&&grounded&&!building,...combat.onlineDefense()};
+    },
+    onlineEnemy:combat.onlineEnemy,
+    setOnlineEnemy(snapshot){
+      const applied=combat.setOnlineEnemy(snapshot);
+      if(applied) needsRender=true;
+      return applied;
+    },
+    onlineAttack:combat.onlineAttack,
+    onlineHit:combat.onlineHit,
+    onlineSpawn,
+    onlineLineOfSight(other,from=state.player){return onlineClearShot(from,other);},
     syncTracking,trackingJourney,
     refreshHomestead(){homestead?.refresh?.();},
     mapHeight:(id,x,z)=>id==='valley'?valleyHeight(x,z):stream.terrain[id].height(x,z),
@@ -2046,6 +2197,8 @@ export function createWorld(container,state,callback) {
       titleMark.dispose();
       relayHud?.remove();cancelAnimationFrame(frameId);events.abort();
       for(const actor of [...agents,...wild,...santaActors]) actor.name.remove();
+      for(const actor of onlineActors.values())disposePeer(actor);
+      onlineActors.clear();
       scoutLabel.remove();workLabel?.remove();
       combat.destroy();lootArt.destroy();trail.destroy();portalArt.destroy();
       disposeHuman(scene);
@@ -2055,7 +2208,7 @@ export function createWorld(container,state,callback) {
       canvas.remove();
     },
     setActive(value) {active=value;combat.setActive(value);if(value) resetCamera();else {keys.clear();gamepad=null;}},
-    setPaused(value) {paused=value;combat.setPaused(value);needsRender=true;keys.clear();gesture=null;wildTap=null;gamepad=null;},
+    setPaused(value) {paused=value;combat.setPaused(value);needsRender=true;keys.clear();gesture=null;wildTap=null;gamepad=null;if(value)onlineMoving=false;},
     setLost(value) {contextLost=value;needsRender=true;},
     setKey(key,on){if(on) keys.add(key);else keys.delete(key);},
     setGamepad(input){gamepad=input;if(input){mouseAim=false;combat.aim(null);}},
