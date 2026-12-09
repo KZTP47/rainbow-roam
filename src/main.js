@@ -338,11 +338,21 @@ function onlineSubmit(form,fields,verb){
 
 async function copyOnline(value,title){
   if(!value)return;
-  try{await navigator.clipboard.writeText(value);ui.toast(title,'Ready to share.','compass');}
+  try{
+    await navigator.clipboard.writeText(value);
+    const status=document.querySelector('[data-online-copy-status]');
+    const fallback=document.querySelector('[data-online-copy-fallback]');
+    if(status)status.textContent=title+'.';
+    if(fallback)fallback.hidden=true;
+    ui.toast(title,'Ready to share.','compass');
+  }
   catch{
-    const code=document.querySelector('[data-world-code]');
-    if(code){code.value=value;code.focus();code.select();}
-    ui.toast('Copy the selected link or code','','compass');
+    const fallback=document.querySelector('[data-online-copy-fallback]');
+    const status=document.querySelector('[data-online-copy-status]');
+    if(!fallback)return;
+    const input=fallback.querySelector('input');
+    fallback.hidden=false;input.value=value;input.focus();input.select();
+    if(status)status.textContent='Clipboard unavailable. Copy the selected text.';
   }
 }
 

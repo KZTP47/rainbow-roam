@@ -32,7 +32,7 @@ Look for a chess-piece marker over game hosts and an amber marker over the next 
 
 ## Play together
 
-Open **Online** and choose **Host my world**. Share a one-use invite link or give a friend your world code so they can request to join. The host leads travel and runs shared fights. Open **Online** to follow a friend, offer an item trade nearby, or continue offline where you are. A visitor can return to their original world from the same panel.
+Open **Online** and choose **Host my world**. Under **Your world code**, choose **Copy world code** so a friend can request to join, or **Copy invite link** to let one friend join directly. The host leads travel and runs shared fights. Open **Online** to follow a friend, offer an item trade nearby, or continue offline where you are. A visitor can return to their original world from the same panel.
 
 An invader who knows a live world code can enter without an approval prompt and challenge the party for a reward. Solo play stays available from the same browser save. Online rooms use WebRTC and public PeerJS Cloud connection signaling. World, encounter and save data are handled by players’ browsers.
 
