@@ -127,8 +127,12 @@ function validOnlinePlace(frame){
     Boolean(dungeonLayout(frame.dungeon,frame.depth));
 }
 
+function sharedBattleSnapshot(){
+  return dungeonInput?dungeonInput.onlineEnemy():world?.onlineEncounters()??null;
+}
+
 function savedOnlineEnemy(){
-  const frame=onlineFrame(),enemy=onlineView()?.onlineEnemy?.();
+  const frame=onlineFrame(),enemy=sharedBattleSnapshot();
   if(frame&&(hasVisit()||online.role()==='host'||state.onlineEncounter))state.onlineEncounter=enemy?{
     kind:frame.dungeon?'dungeon':'surface',scope:scopeKey(frame),snapshot:enemy
   }:null;
@@ -290,10 +294,10 @@ const online=createOnlineWorld({
   continueOffline(){
     savedOnlineEnemy();persist();
   },
-  enemy:()=>onlineView()?.onlineEnemy?.()??null,
+  enemy:sharedBattleSnapshot,
   setEnemy:enemy=>onlineView()?.setOnlineEnemy?.(enemy),
   remoteAttack:(peer,kind,encounter)=>onlineView()?.onlineAttack?.(peer,kind,encounter),
-  takeDamage:(amount,source)=>onlineView()?.onlineHit?.(amount,source),
+  takeDamage:(amount,source,encounter)=>onlineView()?.onlineHit?.(amount,source,encounter),
   reward(id,kind,details){
     const rewards={invasion:40,defense:25,'co-op':8};
     const amount=rewards[kind],trade=tradeData();
@@ -340,9 +344,8 @@ const playerMenu=createPlayerMenu(app,choosePlayerAction);
 
 function peerNearBattle(peer){
   if(scopeKey(peer)!==scopeKey(onlineFrame()))return false;
-  const encounter=onlineView()?.onlineEnemy?.();
-  const foes=encounter?.enemies??(encounter?[encounter]:[]);
-  return foes.some(foe=>foe.hp>0&&Math.hypot(foe.x-peer.x,foe.z-peer.z)<16);
+  if(!dungeonInput)return Boolean(world?.peerBattle(peer));
+  return dungeonInput.onlineEnemy().enemies.some(foe=>foe.hp>0&&Math.hypot(foe.x-peer.x,foe.z-peer.z)<16);
 }
 
 function openPlayerMenu(id,event){
@@ -366,10 +369,17 @@ function openPlayerMenu(id,event){
 
 function choosePlayerAction(command,id){
   switch(command){
-    case 'join-battle':
+    case 'join-battle':{
+      const peer=online.peers().find(player=>player.id===id);
+      if(!peer||!peerNearBattle(peer)){
+        ui.toast('Battle ended','That player is no longer near a battle.','sword');
+        return;
+      }
+      if(!dungeonInput)world.selectBattle(world.peerBattle(peer));
       if(online.following()!==id)online.follow(id);
       ui.toast('Joining battle',dungeonInput?'Close in and use your Blade or Arc bolt.':'Close in and use Strike or Bow.','sword');
       return;
+    }
     case 'trade':{
       menu('online',{tradePeer:id});
       const form=document.querySelector('[data-online-form="trade"]');

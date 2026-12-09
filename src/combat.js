@@ -54,6 +54,8 @@ export const BANDITS=wanted.map(([id,name,title,realm,x,z,style,coins,clue],inde
 }));
 const lookup=Object.fromEntries(BANDITS.map(record=>[record.id,record]));
 const isBandit=id=>typeof id==='string'&&Object.hasOwn(lookup,id);
+const encounterId=value=>typeof value==='string'&&/^[1-9]\d{0,11}$/.test(value);
+const encounterLimit=12;
 export const outlawStyle={
   sabre:{hearts:7,speed:3.25,windup:.81,reach:2.7,damage:1.0,label:'Blade sweep'},
   guard:{hearts:9,speed:2.7,windup:1.02,reach:2.95,damage:1.4,label:'Shield charge'},
@@ -194,10 +196,10 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   const progress=state.bounties;
   let active=true,paused=false,enemy=null,lock=false,guard=false,guardHeld=false,stamina=100,wasReplica=false;
   state.health??=5;
-  let dodgeTime=0,blockTime=-5,relief=0,t=0,playerArrow=null,enemyArrow=null,regenAt=0;
+  let dodgeTime=0,blockTime=-5,t=0,playerArrow=null,regenAt=0,restUntil=0,requestedBattle=null;
   let currentMove=null,queued=null,hit=null,steer=null,dodgeHeading=null,aim=null,lastSwing=-5,swingCount=0;
-  let tool=null,bow=null,shield=null,camp=null,rescueModel=null,noticeTimer=0,notice='',noticeTone='neutral';
-  const peerAttacks=new Map(),participants=new Set(),peerTrailTime=new Map();
+  let tool=null,bow=null,shield=null,noticeTimer=0,notice='',noticeTone='neutral';
+  const encounters=new Map(),cooldowns=new Map(),peerAttacks=new Map(),peerTrailTime=new Map();
   let encounterNumber=0;
   const p=state.player;
   const hud=document.createElement('section');
@@ -224,7 +226,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   direction.innerHTML=`<i>${arrowGlyph}</i><span></span>`;
   const popup=document.createElement('div');
   popup.className='combat-impact';popup.hidden=true;
-  container.append(marker,direction,popup,hud);
+  container.append(direction,popup,hud);
   const life=hud.querySelector('[data-combat-hearts]');
   const meter=hud.querySelector('[data-combat-stamina]');
   const danger=hud.querySelector('[data-combat-enemy]');
@@ -243,23 +245,29 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   const lockButton=inputs.querySelector('[data-combat-button="lock"]');
   const temp=new T.Vector3();
   const cameraPoint=new T.Vector3();
-  const ring=new T.Mesh(new T.RingGeometry(.78,.85,40).rotateX(-Math.PI/2),
-    new T.MeshBasicMaterial({color:'#fcaa81',transparent:true,opacity:.9,depthWrite:false}));
-  ring.visible=false;scene.add(ring);
+  const ringShape=new T.RingGeometry(.78,.85,40).rotateX(-Math.PI/2);
   const sweepArea=new T.RingGeometry(.83,1,36,1,Math.PI*1.5-sweepAngle,sweepAngle*2).rotateX(-Math.PI/2);
   const grabArea=new T.RingGeometry(.83,1,36).rotateX(-Math.PI/2);
-  const dangerPool=new T.Mesh(sweepArea,
-    new T.MeshBasicMaterial({color:'#ffd193',transparent:true,opacity:.5,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
-  const shotLane=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
-    new T.MeshBasicMaterial({color:'#ffd193',transparent:true,opacity:.34,depthWrite:false,side:T.DoubleSide}));
-  dangerPool.visible=shotLane.visible=false;
-  scene.add(dangerPool,shotLane);
-  const projectiles=[0,1].map(i=>{
+  const shotShape=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  function makeArrow(player){
     const a=new T.Group();
-    branch(a,i?'#a5d9ed':'#ffb89a',[0,0,-.4],[0,0,.25],.023);
-    part(a,'diamond',i?'#e3f7f2':'#fbe1b4',0,0,.22,.052,.133,.042,Math.PI/2);
+    branch(a,player?'#a5d9ed':'#ffb89a',[0,0,-.4],[0,0,.25],.023);
+    part(a,'diamond',player?'#e3f7f2':'#fbe1b4',0,0,.22,.052,.133,.042,Math.PI/2);
     a.visible=false;scene.add(a);return a;
-  });
+  }
+  const playerProjectile=makeArrow(true);
+  function encounterVisuals(){
+    const ring=new T.Mesh(ringShape,new T.MeshBasicMaterial({color:'#fcaa81',transparent:true,opacity:.9,depthWrite:false}));
+    const dangerPool=new T.Mesh(sweepArea,new T.MeshBasicMaterial({color:'#ffd193',transparent:true,opacity:.5,
+      depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+    const shotLane=new T.Mesh(shotShape,new T.MeshBasicMaterial({color:'#ffd193',transparent:true,
+      opacity:.34,depthWrite:false,side:T.DoubleSide}));
+    ring.visible=dangerPool.visible=shotLane.visible=false;
+    scene.add(ring,dangerPool,shotLane);
+    const badge=marker.cloneNode(true);
+    container.append(badge);
+    return {ring,dangerPool,shotLane,projectile:makeArrow(false),badge};
+  }
   for(const button of hud.querySelectorAll('button')){
     const id=button.dataset.combatButton;
     if(id==='guard'){
@@ -307,6 +315,39 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   const pvpAvailable=()=>Boolean(online?.pvpInRange?.());
   const closeToFight=()=>Boolean(enemy&&!state.transit&&
     (online?.role?.()==null||outsideTown(p.x,p.z)&&distance(p,enemy)<27));
+  function nearestBattle(origin,predicate=()=>true){
+    let best=null,range=Infinity;
+    for(const encounter of encounters.values()){
+      if(!predicate(encounter))continue;
+      const gap=distance(origin,encounter);
+      if(gap<range){best=encounter;range=gap;}
+    }
+    return best;
+  }
+  function focusBattle(){
+    const pinned=encounters.get(requestedBattle);
+    if(!pinned)requestedBattle=null;
+    const nearest=nearestBattle(p);
+    const pinnedInReach=pinned&&(distance(p,pinned)<27||!nearest||distance(p,nearest)>9)?pinned:null;
+    const selected=encounters.get(currentMove?.encounter)??pinnedInReach??
+      (enemy&&nearest&&distance(p,enemy)<distance(p,nearest)+1.4?enemy:nearest);
+    if(selected!==enemy){
+      enemy=selected;
+      lock=Boolean(selected);
+      hit=null;
+    }
+  }
+  function selectBattle(id){
+    if(!encounters.has(id))return false;
+    if(currentMove&&!currentMove.pvp)currentMove=queued=null;
+    requestedBattle=id;
+    focusBattle();lock=true;hudUpdate();
+    return true;
+  }
+  function peerBattle(peer){
+    const reported=encounters.get(peer.battle);
+    return (reported&&distance(peer,reported)<22?reported:nearestBattle(peer,e=>distance(peer,e)<16))?.encounter??null;
+  }
   function localPeers(){
     return (online?.peers?.()??[]).filter(peer=>peer.role==='guest'&&peer.realm===realm&&!peer.dungeon&&
       !peer.transit&&peer.grounded!==false&&peer.health!==0&&Number.isFinite(peer.x)&&Number.isFinite(peer.z)&&
@@ -348,22 +389,30 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     hud.dataset.action=currentMove?.kind??(dodgeTime>0?'dodge':'');
   }
   function screenEffects(camera){
-    if(!active||paused||!enemy||!closeToFight()){marker.hidden=direction.hidden=popup.hidden=true;return;}
+    for(const encounter of encounters.values()){
+      const {badge,actor}=encounter;
+      badge.hidden=true;
+      if(!active||paused||distance(p,encounter)>38)continue;
+      temp.copy(actor.group.position);temp.y+=2.48;
+      cameraPoint.copy(temp).applyMatrix4(camera.matrixWorldInverse);
+      temp.project(camera);
+      if(cameraPoint.z>=0||Math.abs(temp.x)>=.84||Math.abs(temp.y)>=.79||temp.z>=1)continue;
+      badge.hidden=false;
+      badge.style.left=(50+temp.x*50)+'%';badge.style.top=(50-temp.y*50)+'%';
+      setText(badge.querySelector('strong'),encounterKind(encounter));
+      setText(badge.querySelector('small'),encounter.data.name);
+      badge.dataset.phase=encounter.wind>0&&encounter.stun<=0?'danger':'ready';
+      badge.dataset.locked=String(encounter===enemy&&lock);
+    }
+    if(!active||paused||!enemy||!closeToFight()){direction.hidden=popup.hidden=true;return;}
     const e=enemy;
     temp.copy(e.actor.group.position);temp.y+=2.48;
     cameraPoint.copy(temp).applyMatrix4(camera.matrixWorldInverse);
     temp.project(camera);
-    const visible=cameraPoint.z<0&&Math.abs(temp.x)<.84&&Math.abs(temp.y)<.79&&temp.z<1;
+    const visible=!e.badge.hidden;
     const warning=e.wind>0&&e.stun<=0;
-    marker.hidden=!visible;
     direction.hidden=visible;
-    if(visible){
-      marker.style.left=(50+temp.x*50)+'%';marker.style.top=(50-temp.y*50)+'%';
-      setText(marker.querySelector('strong'),encounterKind(e));
-      setText(marker.querySelector('small'),e.data.name);
-      marker.dataset.phase=warning?'danger':'ready';
-      marker.dataset.locked=String(lock);
-    }else {
+    if(!visible){
       const centeredBehind=cameraPoint.z>=0&&Math.abs(cameraPoint.x)<.26;
       const dx=cameraPoint.z<0?temp.x:centeredBehind?0:Math.sign(cameraPoint.x)*1.1;
       const dy=cameraPoint.z<0?-temp.y:centeredBehind?.72:.38;
@@ -381,32 +430,40 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     }
   }
   function flash(text,tone='neutral'){notice=text;noticeTone=tone;noticeTimer=.83;}
-  function clearEnemy(){
-    if(enemy){disposeHuman(enemy.actor.group);scene.remove(enemy.actor.group);}
-    if(rescueModel) scene.remove(rescueModel.group);
-    if(camp)scene.remove(camp);
-    enemy=rescueModel=camp=null;
-    lock=guard=guardHeld=false;currentMove=queued=hit=dodgeHeading=null;dodgeTime=0;
-    marker.hidden=direction.hidden=popup.hidden=true;
-    ring.visible=dangerPool.visible=shotLane.visible=false;projectiles.forEach(arrow=>arrow.visible=false);
-    playerArrow=enemyArrow=null;
-    peerAttacks.clear();participants.clear();
-    if(tool) tool.visible=false;
-    if(bow) bow.visible=false;
-    if(shield) shield.visible=false;
+  function removeEncounter(e,delay=0){
+    encounters.delete(e.encounter);
+    if(delay)cooldowns.set(e.originPeer??null,t+delay);
+    disposeHuman(e.actor.group);
+    e.actor.group.removeFromParent();
+    e.rescueModel?.group.removeFromParent();
+    e.camp?.removeFromParent();
+    e.projectile.removeFromParent();e.badge.remove();
+    for(const mesh of [e.ring,e.dangerPool,e.shotLane]){
+      mesh.removeFromParent();mesh.material.dispose();
+    }
+    if(currentMove?.encounter===e.encounter)currentMove=queued=null;
+    if(playerArrow?.encounter===e.encounter){playerArrow=null;playerProjectile.visible=false;}
+    if(enemy===e){
+      enemy=null;hit=null;
+      direction.hidden=popup.hidden=true;
+    }
   }
-  function start(data,where,mode,quiet=false,originPeer=null){
-    if(!where||!walkable(where.x,where.z)) return;
+  function start(data,where,mode,quiet=false,originPeer=null,id=null){
+    if(!where||encounters.size>=encounterLimit||!walkable(where.x,where.z)) return null;
+    const encounter=id??String(++encounterNumber);
+    encounterNumber=Math.max(encounterNumber,Number(encounter));
     const profile=outlawStyle[data.style];
     const actor=banditModel(data);
     actor.group.scale.setScalar(1.17);scene.add(actor.group);
     actor.group.name='Shared bandit';
-    enemy={data,actor,profile,...where,homeX:where.x,homeZ:where.z,mode,originPeer,encounter:String(++encounterNumber),
+    const e={data,actor,profile,...where,homeX:where.x,homeZ:where.z,mode,originPeer,encounter,
       hp:profile.hearts,wind:0,windLength:0,label:'',stun:0,
-      attackWait:1.1,guarded:data.style==='guard',grab:false,heading:flatAngle(where,p)};
+      attackWait:1.1,guarded:data.style==='guard',grab:false,heading:flatAngle(where,p),
+      participants:new Set(),...encounterVisuals()};
+    encounters.set(encounter,e);
     actor.group.position.set(where.x,terrainHeight(where.x,where.z),where.z);
     if(mode!=='raid'){
-      camp=new T.Group();camp.position.set(where.x,terrainHeight(where.x,where.z),where.z);
+      const camp=e.camp=new T.Group();camp.position.set(where.x,terrainHeight(where.x,where.z),where.z);
       branch(camp,'#8d6b5e',[1.8,0,-.2],[1.8,1.68,-.2],.046);
       part(camp,'cube',data.coat,2.06,1.29,-.20,.55,.49,.032,0,0,-.13);
       part(camp,'diamond','#d0b28a',2.08,1.28,-.18,.115,.14,.019,0,0,-.13);
@@ -417,11 +474,11 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     }
     const rescuedFriend=mode==='rescue'?currentFriend(state,progress.abducted?.pet):null;
     if(rescuedFriend){
-      rescueModel=creature(rescuedFriend);scene.add(rescueModel.group);
+      const rescueModel=e.rescueModel=creature(rescuedFriend);scene.add(rescueModel.group);
       rescueModel.group.scale.setScalar(.78);
       const x=where.x-1.85,z=where.z+.47;
       rescueModel.group.position.set(x,terrainHeight(x,z),z);
-      const pen=new T.Group();pen.position.copy(rescueModel.group.position);scene.add(pen);camp.attach(pen);
+      const pen=new T.Group();pen.position.copy(rescueModel.group.position);scene.add(pen);e.camp.attach(pen);
       for(const side of [-1,1]){
         for(const at of [-.8,.8])part(pen,'cyl','#ac8374',side*.75,.43,at,.076,.86,.076);
         for(const y of [.27,.57])part(pen,'cube','#ba8d79',side*.75,y,0,.071,.09,1.55);
@@ -430,71 +487,78 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       part(pen,'fine','#cb7f81',.72,.84,.77,.092,.085,.09);
       part(pen,'fine','#cac8aa',-.72,.84,.77,.092,.085,.09);
     }
-    lock=true;
-    if(!quiet) say(mode==='raid'?encounterKind(enemy)+' nearby':mode==='rescue'?'Your friend is close':'Wanted bandit sighted',
+    if(!quiet&&(originPeer===null||distance(p,e)<27))say(mode==='raid'?encounterKind(e)+' nearby':mode==='rescue'?'Your friend is close':'Wanted bandit sighted',
       data.name+' · '+data.title,mode==='raid'?'paw':'pin');
+    return e;
   }
-  function onlineEnemy(){
-    if(!enemy) return null;
-    const {data,mode,encounter,originPeer,x,z,homeX,homeZ,hp,wind,windLength,label,stun,attackWait,guarded,grab,heading,windAim,targetPeer}=enemy;
+  function snapshotOf(e){
+    const {data,mode,encounter,originPeer,x,z,homeX,homeZ,hp,wind,windLength,label,stun,attackWait,guarded,grab,heading,windAim,targetPeer}=e;
     return {id:data.id,anonymous:Boolean(data.anonymous),mode,x,z,homeX,homeZ,hp,wind,windLength,label,stun,attackWait,
       encounter,originPeer,
-      facing:enemy.actor.group.rotation.y,
-      guarded,grab,heading,windAim,targetPeer,arrow:enemyArrow?{...enemyArrow}:null};
+      facing:e.actor.group.rotation.y,
+      guarded,grab,heading,windAim,targetPeer,arrow:e.arrow?{...e.arrow}:null};
   }
+  function onlineEnemy(){return enemy?snapshotOf(enemy):null;}
+  function onlineEncounters(){return encounters.size?{encounters:[...encounters.values()].map(snapshotOf)}:null;}
+  const validSnapshot=snapshot=>combatPoint(snapshot)&&isBandit(snapshot.id)&&
+    ['raid','bounty','rescue'].includes(snapshot.mode)&&Number.isFinite(snapshot.hp)&&snapshot.hp>0;
   function setOnlineEnemy(snapshot){
-    if(snapshot===null){
-      if(enemy) clearEnemy();
-      return true;
-    }
-    if(!combatPoint(snapshot)||!isBandit(snapshot.id)||!['raid','bounty','rescue'].includes(snapshot.mode)||
-      !Number.isFinite(snapshot.hp)||snapshot.hp<=0||!walkable(snapshot.x,snapshot.z))return false;
+    const bundle=Array.isArray(snapshot?.encounters);
+    const list=bundle?snapshot.encounters:snapshot===null?[]:[snapshot];
+    if(list.length>encounterLimit||list.some(entry=>!validSnapshot(entry)||bundle&&!encounterId(entry.encounter)))return false;
+    if(bundle&&new Set(list.map(entry=>entry.encounter)).size!==list.length)return false;
+    const present=new Set(list.map(entry=>entry.encounter));
+    if(!bundle&&list.length&&!encounterId(list[0].encounter)&&enemy?.data.id===list[0].id)present.add(enemy.encounter);
+    for(const e of encounters.values())if(!present.has(e.encounter))removeEncounter(e);
+    for(const entry of list)applyEncounter(entry);
+    focusBattle();hudUpdate();
+    return true;
+  }
+  function applyEncounter(snapshot){
+    if(!walkable(snapshot.x,snapshot.z))return;
     const {id,mode,x,z,anonymous}=snapshot;
     const home={x:snapshot.homeX,z:snapshot.homeZ};
     const origin=combatPoint(home)&&walkable(home.x,home.z)?home:{x,z};
-    const encounter=typeof snapshot.encounter==='string'&&/^\d{1,12}$/.test(snapshot.encounter)?snapshot.encounter:null;
-    if(!enemy||enemy.data.id!==id||enemy.mode!==mode||enemy.homeX!==origin.x||enemy.homeZ!==origin.z||
-      encounter&&enemy.encounter!==encounter||
-      Boolean(enemy.data.anonymous)!==Boolean(anonymous)){
-      if(enemy) clearEnemy();
+    const encounter=encounterId(snapshot.encounter)?snapshot.encounter:enemy?.encounter??null;
+    let e=encounters.get(encounter);
+    if(!e||e.data.id!==id||e.mode!==mode||e.homeX!==origin.x||e.homeZ!==origin.z||
+      Boolean(e.data.anonymous)!==Boolean(anonymous)){
+      if(e)removeEncounter(e);
       const base=lookup[id];
       const data=mode==='raid'&&anonymous?{...base,name:'Trail bandit',title:'Roadside ambusher',anonymous:true}:base;
-      start(data,origin,mode,true);
+      e=start(data,origin,mode,true,null,encounter);
     }
-    if(!enemy) return false;
-    Object.assign(enemy,{
-      encounter:encounter??enemy.encounter,
+    if(!e)return;
+    Object.assign(e,{
       originPeer:typeof snapshot.originPeer==='string'?snapshot.originPeer.slice(0,80):null,
-      x,z,hp:clamp(snapshot.hp,0,enemy.profile.hearts),
+      x,z,hp:clamp(snapshot.hp,0,e.profile.hearts),
       wind:combatNumber(snapshot.wind,0,3),windLength:combatNumber(snapshot.windLength,.01,3,1),
       stun:combatNumber(snapshot.stun,0,4),attackWait:combatNumber(snapshot.attackWait,-2,4),
       heading:combatNumber(snapshot.heading,-Math.PI,Math.PI),
       facing:combatNumber(snapshot.facing,-20,20),
-      guarded:enemy.data.style==='guard',grab:snapshot.grab===true,
-      label:snapshot.grab===true?grabWarning:enemy.profile.label,
+      guarded:e.data.style==='guard',grab:snapshot.grab===true,
+      label:snapshot.grab===true?grabWarning:e.profile.label,
       windAim:combatPoint(snapshot.windAim)?{x:snapshot.windAim.x,z:snapshot.windAim.z}:{x,z},
       targetPeer:online?.isRemote?.()&&typeof snapshot.targetPeer==='string'?snapshot.targetPeer.slice(0,100):null
     });
     const arrow=snapshot.arrow;
-    enemyArrow=combatPoint(arrow)&&Number.isFinite(arrow.y)&&Number.isFinite(arrow.dx)&&Number.isFinite(arrow.dz)
+    e.arrow=combatPoint(arrow)&&Number.isFinite(arrow.y)&&Number.isFinite(arrow.dx)&&Number.isFinite(arrow.dz)
       ?{x:arrow.x,z:arrow.z,y:combatNumber(arrow.y,-300,400),dx:combatNumber(arrow.dx,-1,1),
         dz:combatNumber(arrow.dz,-1,1),dy:combatNumber(arrow.dy,-3,3),life:combatNumber(arrow.life,0,1.3),
         targetPeer:online?.isRemote?.()&&typeof arrow.targetPeer==='string'?arrow.targetPeer.slice(0,100):null}
       :null;
-    paintEnemy(0,null,p);
-    paintArrow(enemyArrow,projectiles[0]);
-    hudUpdate();
-    return true;
+    paintEnemy(e,0,null,p);
+    paintArrow(e.arrow,e.projectile);
   }
   function onlineAttack(peer,kind,encounter){
-    if(!active||!enemy||online?.isRemote?.()||!['attack','bow'].includes(kind))return false;
-    if(encounter!==undefined&&encounter!==enemy.encounter)return false;
+    const target=encounter===undefined?enemy:encounters.get(encounter);
+    if(!active||!target||online?.isRemote?.()||!['attack','bow'].includes(kind))return false;
     const fighter=localPeers().find(candidate=>candidate.id===peer?.id);
-    if(!fighter||fighter.guard||distance(fighter,enemy)>actionStyle[kind].reach||!lineOfSight(fighter,enemy))return false;
+    if(!fighter||fighter.guard||distance(fighter,target)>actionStyle[kind].reach||!lineOfSight(fighter,target))return false;
     const last=peerAttacks.get(fighter.id);
     if(last&&t-last.time<actionStyle[last.kind].total*.9)return false;
-    peerAttacks.set(fighter.id,{time:t,kind});participants.add(fighter.id);
-    strike(kind==='bow'?2.1:1.75);
+    peerAttacks.set(fighter.id,{time:t,kind});target.participants.add(fighter.id);
+    strike(target,kind==='bow'?2.1:1.75);
     return true;
   }
   function spend(amount){
@@ -521,10 +585,10 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       part(shield,'diamond','#e4c68c',0,.5,0,.23,.21,.27);
     }
   }
-  function finish(){
-    const {data,mode}=enemy, missing=progress.abducted;
-    const rescue=missing?.bandit===data.id&&missing.realm===realm;
-    const bounty=!progress.captured[data.id]&&(mode==='bounty'&&(!enemy.originPeer||progress.target===data.id)||
+  function finish(e){
+    const {data,mode}=e,missing=progress.abducted;
+    const rescue=mode==='rescue'&&missing?.bandit===data.id&&missing.realm===realm;
+    const bounty=!progress.captured[data.id]&&(mode==='bounty'&&(!e.originPeer||progress.target===data.id)||
       rescue&&progress.target===data.id);
     if(bounty){progress.captured[data.id]=true;if(progress.target===data.id)progress.target=null;}
     if(rescue){
@@ -532,60 +596,64 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       progress.abducted=null;
     }
     const coins=bounty?data.coins:Math.round(data.coins*.45),badges=bounty?data.badges:0;
-    leaveBanditLoot(state,enemy,realm,coins,bounty);
+    leaveBanditLoot(state,e,realm,coins,bounty);
     state.wallet.badges=(state.wallet.badges??0)+badges;
-    progress.raidClock=0;
+    if(!e.originPeer)progress.raidClock=0;
     const grandPrize=grantBountyGrandPrize(state);
-    online?.encounterWon?.(data.id,mode,[...participants]);
-    clearEnemy();relief=15;
+    online?.encounterWon?.(data.id,mode,[...e.participants]);
+    removeEncounter(e,15);
     if(grandPrize){
       say(bountyTitle,'All bounties captured · +'+bountyGrandPrize.coins+' Suncoins · +'+bountyGrandPrize.badges+' Ranger badges','sparkles');
       return;
     }
-    say(rescue?(currentFriend(state,missing.pet)?.name??'Your friend')+' is safe':bounty?'Bounty captured':
-      mode==='bounty'?'Party bounty defeated':'Bandit chased off',
-      'Pick up the sparkling spoils nearby'+(badges?' · +'+badges+' Ranger '+(badges===1?'badge':'badges'):''),rescue?'paw':'check');
-  }
-  function strike(damage,canGuard=true){
-    if(!enemy)return;
-    const shielded=enemy.guarded&&canGuard&&enemy.stun<=0&&enemy.wind<=0;
-    const amount=shielded?.35:damage;
-    enemy.hp=Math.max(0,enemy.hp-amount);
-    hit={at:t,text:shielded?'Shielded':'−'+Number(amount.toFixed(2))};
-    if(shielded) flash('Bandit guarded','danger');
-    else{
-      if(enemy.wind>0) enemy.attackWait=Math.max(.55,enemy.attackWait);
-      enemy.stun=damage>=2.4?.61:.29;enemy.wind=0;enemy.grab=false;
-      flash(damage>=2?'Clean hit':'Hit landed','opening');
+    if(!e.originPeer||distance(p,e)<27){
+      say(rescue?(currentFriend(state,missing.pet)?.name??'Your friend')+' is safe':bounty?'Bounty captured':
+        mode==='bounty'?'Party bounty defeated':'Bandit chased off',
+        'Pick up the sparkling spoils nearby'+(badges?' · +'+badges+' Ranger '+(badges===1?'badge':'badges'):''),rescue?'paw':'check');
     }
-    if(enemy.hp<=0)finish();
   }
-  function loseHeart(damage,byArrow=false){
+  function strike(e,damage,canGuard=true){
+    const shielded=e.guarded&&canGuard&&e.stun<=0&&e.wind<=0;
+    const amount=shielded?.35:damage;
+    e.hp=Math.max(0,e.hp-amount);
+    if(e===enemy){
+      hit={at:t,text:shielded?'Shielded':'−'+Number(amount.toFixed(2))};
+      flash(shielded?'Bandit guarded':damage>=2?'Clean hit':'Hit landed',shielded?'danger':'opening');
+    }
+    if(!shielded){
+      if(e.wind>0)e.attackWait=Math.max(.55,e.attackWait);
+      e.stun=damage>=2.4?.61:.29;e.wind=0;e.grab=false;
+    }
+    if(e.hp<=0)finish(e);
+  }
+  function loseHeart(damage,byArrow=false,threat=enemy){
+    if(t<restUntil)return;
     if(dodgeTime>.08){flash('Evaded','opening');return;}
     const facing=actorSource?.group.rotation.y??(p.yaw+Math.PI);
-    const ready=guard&&stamina>=17&&(!enemy||Math.abs(angleDistance(facing,flatAngle(p,enemy)))<1.24);
+    const ready=guard&&stamina>=17&&(!threat||Math.abs(angleDistance(facing,flatAngle(p,threat)))<1.24);
     if(ready){
-      if(t-blockTime<.24&&enemy&&!online?.isRemote?.()){
-        spend(9);enemy.stun=1.65;enemy.attackWait=1.83;flash('Perfect guard','opening');return;
+      if(t-blockTime<.24&&threat&&!online?.isRemote?.()){
+        spend(9);threat.stun=1.65;threat.attackWait=1.83;flash('Perfect guard','opening');return;
       }
       spend(17);flash('Blocked','opening');return;
     }
-    applyHealthDamage(damage*combatModifier(state,'armor'),byArrow);
+    applyHealthDamage(damage*combatModifier(state,'armor'),byArrow,threat);
   }
-  function applyHealthDamage(amount,byArrow=false){
+  function applyHealthDamage(amount,byArrow=false,threat=null){
     if(guard) guard=guardHeld=false;
     currentMove=queued=null;
     state.health=Math.max(0,state.health-amount);flash(byArrow?'Arrow hit':'Took a hit','danger');
     if(state.health<=0){
-      clearEnemy();state.health=5;stamina=100;relief=24;progress.raidClock=0;
+      if(threat&&online?.role?.()==null)removeEncounter(threat,24);
+      restUntil=t+5;state.health=5;stamina=100;cooldowns.set(null,t+24);progress.raidClock=0;
       say('You caught your breath','Your satchel is safe. You can return to the trail.','heart');
     }
   }
-  function onlineHit(amount,source){
+  function onlineHit(amount,source,encounter){
     if(!Number.isFinite(amount)||amount<=0)return false;
     const damage=Math.min(5,amount);
     if(source==='pvp') applyHealthDamage(damage);
-    else loseHeart(damage,source==='arrow');
+    else loseHeart(damage,source==='arrow',encounters.get(encounter)??enemy);
     return true;
   }
   function launchArrow(from,to,player){
@@ -608,7 +676,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     if(!arrow)return;
     mesh.position.set(arrow.x,arrow.y,arrow.z);mesh.rotation.y=Math.atan2(arrow.dx,arrow.dz);
   }
-  function tickArrow(arrow,dt,mesh,player,guests=[],visualOnly=false){
+  function tickArrow(arrow,dt,mesh,player,guests=[],visualOnly=false,threat=null){
     if(!arrow){paintArrow(null,mesh);return null;}
     const speed=player?26:19;
     const travel=dt*speed;
@@ -616,15 +684,15 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     arrow.life-=dt;
     mesh.position.set(x,arrow.y+arrow.dy*travel,z);mesh.rotation.y=Math.atan2(arrow.dx,arrow.dz);
     mesh.visible=true;
-    const target=player?enemy:arrow.targetPeer?guests.find(peer=>peer.id===arrow.targetPeer):p;
+    const target=player?encounters.get(arrow.encounter):arrow.targetPeer?guests.find(peer=>peer.id===arrow.targetPeer):p;
     if(!target||arrow.life<=0||!lineOfSight(arrow,{x,z})||terrainHeight(x,z)>mesh.position.y+.05){mesh.visible=false;return null;}
     const along=clamp((target.x-arrow.x)*arrow.dx+(target.z-arrow.z)*arrow.dz,0,travel);
     const gap=distance({x:arrow.x+arrow.dx*along,z:arrow.z+arrow.dz*along},target);
     if(gap<.79&&Math.abs(mesh.position.y-terrainHeight(target.x,target.z)-1)<1.1){
       mesh.visible=false;
-      if(player){if(!visualOnly)strike(2.1*combatModifier(state,'bow'));}
-      else if(arrow.targetPeer) online?.hitPeer?.(target.id,enemy?.profile.damage??1,'arrow');
-      else loseHeart(enemy?.profile.damage??1,true);
+      if(player){if(!visualOnly)strike(target,2.1*combatModifier(state,'bow'));}
+      else if(arrow.targetPeer)online?.hitPeer?.(target.id,threat.profile.damage,'arrow',threat.encounter);
+      else loseHeart(threat.profile.damage,true,threat);
       return null;
     }
     arrow.x=x;arrow.z=z;arrow.y=mesh.position.y;
@@ -638,7 +706,8 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     const target=pvp?online?.pvpTarget?.():enemy;
     const heading=target&&(lock||pvp)?flatAngle(p,target):kind==='bow'&&aim!==null?aim:direction;
     const d=target?distance(p,target):Infinity;
-    currentMove={kind,pvp,elapsed:0,fired:false,heading,step:!pvp&&kind==='attack'&&lock&&d>2.4&&d<3.55?Math.min(.95,d-2.48):0};
+    currentMove={kind,pvp,encounter:!pvp?target?.encounter:null,locked:lock,
+      elapsed:0,fired:false,heading,step:!pvp&&kind==='attack'&&lock&&d>2.4&&d<3.55?Math.min(.95,d-2.48):0};
     if(actorSource) actorSource.group.rotation.y=heading;
   }
   function resolveMove(move){
@@ -646,23 +715,25 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       if(!online?.pvpAttack?.(move.kind)) flash('Rival out of reach');
       return;
     }
-    if(!enemy)return;
-    const d=distance(p,enemy);
+    const target=encounters.get(move.encounter);
+    if(!target)return;
+    const d=distance(p,target);
     if(move.kind==='attack'){
-      if(!lineOfSight(p,enemy)){flash('Path blocked');return;}
+      if(!lineOfSight(p,target)){flash('Path blocked');return;}
       if(d>actionStyle.attack.reach){flash('Step closer');return;}
-      if(!lock&&Math.abs(angleDistance(move.heading,flatAngle(p,enemy)))>1.13){
+      if(!move.locked&&Math.abs(angleDistance(move.heading,flatAngle(p,target)))>1.13){
         flash('Turn toward the bandit');return;
       }
-      if(online?.isRemote?.()){online.attack?.('attack',enemy.encounter);return;}
+      if(online?.isRemote?.()){online.attack?.('attack',target.encounter);return;}
       swingCount=t-lastSwing<.96?swingCount%3+1:1;lastSwing=t;
-      strike((swingCount===3?2.9:swingCount===2?2.05:1.75)*combatModifier(state,'blade'),swingCount!==3);
+      strike(target,(swingCount===3?2.9:swingCount===2?2.05:1.75)*combatModifier(state,'blade'),swingCount!==3);
       return;
     }
-    if(d>actionStyle.bow.reach&&lock){flash('Beyond bow range');return;}
-    const to=lock?enemy:{x:p.x+Math.sin(move.heading)*12,z:p.z+Math.cos(move.heading)*12};
-    if(online?.isRemote?.()) online.attack?.('bow',enemy.encounter);
+    if(d>actionStyle.bow.reach&&move.locked){flash('Beyond bow range');return;}
+    const to=move.locked?target:{x:p.x+Math.sin(move.heading)*12,z:p.z+Math.cos(move.heading)*12};
+    if(online?.isRemote?.()) online.attack?.('bow',target.encounter);
     playerArrow=launchArrow(p,to,true);
+    if(playerArrow)playerArrow.encounter=target.encounter;
     flash('Arrow away');
   }
   function applyQueued(){
@@ -682,7 +753,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     }
     if(verb==='track'){
       if(!isBandit(id)||progress.captured[id]) return false;
-      if(enemy?.mode==='bounty'&&enemy.data.id!==id&&online?.role?.()==null) clearEnemy();
+      if(enemy?.mode==='bounty'&&enemy.data.id!==id&&online?.role?.()==null)removeEncounter(enemy);
       progress.target=id;
       say('Bounty tracked',lookup[id].name+hintForPoster(lookup[id]),'pin');hudUpdate();return true;
     }
@@ -692,6 +763,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     if(!active||paused||(!closeToFight()&&!pvp)||state.transit) return false;
     if(verb==='lock'){
       lock=!lock;
+      requestedBattle=lock?enemy?.encounter??null:null;
       flash(lock?'Target locked':'Free aim');
       return true;
     }
@@ -748,55 +820,51 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     const template=pool[Math.floor(Math.random()*pool.length)];
     const raider=local.length&&!anonymous?template:{...template,name:'Trail bandit',title:'Roadside ambusher',anonymous:true};
     const yaw=(origin.yaw??0)+Math.PI+(Math.random()-.5)*2;
-    const camp=findBanditCamp(realm,{x:origin.x+8*Math.sin(yaw),z:origin.z+8*Math.cos(yaw)},walkable,6,.8);
+    const clear=(x,z)=>walkable(x,z)&&!nearestBattle({x,z},e=>distance(e,{x,z})<14);
+    const camp=findBanditCamp(realm,{x:origin.x+8*Math.sin(yaw),z:origin.z+8*Math.cos(yaw)},clear,6,.8);
     if(camp)start(raider,camp,'raid',false,origin.id);
   }
 
-  function guestEncounter(dt,guests){
-    for(const guest of guests){
-      const target=isBandit(guest.bounty)?lookup[guest.bounty]:null;
-      const camp=target?.realm===realm?campAt(target):null;
-      if(camp&&distance(guest,camp)<25){
-        start(target,camp,'bounty',false,guest.id);
-        if(enemy)return;
-      }
-      if(guest.protected){
-        peerTrailTime.delete(guest.id);
-        continue;
-      }
-      if(!guest.walkingTrail)continue;
-      const time=(peerTrailTime.get(guest.id)??0)+dt;
-      peerTrailTime.set(guest.id,time);
-      const threshold=guest.pet?24:48;
-      if(time>threshold&&Math.random()<dt*(time>threshold+37?.6:.13)){
-        beginAmbush(guest,guest.bounty,{anonymous:true});
-        peerTrailTime.delete(guest.id);
-        if(enemy)return;
-      }
+  const canStartFor=id=>encounters.size<encounterLimit&&(cooldowns.get(id)??0)<=t&&
+    ![...encounters.values()].some(e=>(e.originPeer??null)===id);
+  const wantedAvailable=id=>![...encounters.values()].some(e=>e.mode!=='raid'&&e.data.id===id);
+
+  function guestEncounter(dt,guest){
+    if(guest.protected)peerTrailTime.delete(guest.id);
+    if(!canStartFor(guest.id))return;
+    const target=isBandit(guest.bounty)?lookup[guest.bounty]:null;
+    const camp=target?.realm===realm&&wantedAvailable(target.id)?campAt(target):null;
+    if(camp&&distance(guest,camp)<25&&start(target,camp,'bounty',false,guest.id))return;
+    if(guest.protected||!guest.walkingTrail||nearestBattle(guest,e=>distance(guest,e)<16))return;
+    const time=(peerTrailTime.get(guest.id)??0)+dt;
+    peerTrailTime.set(guest.id,time);
+    const threshold=guest.pet?24:48;
+    if(time>threshold&&Math.random()<dt*(time>threshold+37?.6:.13)){
+      beginAmbush(guest,guest.bounty,{anonymous:true});
+      peerTrailTime.delete(guest.id);
     }
   }
 
   function advance(dt,buddy,eligible,guests){
-    relief=Math.max(0,relief-dt);
-    if(enemy?.mode==='raid'&&!enemy.originPeer&&protectionActive(state)){
-      clearEnemy();progress.raidClock=0;
+    if(protectionActive(state)){
+      for(const e of encounters.values())if(e.mode==='raid'&&!e.originPeer)removeEncounter(e);
+      progress.raidClock=0;
     }
-    for(const id of peerTrailTime.keys())if(!guests.some(guest=>guest.id===id))peerTrailTime.delete(id);
-    const local=outsideTown(p.x,p.z)&&!state.transit;
+    const guestIds=new Set(guests.map(peer=>peer.id));
+    for(const id of peerTrailTime.keys())if(!guestIds.has(id))peerTrailTime.delete(id);
+    for(const [id,until] of cooldowns)if(until<=t)cooldowns.delete(id);
+    for(const [id,move] of peerAttacks)if(t-move.time>2)peerAttacks.delete(id);
+    const local=outsideTown(p.x,p.z)&&!state.transit&&t>=restUntil;
     const fighters=local?[p,...guests]:guests;
-    if(!fighters.length){
-      if(enemy){clearEnemy();if(state.transit)relief=14;}
-      return;
-    }
-    if(!enemy&&(local&&eligible||guests.length)&&relief<=0){
+    const solo=online?.role?.()==null&&!guests.length;
+    if(canStartFor(null)&&(!solo||!encounters.size)&&(local&&eligible||guests.length)){
       const missing=progress.abducted;
       const wanted=lookup[progress.target];
-      const rescueCamp=missing?.realm===realm?campAt(missing):null;
-      const bountyCamp=wanted?.realm===realm?campAt(wanted):null;
+      const rescueCamp=missing?.realm===realm&&wantedAvailable(missing.bandit)?campAt(missing):null;
+      const bountyCamp=wanted?.realm===realm&&wantedAvailable(wanted.id)?campAt(wanted):null;
       if(rescueCamp&&fighters.some(fighter=>distance(fighter,rescueCamp)<25)) start(lookup[missing.bandit],rescueCamp,'rescue');
       else if(bountyCamp&&fighters.some(fighter=>distance(fighter,bountyCamp)<25)) start(wanted,bountyCamp,'bounty');
-      if(!enemy)guestEncounter(dt,guests);
-      if(!enemy&&local&&eligible&&!missing&&!protectionActive(state)){
+      else if(local&&eligible&&!missing&&!protectionActive(state)&&!nearestBattle(p,e=>distance(p,e)<16)){
         progress.raidClock+=dt;
         const threshold=state.active?24:48;
         if(progress.raidClock>threshold&&Math.random()<dt*(progress.raidClock>threshold+37 ? .6 : .13)){
@@ -805,9 +873,18 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
         }
       }
     }
-    if(!enemy) return;
-    if(!walkable(enemy.x,enemy.z)||!fighters.some(fighter=>distance(fighter,enemy)<=41)){clearEnemy();relief=14;return;}
-    const e=enemy;
+    for(const guest of guests)guestEncounter(dt,guest);
+    for(const e of encounters.values()){
+      const nearby=fighters.filter(fighter=>distance(fighter,e)<=41&&Math.hypot(fighter.x-e.homeX,fighter.z-e.homeZ)<44);
+      if(!walkable(e.x,e.z)||!nearby.length){
+        // A brief recovery stops players from repeatedly spawning a fight at the edge of its area.
+        removeEncounter(e,14);continue;
+      }
+      stepEncounter(e,dt,buddy,nearby,local);
+      if(encounters.has(e.encounter))e.arrow=tickArrow(e.arrow,dt,e.projectile,false,guests,false,e);
+    }
+  }
+  function stepEncounter(e,dt,buddy,fighters,local){
     const closest=fighters.reduce((best,fighter)=>distance(e,fighter)<distance(e,best)?fighter:best);
     e.attackWait-=dt;e.stun=Math.max(0,e.stun-dt);
     const aim=e.grab&&buddy?buddy:closest;
@@ -820,28 +897,28 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
             const stolen=state.active;state.active=null;
             const hideout=(e.data.realm===realm?campAt(e.data):null)??{x:e.x,z:e.z};
             progress.abducted={pet:stolen,bandit:e.data.id,realm,x:hideout.x,z:hideout.z};
-            clearEnemy();relief=13;
+            removeEncounter(e,13);
             say((currentFriend(state,stolen)?.name??'Your friend')+' was taken','Follow the rescue trail shown on the bounty board.','paw');
             return;
           }
           e.grab=false;
         }else{
-          const marked=e.targetPeer?guests.find(peer=>peer.id===e.targetPeer):local?p:null;
+          const marked=e.targetPeer?fighters.find(peer=>peer.id===e.targetPeer):local?p:null;
           if(marked&&e.data.style==='bow'){
-            enemyArrow=launchArrow(e,e.windAim,false);
-            if(enemyArrow&&e.targetPeer) enemyArrow.targetPeer=e.targetPeer;
+            e.arrow=launchArrow(e,e.windAim,false);
+            if(e.arrow&&e.targetPeer)e.arrow.targetPeer=e.targetPeer;
           }else if(marked&&distance(marked,e)<e.profile.reach&&lineOfSight(e,marked)&&
             Math.abs(angleDistance(e.heading,flatAngle(e,marked)))<sweepAngle){
-            if(e.targetPeer) online?.hitPeer?.(marked.id,e.profile.damage,'bandit');
-            else loseHeart(e.profile.damage);
-          }else flash('Bandit missed','opening');
+            if(e.targetPeer)online?.hitPeer?.(marked.id,e.profile.damage,'bandit',e.encounter);
+            else loseHeart(e.profile.damage,false,e);
+          }else if(e===enemy)flash('Bandit missed','opening');
         }
-        if(enemy!==e) return;
+        if(!encounters.has(e.encounter))return;
         e.attackWait=Math.max(e.attackWait,1.15+Math.random()*.4);
       }
     }else if(e.stun<=0){
       const gap=distance(closest,e);
-      const raiding=closest===p&&e.mode==='raid'&&!e.data.anonymous&&buddy&&state.active&&!progress.abducted;
+      const raiding=closest===p&&e.mode==='raid'&&!e.originPeer&&!e.data.anonymous&&buddy&&state.active&&!progress.abducted;
       if(e.attackWait<=0&&raiding&&distance(buddy,e)<2.35&&lineOfSight(e,buddy)){
         e.grab=true;e.targetPeer=null;windUp(e,1.29,grabWarning,buddy);
       }else if(e.attackWait<=0&&gap<e.profile.reach-.25&&lineOfSight(e,closest)&&(!raiding||gap<1.95)){
@@ -854,16 +931,16 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
           const speed=e.profile.speed*dt,c=flatAngle(e,chase);
           for(const dir of [c,c+.64,c-.64,c+1.24,c-1.24]){
             const x=e.x+Math.sin(dir)*speed,z=e.z+Math.cos(dir)*speed;
-            if(outsideTown(x,z)&&walkable(x,z)&&walkable((x+e.x)/2,(z+e.z)/2)){e.x=x;e.z=z;break;}
+            if(Math.hypot(x-e.homeX,z-e.homeZ)<=37&&outsideTown(x,z)&&walkable(x,z)&&
+              walkable((x+e.x)/2,(z+e.z)/2)){e.x=x;e.z=z;break;}
           }
         }
       }
     }
-    paintEnemy(dt,buddy,closest);
+    paintEnemy(e,dt,buddy,closest);
   }
-  function paintEnemy(dt,buddy,target){
-    if(!enemy)return;
-    const e=enemy,gap=distance(target,e);
+  function paintEnemy(e,dt,buddy,target){
+    const {ring,dangerPool,shotLane,rescueModel}=e,gap=distance(target,e);
     e.actor.group.position.set(e.x,terrainHeight(e.x,e.z),e.z);
     const heading=e.wind>0?e.heading:online?.isRemote?.()?e.facing??e.heading:e.grab&&buddy?flatAngle(e,buddy):flatAngle(e,target);
     e.actor.group.rotation.y+=angleDistance(heading,e.actor.group.rotation.y)*(dt?Math.min(1,dt*14):1);
@@ -905,23 +982,31 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     const replica=Boolean(online?.isRemote?.()),pvp=pvpAvailable();
     const guests=replica?[]:localPeers();
     if(wasReplica&&!replica){
-      if(enemy) enemy.targetPeer=null;
-      if(enemyArrow) enemyArrow.targetPeer=null;
+      for(const e of encounters.values()){
+        if(e.targetPeer)e.wind=0;
+        if(e.arrow?.targetPeer)e.arrow=null;
+        e.targetPeer=null;
+      }
     }
     wasReplica=replica;
-    if(!enemy&&!pvp)state.health=Math.min(5,state.health+dt*.65);
-    if(replica) paintEnemy(dt,buddy,p);
-    else advance(dt,buddy,eligible,guests);
-    if(!paused&&(enemy||pvp||currentMove?.pvp)){
+    if(!closeToFight()&&!pvp)state.health=Math.min(5,state.health+dt*.65);
+    if(replica){
+      for(const e of encounters.values()){
+        paintEnemy(e,dt,buddy,p);
+        paintArrow(e.arrow,e.projectile);
+      }
+    }else advance(dt,buddy,eligible,guests);
+    focusBattle();
+    if(!paused&&(closeToFight()||pvp||currentMove)){
       findTool(actor);
-      if(lock&&dodgeTime<=0&&!currentMove)faceTarget(pvp?online?.pvpTarget?.():enemy);
+      if(lock&&dodgeTime<=0&&!currentMove)faceTarget(pvp?online?.pvpTarget?.():closeToFight()?enemy:null);
       if(currentMove){
         const move=currentMove,style=actionStyle[move.kind];
         move.elapsed+=dt;
         if(!move.fired&&move.elapsed>=style.wind){move.fired=true;resolveMove(move);}
         if(currentMove&&move.elapsed>=style.total){currentMove=null;applyQueued();}
       }else if(previousDodge>0&&dodgeTime<=0)applyQueued();
-      if(enemy||pvp||currentMove?.pvp){
+      if(closeToFight()||pvp||currentMove){
         bow.visible=currentMove?.kind==='bow';
         tool.visible=currentMove?.kind==='attack'||(!guard&&!bow.visible);
         shield.visible=guard;
@@ -944,41 +1029,47 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       if(shield)shield.visible=false;
       resetInput();
     }
-    if(replica) paintArrow(enemyArrow,projectiles[0]);
-    else enemyArrow=tickArrow(enemyArrow,dt,projectiles[0],false,guests);
-    playerArrow=tickArrow(playerArrow,dt,projectiles[1],true,[],replica);
+    playerArrow=tickArrow(playerArrow,dt,playerProjectile,true,[],replica);
     screenEffects(camera);
     hudUpdate();
   }
   function resetInput(){
     guard=guardHeld=false;queued=null;
   }
+  function hideMarkers(){
+    direction.hidden=popup.hidden=true;
+    for(const e of encounters.values())e.badge.hidden=true;
+  }
   return{
-    action,update,moveMultiplier,movementImpulse,campAt,onlineEnemy,setOnlineEnemy,onlineAttack,onlineHit,
+    action,update,moveMultiplier,movementImpulse,campAt,onlineEnemy,onlineEncounters,setOnlineEnemy,onlineAttack,onlineHit,
+    peerBattle,selectBattle,
+    pickBattle(picker,event){
+      const id=picker(event,encounters,e=>e.actor.group),e=encounters.get(id);
+      return Boolean(e&&distance(p,e)<38&&lineOfSight(p,e)&&selectBattle(id));
+    },
     onlineDefense:()=>({guard,dodging:dodgeTime>.08,
+      battle:closeToFight()?enemy.encounter:null,
       swing:currentMove?.kind==='attack'?clamp(currentMove.elapsed/actionStyle.attack.total,0,1):null,
       bowing:currentMove?.kind==='bow'}),
     direction(angle){steer=angle;},
     aim(angle){aim=angle;},
-    get target(){return lock?(pvpAvailable()?online?.pvpTarget?.():enemy):null;},
+    get target(){return lock?(pvpAvailable()?online?.pvpTarget?.():closeToFight()?enemy:null):null;},
     isFighting:()=>closeToFight()||pvpAvailable(),
-    setActive(value){active=value;if(!active){resetInput();marker.hidden=direction.hidden=popup.hidden=true;}hudUpdate();},
+    setActive(value){active=value;if(!active){resetInput();hideMarkers();}hudUpdate();},
     setPaused(value){
       paused=value;
       if(paused){
         resetInput();
         if((online?.peers?.()??[]).some(peer=>peer.role==='guest')&&!online?.isRemote?.()){currentMove=null;dodgeTime=0;}
-        marker.hidden=direction.hidden=popup.hidden=true;
+        hideMarkers();
       }
       hudUpdate();
     },
     destroy(){
-      clearEnemy();hud.remove();marker.remove();direction.remove();popup.remove();
-      for(const mesh of [ring,dangerPool,shotLane]){
-        mesh.removeFromParent();mesh.material.dispose();
-      }
-      for(const geometry of [ring.geometry,shotLane.geometry,sweepArea,grabArea]) geometry.dispose();
-      projectiles.forEach(arrow=>arrow.removeFromParent());
+      for(const e of encounters.values())removeEncounter(e);
+      hud.remove();direction.remove();popup.remove();
+      for(const geometry of [ringShape,shotShape,sweepArea,grabArea])geometry.dispose();
+      playerProjectile.removeFromParent();
       container.classList.remove('combat-in-progress');
     }
   };
