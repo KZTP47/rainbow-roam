@@ -12,6 +12,19 @@ export function friendStage(state, id) {
   return Object.hasOwn(evolutionDesigns, id) ? state.evolutions?.[id] ?? 0 : 0;
 }
 
+export function displayedFriendStage(state,id) {
+  const unlocked=friendStage(state,id);
+  const preference=state.friendAppearances?.[id];
+  return Number.isInteger(preference)&&preference>=0&&preference<=unlocked?preference:unlocked;
+}
+
+export function selectFriendAppearance(state,id,stage) {
+  if(!state.companions.includes(id)||!Object.hasOwn(evolutionDesigns,id)||
+    !Number.isInteger(stage)||stage<0||stage>friendStage(state,id)) return false;
+  (state.friendAppearances??={})[id]=stage;
+  return true;
+}
+
 export function friendForm(id, stage) {
   const base = species[id];
   if (!base || !stage) return base;
@@ -22,7 +35,7 @@ export function friendForm(id, stage) {
 }
 
 export function currentFriend(state, id) {
-  return friendForm(id, friendStage(state, id)) ?? inheritedPet(state,species,id);
+  return friendForm(id, displayedFriendStage(state, id)) ?? inheritedPet(state,species,id);
 }
 
 export function evolutionRequirement(state, id, stage) {
@@ -44,5 +57,6 @@ export function evolveFriend(state, id, stage) {
   if (!requirement?.ready) return null;
   state.inventory[requirement.item] -= requirement.count;
   (state.evolutions ??= {})[id] = stage;
+  if(state.friendAppearances) delete state.friendAppearances[id];
   return friendForm(id, stage);
 }

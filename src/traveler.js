@@ -4,6 +4,7 @@ import {colorSkin,dressTraveler,fittedGarment} from './wardrobe-art.js';
 import {human} from './human.js';
 import {wardrobe,outfitColors} from './wardrobe.js';
 import {part,material,branch} from './models.js';
+import {wearJewels} from './jewel-wear.js';
 import {celMaterial} from './cel.js';
 
 const hoop=new T.TorusGeometry(1,.055,10,40);
@@ -128,8 +129,10 @@ function mermaid(look,cut){
   return avatar;
 }
 
-export function traveler(look){
-  return dressTraveler(body(look),look);
+export function traveler(look,jewelry={}){
+  const headpiece=jewelry.tiara||jewelry.comb;
+  const fittedLook=headpiece&&look.accessory!==3?{...look,accessory:3}:look;
+  return wearJewels(dressTraveler(body(fittedLook),fittedLook),fittedLook,jewelry);
 }
 
 function body(look){

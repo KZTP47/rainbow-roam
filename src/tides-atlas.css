@@ -136,3 +136,5 @@
   .tides-search {width:100%}
   .tides-district-index .tides-button {min-height:41px}
 }
+.tides-current {display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 10px;color:#405d50}
+.tides-pin[aria-current=location] {outline:3px solid #386b54;background:#e4f2d2}

@@ -1,17 +1,31 @@
 import * as T from 'three';
+import {drawCottageEnvelope} from './cottage-envelope.js';
 import {part,branch} from './models.js';
 import {christmasFurnishings} from './christmas.js';
 import {makeChristmasFurniture} from './christmas-art.js';
-import {home,plots,crops,cropFood,furnishings,extensions,homesteadDoorHalfWidth,homesteadLayout,propertyArea} from './homestead.js';
+import {home,plots,crops,cropFood,furnishings,extensions,homesteadDoorHalfWidth,homesteadLayout,propertyArea,wingOpenings,exteriorSpots,gardenOffsetX,porchRoofBounds} from './homestead.js';
 
-const wall='#f4d7ac',wood='#825b53',roof='#b47e9b',trim='#a37e6d';
+const wall='#f4d7ac',wood='#825b53';
 const positions=[[-2.05,.12],[2.0,-1.12],[-2.06,-1.42],[2.03,1.18]];
 const box=(root,color,x,y,z,a,b,c,rz=0)=>part(root,'cube',color,x,y,z,a,b,c,0,0,rz);
 
-export function homesteadItem(id){
+export function homesteadItem(id,mounted=false){
   const model=new T.Group();
   if(Object.hasOwn(christmasFurnishings,id)){
-    makeChristmasFurniture(model,id);
+    makeChristmasFurniture(model,id,mounted);
+  }else if(id==='sunleafPlaque'){
+    const y=mounted?0:.46;
+    if(!mounted){
+      box(model,wood,0,.045,-.06,.48,.09,.32);
+      box(model,wood,0,.26,-.07,.075,.49,.078);
+    }
+    box(model,'#a26a54',0,y,0,.57,.34,.08);
+    box(model,'#edc28a',0,y,.048,.51,.28,.018);
+    part(model,'sphere','#e9a43f',0,y+.031,.068,.074,.074,.012);
+    for(const side of [-1,1]){
+      branch(model,'#638468',[0,y-.089,.074],[side*.12,y-.022,.074],.012);
+      part(model,'fine','#809b63',side*.098,y-.034,.077,.057,.020,.013,0,0,side*.37);
+    }
   }else if(Object.hasOwn(crops,id)){
     const c=crops[id].color;
     box(model,'#f1d6ae',0,.29,0,.52,.58,.15,-.12);
@@ -93,7 +107,7 @@ function cutawayPanels(parent,hw,hd,openings,tint,layer){
     const backdrop=new T.Group();
     parent.add(backdrop);
     wallRun(backdrop,tint,side,fixed,-span-.04,span+.04,doors,1.44);
-    wallRun(backdrop,'#c08f77',side,fixed,-span-.04,span+.04,doors,.42);
+    wallRun(backdrop,'#c08f77',side,fixed-sideFixed[side]*.028,-span-.04,span+.04,doors,.42);
     roomLayers(backdrop,layer,true);
     return backdrop;
   });
@@ -102,32 +116,8 @@ function cutawayPanels(parent,hw,hd,openings,tint,layer){
 }
 
 function cottage(group,h,layer){
-  const shellRoof=new T.Group(),details=new T.Group();
-  group.add(shellRoof,details);
-  for(const side of [-1,1]){
-    const sideName=side<0?'west':'east';
-    wallRun(group,wall,sideName,side*2.87,-2.13,2.14,mainOpenings(h,sideName));
-    box(group,wall,side*1.80,1.29,2.0,2.12,2.58,.25);
-    box(shellRoof,roof,side*1.5,3.04,0,3.73,.23,4.93,side*-.48);
-    for(let seam=-2;seam<=2;seam++)box(shellRoof,'#a37392',side*1.49,3.18,seam*.88,3.59,.035,.032,side*-.48);
-    for(const z of [-1.98,1.98])box(group,wood,side*2.75,1.37,z,.18,2.74,.18);
-    box(group,trim,side*.77,1.26,2.085,.17,2.5,.25);
-    box(group,'#af8470',side*1.85,1.36,2.16,.93,1.04,.16);
-    box(group,'#fbd99d',side*1.85,1.36,2.27,.75,.85,.03);
-    for(const y of [1.05,1.36,1.66])box(group,wood,side*1.85,y,2.30,.79,.05,.051);
-    box(group,wood,side*1.85,1.35,2.30,.047,.94,.041);
-    box(group,'#bc8a83',side*1.85,.76,2.29,1.06,.21,.39);
-    for(let i=0;i<5;i++){
-      const xx=side*1.85+(i-2)*.15;
-      part(group,'fine',i%2?'#e9a4b1':'#ecca91',xx,.915,2.40,.096,.087,.085);
-    }
-  }
-  wallRun(group,wall,'north',-2.07,-2.94,2.94,mainOpenings(h,'north'));
-  for(let i=0;i<6;i++) for(const z of [-2.05,2.04])
-    box(shellRoof,i%2===0?wall:'#edcea8',0,2.59+i*.21,z,5.68-i*.85,.24,.23);
-  box(group,trim,0,2.49,2.14,1.66,.30,.29);
-  box(shellRoof,'#916c67',1.86,3.64,-1.03,.58,1.85,.68);
-  box(shellRoof,'#ad8285',1.86,4.59,-1.03,.73,.18,.82);
+  const details=new T.Group();
+  group.add(details);
   box(details,'#c7a890',0,.033,0,5.74,.103,4.10);
   const hearth='#a18379';
   box(details,hearth,0,.12,-1.62,1.36,.24,.75);
@@ -138,8 +128,8 @@ function cottage(group,h,layer){
   box(details,'#c79787',0,.06,2.45,2.36,.10,.70);
   for(let i=0;i<6;i++)box(details,'#bda18b',(i-2.5)*.81,.087,-.18,.78,.039,3.83);
   roomLayers(details,layer);
-  const panels=cutawayPanels(group,2.87,2.07,side=>side==='south'?[0]:mainOpenings(h,side),wall,layer);
-  return {canopy:shellRoof,panels};
+  const panels=cutawayPanels(group,2.87,2.07,side=>mainOpenings(h,side),wall,layer);
+  return {panels};
 }
 
 function cropModel(seed,stage){
@@ -170,8 +160,11 @@ const roomDecorPositions={
 const sides=['north','east','south','west'];
 const sideFixed={north:-1,east:1,south:1,west:-1};
 const acrossX=side=>side==='north'||side==='south';
-const mainOpenings=(h,side)=>Object.entries(homesteadLayout).flatMap(([id,room])=>
-  h.extensions?.[id]&&room.join===side?[acrossX(side)?room.x:room.z]:[]);
+const mainOpenings=(h,side)=>[
+  ...(side==='south'?[0]:[]),
+  ...Object.entries(homesteadLayout).flatMap(([id,room])=>
+    h.extensions?.[id]&&room.join===side?[acrossX(side)?room.x:room.z]:[])
+];
 
 function roomProps(wing,id,hw,hd){
   const back=-hd+.23,oak='#a27662',rim='#d2a982';
@@ -233,45 +226,21 @@ function roomProps(wing,id,hw,hd){
 }
 
 function drawWing(parent,id,raise,layer){
-  const {x,z,halfWidth:hw,halfDepth:hd,door}=homesteadLayout[id];
+  const room=homesteadLayout[id];
+  const {x,z,halfWidth:hw,halfDepth:hd}=room;
   const wing=new T.Group();
-  const canopy=new T.Group(),details=new T.Group(),decor=new T.Group();
+  const details=new T.Group(),decor=new T.Group();
   wing.position.set(x,raise,z);
   parent.add(wing);
-  wing.add(canopy,details,decor);
-  const [facing,casing,roofTint]=roomLooks[id];
+  wing.add(details,decor);
+  const [facing,casing]=roomLooks[id];
   box(details,casing,0,-.035,0,hw*2,.18,hd*2);
   for(let n=0;n<5;n++)
     box(details,n%2?'#b99476':'#d4af8d',(n-2)*hw*.39,.062,0,hw*.365,.055,hd*1.90);
-  for(const side of sides){
-    const main=acrossX(side),span=main?hw:hd,fixed=sideFixed[side]*(main?hd:hw);
-    wallRun(wing,facing,side,fixed,-span-.10,span+.10,side===door.side?[door.offset]:[]);
-  }
-  for(const side of [-1,1]){
-    if(id!=='wizardTower') box(canopy,roofTint,side*hw*.51,2.70,0,hw*1.20,.145,hd*2+.40,side*-.42);
-    for(const opposite of [-1,1]){
-      box(wing,casing,side*hw,1.27,opposite*hd,.16,2.57,.17);
-      const front=opposite*hd;
-      box(wing,casing,side*hw*.70,1.48,front,.49,.77,.29);
-      box(wing,id==='wizardTower'?'#d8b6f6':'#f5dca5',side*hw*.70,1.49,front+opposite*.158,.38,.64,.035);
-      box(wing,casing,side*hw*.70,1.48,front+opposite*.188,.033,.64,.035);
-      box(wing,casing,side*hw*.70,1.48,front+opposite*.188,.41,.045,.035);
-    }
-  }
-  if(id==='wizardTower'){
-    part(canopy,'cyl','#a99cca',0,3.59,0,1.41,2.24,1.41);
-    part(canopy,'cyl','#bdabc8',0,4.67,0,1.51,.19,1.52);
-    part(canopy,'cone',roofTint,0,5.78,0,1.54,2.31,1.55);
-    part(canopy,'diamond','#e1baff',0,7.03,0,.24,.39,.24);
-    for(const side of [-1,1]){
-      box(canopy,'#7763a4',side*.80,3.73,1.26,.28,.73,.11);
-      box(canopy,'#dac2f4',side*.80,3.73,1.325,.18,.51,.058);
-    }
-  }
   roomProps(details,id,hw,hd);
   roomLayers(details,layer);
-  const panels=cutawayPanels(wing,hw,hd,side=>side===door.side?[door.offset]:[],facing,layer);
-  return {canopy,decor,panels};
+  const panels=cutawayPanels(wing,hw,hd,side=>wingOpenings(room,side),facing,layer);
+  return {decor,panels};
 }
 
 function drawDormer(parent){
@@ -290,9 +259,9 @@ function drawDormer(parent){
 }
 
 function doorwayPaths(root,id,height,base){
-  if(id!=='companionNook'&&id!=='wizardTower') return;
+  if(id!=='wizardTower') return;
   const room=homesteadLayout[id],doorZ=room.z+room.halfDepth;
-  for(const [start,end] of [[[0,3.13],[-2.76,doorZ+.57]],[[-2.76,doorZ+.57],[room.x,doorZ+.26]]]){
+  for(const [start,end] of [[[0,5.30],[room.x,doorZ+.57]],[[room.x,doorZ+.57],[room.x,doorZ+.26]]]){
     const length=Math.hypot(end[0]-start[0],end[1]-start[1]);
     const steps=Math.ceil(length/.59);
     for(let i=0;i<steps;i++){
@@ -303,20 +272,20 @@ function doorwayPaths(root,id,height,base){
   }
 }
 
-function wallsBlock(localX,localZ,cx,cz,hw,hd,openings,front=hw){
+function wallsBlock(localX,localZ,cx,cz,hw,hd,openings){
   const x=localX-cx,z=localZ-cz;
   return sides.some(side=>{
     const main=acrossX(side),span=(main?hw:hd)+.19;
     const axis=main?x:z,normal=main?z:x;
     const depth=main?hd:hw;
     return Math.abs(normal-sideFixed[side]*depth)<.19 && Math.abs(axis)<span &&
-      !openings(side).some(at=>Math.abs(axis-at)<(side==='south'?Math.min(front,homesteadDoorHalfWidth):homesteadDoorHalfWidth));
+      !openings(side).some(at=>Math.abs(axis-at)<homesteadDoorHalfWidth);
   });
 }
 
 export function makeHomestead(scene,realm,height,state){
   if(realm!=='valley') return null;
-  const group=new T.Group(),plotGroup=new T.Group(),interior=new T.Group(),entrance=new T.Group(),architecture=new T.Group();
+  const group=new T.Group(),plotGroup=new T.Group(),interior=new T.Group(),entrance=new T.Group(),architecture=new T.Group(),exterior=new T.Group();
   const base=height(home.x,home.z);
   const builtRooms=new Map();
   const cameraViews=new Map([
@@ -326,7 +295,7 @@ export function makeHomestead(scene,realm,height,state){
     }])
   ]);
   group.position.set(home.x,base,home.z);
-  scene.add(group,plotGroup,interior,entrance);group.add(architecture);
+  scene.add(group,plotGroup,interior,entrance);group.add(architecture,exterior);
   entrance.position.copy(group.position);
   interior.position.copy(group.position);
   for(const [i,[x,z]] of plots.entries()){
@@ -343,7 +312,8 @@ export function makeHomestead(scene,realm,height,state){
     stone.castShadow=false;
   }
   const gardenFence='#b28e71';
-  const fenceRuns=[[[17,19],[22,19]],[[22,19],[22,26.5]]];
+  const west=17+gardenOffsetX,east=22+gardenOffsetX;
+  const fenceRuns=[[[west,19],[east,19]],[[east,19],[east,26.5]]];
   for(const [[x,z],[ex,ez]] of fenceRuns){
     const length=Math.hypot(ex-x,ez-z);
     const count=Math.ceil(length/1.35);
@@ -356,33 +326,42 @@ export function makeHomestead(scene,realm,height,state){
     }
   }
   for(let i=0;i<19;i++){
-    const x=16.6+(i%6)*.86,z=i<7?18.5:26.8+(i%2)*.23,y=height(x,z);
+    const x=16.6+gardenOffsetX+(i%6)*.86,z=i<7?18.5:26.8+(i%2)*.23,y=height(x,z);
     branch(plotGroup,'#7f9f78',[x,y,z],[x+.04,y+.25,z],.025);
     part(plotGroup,'fine',i%2?'#e5aebb':'#efd088',x+.05,y+.29,z,.107,.056,.104);
   }
   const cropGroup=new T.Group(),sign=new T.Group();
   scene.add(cropGroup,sign);
-  sign.position.set(home.x+2.02,height(home.x+2.02,home.z+4.5),home.z+4.5);
+  const [signX,signZ]=home.sign;
+  sign.position.set(signX,height(signX,signZ),signZ);
   box(sign,wood,0,.70,0,.12,1.4,.12);
   box(sign,'#ca9b89',0,1.20,0,.93,.39,.15);
   part(sign,'fine','#f5e3b1',0,1.22,.095,.15,.097,.04);
-  let stages='',builtPlan='',last=0;
+  let stages='',builtPlan='',last=0,envelope;
   function refresh(){
     const h=state.homestead;
     const plan=JSON.stringify([h.owned,...Object.keys(h.extensions??{}).sort()]);
     if(plan!==builtPlan){
-      builtPlan=plan;architecture.clear();builtRooms.clear();
+      builtPlan=plan;envelope?.dispose();architecture.clear();builtRooms.clear();
+      envelope=drawCottageEnvelope(architecture,h.extensions);
       const house=cottage(architecture,h,1);
       builtRooms.set('house',house);
-      if(h.extensions?.loft) drawDormer(house.canopy);
+      if(h.extensions?.loft) drawDormer(envelope.canopy);
       for(const [id,room] of Object.entries(homesteadLayout)){
         if(!h.extensions?.[id]) continue;
-        const level=height(home.x+room.x,home.z+room.z);
-        builtRooms.set(id,drawWing(architecture,id,level-base,cameraViews.get(id).layer));
+        builtRooms.set(id,drawWing(architecture,id,0,cameraViews.get(id).layer));
         doorwayPaths(architecture,id,height,base);
       }
     }
-    interior.clear();entrance.clear();door(entrance,!h.owned);
+    interior.clear();exterior.clear();entrance.clear();door(entrance,!h.owned);
+    const hasPorch=h.extensions?.companionNook||h.extensions?.wizardTower;
+    h.exterior?.forEach((item,i)=>{
+      if(!item) return;
+      const {x,z,mount}=exteriorSpots[i],model=homesteadItem(item,mount);
+      if(mount&&hasPorch) model.position.set(x,2.77,porchRoofBounds.z1+.12);
+      else model.position.set(x,mount?2.54:height(home.x+x,home.z+z)-base,z);
+      exterior.add(model);
+    });
     for(const [slot,id] of h.decor.entries()){
       if(!Object.hasOwn(furnishings,id)) continue;
       const model=homesteadItem(id);
@@ -402,11 +381,9 @@ export function makeHomestead(scene,realm,height,state){
     stages='';update(true);
   }
   function update(force=false){
-    const area=state.transit?null:propertyArea(state.player,realm,state.homestead);
     const yaw=state.player.yaw??0,s=Math.sin(yaw),c=Math.cos(yaw);
     const rear=[c,-s,-c,s];
-    for(const [id,{canopy,panels}] of builtRooms){
-      canopy.visible=id!==area||!state.homestead.owned;
+    for(const {panels} of builtRooms.values()){
       for(const [i,panel] of panels.entries()) panel.visible=rear[i]>.24;
     }
     const now=Date.now();
@@ -431,12 +408,18 @@ export function makeHomestead(scene,realm,height,state){
     const dx=x-home.x,dz=z-home.z;
     for(const [id,{join,x:atX,z:atZ}] of Object.entries(homesteadLayout)){
       if(!join||!state.homestead.extensions?.[id]) continue;
-      const north=join==='north';
-      const axis=north?dx:dz,along=north?-dz:join==='west'?-dx:dx;
-      const center=north?atX:atZ,threshold=north?2.08:2.88;
+      const crossZ=acrossX(join);
+      const axis=crossZ?dx:dz,along=(crossZ?dz:dx)*sideFixed[join];
+      const center=crossZ?atX:atZ,threshold=crossZ?2.07:2.87;
       if(Math.abs(axis-center)<homesteadDoorHalfWidth&&Math.abs(along-threshold)<.31)
         return cameraViews.get(along<threshold?'house':id);
     }
+    return null;
+  },floor(x,z){
+    if(!state.homestead.owned) return null;
+    const dx=x-home.x,dz=z-home.z;
+    if(Math.abs(dx)<=2.87&&Math.abs(dz)<=2.07||Object.entries(homesteadLayout).some(([id,room])=>
+      state.homestead.extensions[id]&&Math.abs(dx-room.x)<=room.halfWidth+.01&&Math.abs(dz-room.z)<=room.halfDepth+.01)) return base+.09;
     return null;
   },inside(x,z){
     const area=propertyArea({x,z},realm,state.homestead);
@@ -445,8 +428,8 @@ export function makeHomestead(scene,realm,height,state){
     const h=state.homestead,localX=x-home.x,localZ=z-home.z;
     if(Math.abs(localX)>7||localZ<-6||localZ>10) return false;
     if(!h.owned) return Math.abs(localX)<3.06&&Math.abs(localZ)<2.30;
-    if(wallsBlock(localX,localZ,0,0,2.87,2.07,side=>side==='south'?[0]:mainOpenings(h,side),.57)) return true;
+    if(wallsBlock(localX,localZ,0,0,2.87,2.07,side=>mainOpenings(h,side))) return true;
     return Object.entries(homesteadLayout).some(([id,room])=>h.extensions?.[id]&&
-      wallsBlock(localX,localZ,room.x,room.z,room.halfWidth,room.halfDepth,side=>side===room.door.side?[room.door.offset]:[]));
+      wallsBlock(localX,localZ,room.x,room.z,room.halfWidth,room.halfDepth,side=>wingOpenings(room,side)));
   }};
 }

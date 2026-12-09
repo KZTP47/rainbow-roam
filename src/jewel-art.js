@@ -10,7 +10,7 @@ const wingPath='M0,4 C-18,-1 -42,-27 -35,-34 C-30,-42 -13,-38 -4,-23 Z';
 const hindwingPath='M0,4 C-15,0 -28,-12 -30,1 C-35,12 -16,31 -8,23 Q0,18 0,4 Z';
 const caches=new Map();
 
-export function paintJewel(canvas,jewel){
+export function paintJewel(canvas,jewel,motifOnly=false){
   const c=canvas.getContext('2d');
   if(!c||!jewel) return;
   const scale=Math.min(canvas.width/246,canvas.height/173);
@@ -385,6 +385,11 @@ export function paintJewel(canvas,jewel){
   };
 
   function facing(x,y,s,angle=0){at(x,y,s,angle,motifs[jewel.motif]);}
+  if(motifOnly){
+    facing(0,0,1.8);
+    c.restore();
+    return;
+  }
   const chainBow=t=>{const x=(t-.5)*216;return [x,26-85*(Math.abs(x)/108)**1.62,Math.atan2(-230*(t-.5),144)];};
   function links(count,points,width=3,bold=false){
     row(count,points,(x,y,a,i)=>{

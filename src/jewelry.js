@@ -17,7 +17,7 @@ export const jewelSources={
   pet:{label:'Pet battles',hint:'Win a wild challenge or a Pet Arena match.'},
   dungeon:{label:'Dungeon chests',hint:'Explore beyond the entrance and open treasure chests.'},
   bandit:{label:'Bandit spoils',hint:'Defeat a bandit and pick up the sparkling loot bundle.'},
-  christmas:{label:'Santaâ€™s gifts',hint:'Open Christmas Calendar doors in December.'}
+  christmas:{label:'Santa’s gifts',hint:'Open Christmas Calendar doors in December.'}
 };
 
 export const jewelMetals={
@@ -207,6 +207,23 @@ export const jewels=[...featured.map(id=>jewelsById[id]),...catalog.filter(jewel
 export function normalizeJewels(raw){
   if(!Array.isArray(raw)) return [];
   return [...new Set(raw.filter(id=>typeof id==='string'&&Object.hasOwn(jewelsById,id)))];
+}
+
+export function normalizeWornJewels(raw,collected){
+  const owned=new Set(normalizeJewels(collected));
+  return Object.fromEntries(Object.keys(jewelKinds).flatMap(kind=>{
+    const id=raw?.[kind];
+    return owned.has(id)&&jewelsById[id].kind===kind?[[kind,id]]:[];
+  }));
+}
+
+export function toggleWornJewel(state,id){
+  const jewel=Object.hasOwn(jewelsById,id)?jewelsById[id]:null;
+  if(!jewel||!state.jewelry.includes(id)) return false;
+  const worn=state.wornJewels??={};
+  if(worn[jewel.kind]===id) delete worn[jewel.kind];
+  else worn[jewel.kind]=id;
+  return true;
 }
 
 export function awardJewel(state,source,random=Math.random){

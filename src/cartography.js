@@ -79,7 +79,10 @@ export const localPlaces=(realm)=>realm==='valley'
 
 export function localFrame(realm,id){
   const place=regions[id];
-  if(isSoutheast(realm))return {x:0,z:0,rx:52,rz:51};
+  if(isSoutheast(realm)){
+    const {rx,rz}=geography[realm];
+    return {x:0,z:0,rx:rx+2,rz:rz+2};
+  }
   if(wards[realm])return {x:0,z:3,rx:59,rz:49};
   if(realm==='silverrun'&&id==='spirehaven') return {x:6,z:8,rx:34,rz:29};
   if(realm==='silvercoast'&&id) return id==='saltwick'?{x:-30,z:13,rx:29,rz:29}:{x:30,z:21,rx:26,rz:32};

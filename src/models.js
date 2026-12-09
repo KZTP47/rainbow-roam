@@ -139,17 +139,53 @@ export function creature(spec) {
     ribbon.castShadow=false;
     part(model,'sphere','#e9b65b',0,1.179,.610,.062,.071,.047);
     part(model,'diamond','#fff0ad',0,1.245,.613,.037,.039,.021);
+    const limbs=[];
     for(const side of [-1,1])for(const z of [-.47,.37]){
       const leg=new T.Group();model.add(leg);legs.push(leg);
       leg.position.set(side*.205,.794,z);
-      part(leg,'fine',color,0,-.28,0,.091,.337,.094);
-      part(leg,'fine','#e0b889',0,-.52,.012,.059,.208,.064);
-      part(leg,'fine',hooves,0,-.711,.038,.073,.080,.102);
+      const thigh=part(leg,'fine',color,0,0,0,.094,.24,.093);
+      const shin=part(leg,'fine','#e0b889',0,0,0,.060,.23,.065);
+      const hoof=part(leg,'fine',hooves,0,0,0,.071,.071,.094);
+      hoof.name='reindeer-hoof';
+      limbs.push({thigh,shin,hoof,front:z>0});
     }
     tail.position.set(0,1.072,-.684);
     part(tail,'soft',color,0,.007,-.072,.097,.083,.172,-.36);
     part(tail,'soft',fur,0,-.029,-.096,.075,.042,.127,-.36);
-    return finish();
+    let stride=0,weight=0,lastTime=null,strideLength=.90;
+    const stance=.65;
+    const footfalls=[0,.25,.5,.75];
+    const poseWalk=(time,moving,motion)=>{
+      const dt=motion?.dt??(lastTime===null?1/60:T.MathUtils.clamp(time-lastTime,0,.1));
+      lastTime=time;
+      const travel=motion?.distance??(moving?dt*2.35:0);
+      const speed=dt>0&&travel<1.6?travel/dt:0;
+      const desiredStride=.90+.56*T.MathUtils.smoothstep(speed,1.8,5.2);
+      strideLength=T.MathUtils.damp(strideLength,desiredStride,9,dt);
+      if(travel<1.6) stride=(stride+travel/strideLength)%1;
+      const active=speed>.055;
+      weight=T.MathUtils.damp(weight,Number(active),active?17:13,dt);
+      const bob=Math.cos(stride*Math.PI*4)*.025*weight;
+      model.position.y=bob;
+      head.rotation.z=Math.sin(time*1.65)*.032;
+      tail.rotation.y=Math.sin(time*4.4)*(.075+.11*weight);
+      for(const [i,{thigh,shin,hoof,front}] of limbs.entries()){
+        const phase=(stride+footfalls[i])%1,swing=(phase-stance)/(1-stance);
+        const step=strideLength*stance/2;
+        const travelZ=phase<stance?step-strideLength*phase:T.MathUtils.lerp(-step,step,T.MathUtils.smoothstep(swing,0,1));
+        const rise=phase<stance?0:Math.sin(Math.PI*swing)**2*.23;
+        const footY=-.723-bob+rise*weight;
+        const footZ=.033+travelZ*weight;
+        const kneeY=footY*.51;
+        const kneeZ=footZ*.46+(front?-.105:.093)+rise*weight*(front?-.24:.27);
+        reindeerBone(thigh,0,0,kneeY,kneeZ,.052);
+        reindeerBone(shin,kneeY,kneeZ,footY,footZ,.027);
+        hoof.position.set(0,footY,footZ);
+        hoof.rotation.x=(phase<stance?0:Math.sin(Math.PI*2*swing)*.24*weight);
+      }
+    };
+    poseWalk(0,false);
+    return finish({poseWalk});
   }
   if(kind==='belljelly'){
     head.position.y=.84;
@@ -492,7 +528,14 @@ export function person(colors, lead=false, variant=0, look=null) {
   return {group,model,head,legs,arms,kind:'person'};
 }
 
-export function animate(model,t,moving) {
+function reindeerBone(bone,y0,z0,y1,z1,overlap){
+  bone.position.set(0,(y0+y1)/2,(z0+z1)/2);
+  bone.rotation.x=Math.atan2(z0-z1,y0-y1);
+  bone.scale.y=Math.hypot(y1-y0,z1-z0)/2+overlap;
+}
+
+export function animate(model,t,moving,motion) {
+  if(model.poseWalk){model.poseWalk(t,moving,motion);return;}
   const pace = moving? 10 : 2.9;
   const phase=t*pace;
   model.model.position.y=((model.kind==='sprite'||model.flying)?.49+Math.sin(t*2.7)*.15:0) + (moving?Math.abs(Math.sin(phase))*.082:Math.sin(t*2.6)*.022);

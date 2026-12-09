@@ -77,7 +77,7 @@ export function tidesDistrictLayout(district){
     height:123+(routes.length-1)*106};
 }
 
-function overview(route){
+function overview(route,here){
   const [width,height]=overviewSize;
   return `<div class="tides-overview" aria-label="Southeast expansion chart">
     <canvas data-tides-overview data-tides-route="${route}" width="${width}" height="${height}"
@@ -86,7 +86,7 @@ function overview(route){
       const [x,y]=centers[id];
       return button(id==='starward'?'map-tab:world':'route-district:'+id,caption(id),coastIcons[id],
         'tides-pin'+(id===burrows?' tides-pin-deep':''),
-        `style="${tagPosition(x,y,width,height)}" aria-label="${id==='starward'?'Back to world atlas':'Open '+caption(id)+' district chart'}"`);
+        `style="${tagPosition(x,y,width,height)}" aria-label="${id==='starward'?'Back to world atlas':'Open '+caption(id)+' district chart'}" ${id===here?'aria-current="location"':''}`);
     }).join('')}
   </div>
   <div class="tides-legend"><span>Solid line <b>Trail</b></span><span class="tides-legend-dashed">Dashed line <b>Shortcut</b></span>
@@ -122,8 +122,8 @@ function districtChart(district,state,focus,route){
       ${Object.entries(points).map(([id,[x,y]])=>{
         const {name,floor}=tidesMaps[id],known=state.discoveries.includes(atlas[id]?.entry);
         const here=state.realm===id&&!floor;
-        if(floor) return `<span class="tides-node tides-depth" data-tides-node="${id}" tabindex="-1"
-          ${focus===id?'data-tides-focus':''} style="${tagPosition(x,y,width,height)}"><small>Floor ${floor}</small><strong>${escape(name)}</strong></span>`;
+        if(floor) return `<button type="button" data-action="track-map:${id}" aria-label="Track ${escape(name)}" class="tides-node tides-depth" data-tides-node="${id}" tabindex="-1"
+          ${focus===id?'data-tides-focus':''} style="${tagPosition(x,y,width,height)}"><small>Floor ${floor}</small><strong>${escape(name)}</strong></button>`;
         return button('inspect-map:'+id,name,here||known?'pin':'lock','tides-node',
           `aria-label="View map of ${escape(name)}" data-tides-node="${id}" ${focus===id?'data-tides-focus':''}
           ${here?'aria-current="location"':''} style="${tagPosition(x,y,width,height)}"`);
@@ -148,6 +148,8 @@ export function tidesSearchResults(query){
 }
 
 export function tidesAtlasPanel(state,district,focus,legs=[]){
+  const current=tidesMaps[state.realm];
+  const location=current?caption(current.district):atlas[state.realm].name;
   const route=legs.length?[legs[0].from.realm,...legs.map(({to})=>to.realm)].join(' '):'';
   return `<section class="tides-atlas">
     <div class="tides-atlas-tools">
@@ -157,7 +159,10 @@ export function tidesAtlasPanel(state,district,focus,legs=[]){
         <div class="tides-results" aria-live="polite"></div>
       </div>
     </div>
-    ${district?districtChart(district,state,focus,route):overview(route)}
+    <p class="tides-current">${icon('pin',16)} <strong>You are here</strong>
+      ${current&&current.district!=='starward'?button('route-district:'+current.district,location,'','tides-button'):escape(location)}
+      ${current&&current.district!==state.realm?' · '+escape(current.name):''}</p>
+    ${district?districtChart(district,state,focus,route):overview(route,current?.district)}
   </section>`;
 }
 

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {combatModifier,protectionActive} from './adventure-gear.js';
 import {animate,part,branch,creature} from './models.js';
 import {human,disposeHuman} from './human.js';
 import {geography} from './overworld.js';
@@ -65,6 +66,44 @@ export function hintForPoster(target){
     :' · '+target.clue;
 }
 
+export const bountyTitle='Great Bounty Hunter';
+export const bountyGrandPrize={coins:500,badges:30};
+
+export function makeBountyTitle(state,scene){
+  const sprite=new T.Sprite(new T.SpriteMaterial({depthWrite:false,toneMapped:false}));
+  sprite.visible=false;
+  sprite.center.set(.5,.2);
+  scene.add(sprite);
+  let texture=null;
+  return {sprite,update(actor){
+    sprite.visible=state.bounties.grandPrize===true&&actor.visible;
+    if(!sprite.visible) return;
+    if(!texture){
+      const canvas=document.createElement('canvas');
+      canvas.width=768;canvas.height=128;
+      const ink=canvas.getContext('2d');
+      ink.font='bold 54px Georgia';ink.textAlign='center';ink.textBaseline='middle';
+      ink.shadowColor='#ffbf4f';ink.shadowBlur=23;
+      ink.lineWidth=7;ink.strokeStyle='#56374a';
+      ink.strokeText(bountyTitle,384,64);
+      ink.fillStyle='#fff3ac';ink.fillText(bountyTitle,384,64);
+      texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
+      sprite.material.map=texture;sprite.material.needsUpdate=true;
+    }
+    const scale=actor.scale.y;
+    sprite.scale.set(3.14*scale,.52*scale,1);
+    sprite.position.copy(actor.position);
+    sprite.position.y+=([2.21,2.21,2.62,1.88,1.81,2.35][state.look.morph]??2.21)*scale;
+  },dispose(){sprite.removeFromParent();texture?.dispose();sprite.material.dispose();}};
+}
+export function grantBountyGrandPrize(state){
+  if(state.bounties.grandPrize||!BANDITS.every(({id})=>state.bounties.captured[id])) return false;
+  state.bounties.grandPrize=true;
+  state.wallet.coins+=bountyGrandPrize.coins;
+  state.wallet.badges+=bountyGrandPrize.badges;
+  return true;
+}
+
 export function normalizeBounties(raw){
   const captured=Object.fromEntries(Object.keys(raw?.captured??{}).filter(id=>isBandit(id)&&raw.captured[id]===true).map(id=>[id,true]));
   const a=raw?.abducted;
@@ -72,7 +111,7 @@ export function normalizeBounties(raw){
     typeof a.pet==='string'&&a.pet.length<100&&Number.isFinite(a.x)&&Number.isFinite(a.z)&&
     Math.abs(a.x)<=geography[a.realm].rx&&Math.abs(a.z)<=geography[a.realm].rz
     ?{pet:a.pet,bandit:a.bandit,realm:a.realm,x:a.x,z:a.z}:null;
-  return {target:isBandit(raw?.target)&&!captured[raw.target]?raw.target:null,captured,abducted,
+  return {grandPrize:raw?.grandPrize===true&&BANDITS.every(({id})=>captured[id]),target:isBandit(raw?.target)&&!captured[raw.target]?raw.target:null,captured,abducted,
     raidClock:Number.isFinite(raw?.raidClock)?Math.max(0,Math.min(150,raw.raidClock)):0};
 }
 
@@ -98,19 +137,20 @@ const actionStyle={
   attack:{wind:.115,total:.37,energy:8,reach:2.72},
   bow:{wind:.135,total:.60,energy:13,reach:24}
 };
-const makeWeapon=target=>{
+const makeWeapon=(target,upgraded=false)=>{
   const h=new T.Group();target.add(h);
   part(h,'cyl','#7e573e',0,0,0,.049,.33,.052);
-  part(h,'cube','#e1b272',0,-.24,0,.22,.048,.078);
-  part(h,'diamond','#c9d8e5',0,-.49,0,.082,.24,.039);
+  part(h,'cube',upgraded?'#ffd293':'#e1b272',0,-.24,0,.22,.048,.078);
+  part(h,'diamond',upgraded?'#a1ece3':'#c9d8e5',0,-.49,0,.082,upgraded?.32:.24,.039);
+  if(upgraded) part(h,'diamond','#fff5b0',0,-.24,.043,.049,.048,.020);
   return h;
 };
 
-function makeBow(parent){
+function makeBow(parent,upgraded=false){
   const bow=new T.Group();
   parent.add(bow);bow.position.set(0,-.59,.17);
   const points=[[0,-.35,-.03],[0,-.23,.105],[0,0,.16],[0,.23,.105],[0,.35,-.03]];
-  for(let i=1;i<points.length;i++)branch(bow,'#9b7256',points[i-1],points[i],.029);
+  for(let i=1;i<points.length;i++)branch(bow,upgraded?'#5c596f':'#9b7256',points[i-1],points[i],.029);
   branch(bow,'#e8d2b9',points[0],points[4],.009);
   return bow;
 }
@@ -137,7 +177,7 @@ export function banditModel(data){
   return actor;
 }
 
-export function createCombat({scene,container,state,realm,terrainHeight,walkable,report}){
+export function createCombat({scene,container,state,realm,terrainHeight,walkable,clearShot=walkable,report}){
   state.bounties=normalizeBounties(state.bounties);
   state.wallet??={coins:0,badges:0};
   const progress=state.bounties;
@@ -328,7 +368,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     if(shield) shield.visible=false;
   }
   function start(data,where,mode){
-    if(!where) return;
+    if(!where||!walkable(where.x,where.z)) return;
     const profile=outlawStyle[data.style];
     const actor=banditModel(data);
     actor.group.scale.setScalar(1.17);scene.add(actor.group);
@@ -382,8 +422,8 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       actorSource=actor;tool=shield=bow=null;
     }
     if(!tool){
-      tool=makeWeapon(actor.arms[0]);tool.position.set(0,-.66,.07);
-      bow=makeBow(actor.arms[1]);
+      tool=makeWeapon(actor.arms[0],combatModifier(state,'blade')>1);tool.position.set(0,-.66,.07);
+      bow=makeBow(actor.arms[1],combatModifier(state,'bow')>1);
       shield=part(actor.arms[1],'cyl','#607c98',0,-.52,.17,.25,.076,.27,Math.PI/2);
       part(shield,'diamond','#e4c68c',0,.5,0,.23,.21,.27);
     }
@@ -401,7 +441,12 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     leaveBanditLoot(state,enemy,realm,coins,bounty);
     state.wallet.badges=(state.wallet.badges??0)+badges;
     progress.raidClock=0;
+    const grandPrize=grantBountyGrandPrize(state);
     clearEnemy();relief=15;
+    if(grandPrize){
+      say(bountyTitle,'All bounties captured · +'+bountyGrandPrize.coins+' Suncoins · +'+bountyGrandPrize.badges+' Ranger badges','sparkles');
+      return;
+    }
     say(rescue?(currentFriend(state,missing.pet)?.name??'Your friend')+' is safe':bounty?'Bounty captured':'Thief chased off',
       'Pick up the sparkling spoils nearby'+(badges?' · +'+badges+' Ranger '+(badges===1?'badge':'badges'):''),rescue?'paw':'check');
   }
@@ -410,7 +455,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     const shielded=enemy.guarded&&canGuard&&enemy.stun<=0&&enemy.wind<=0;
     const amount=shielded?.35:damage;
     enemy.hp=Math.max(0,enemy.hp-amount);
-    hit={at:t,text:shielded?'Shielded':'−'+amount};
+    hit={at:t,text:shielded?'Shielded':'−'+Number(amount.toFixed(2))};
     if(shielded) flash('Bandit guarded','danger');
     else{
       if(enemy.wind>0) enemy.attackWait=Math.max(.55,enemy.attackWait);
@@ -431,7 +476,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     }
     if(guard)guard=guardHeld=false;
     currentMove=queued=null;
-    state.health=Math.max(0,state.health-damage);flash(byArrow?'Arrow hit':'Took a hit','danger');
+    state.health=Math.max(0,state.health-damage*combatModifier(state,'armor'));flash(byArrow?'Arrow hit':'Took a hit','danger');
     if(state.health<=0){
       clearEnemy();state.health=5;stamina=100;relief=24;progress.raidClock=0;
       say('You caught your breath','Your satchel is safe. You can return to the trail.','heart');
@@ -444,6 +489,14 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       dx:x/d,dz:z/d,dy:(terrainHeight(to.x,to.z)-terrainHeight(from.x,from.z))/d,
       life:player?1.25:.93};
   }
+  function lineOfSight(a,b){
+    const steps=Math.max(1,Math.ceil(distance(a,b)/.28));
+    for(let i=1;i<=steps;i++){
+      const u=i/steps;
+      if(!clearShot(a.x+(b.x-a.x)*u,a.z+(b.z-a.z)*u)) return false;
+    }
+    return true;
+  }
   function tickArrow(arrow,dt,mesh,player){
     if(!arrow){mesh.visible=false;return null;}
     const speed=player?26:19;
@@ -453,12 +506,12 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     mesh.position.set(x,arrow.y+arrow.dy*travel,z);mesh.rotation.y=Math.atan2(arrow.dx,arrow.dz);
     mesh.visible=true;
     const target=player?enemy:p;
-    if(!target||arrow.life<=0||terrainHeight(x,z)>mesh.position.y+.05){mesh.visible=false;return null;}
+    if(!target||arrow.life<=0||!lineOfSight(arrow,{x,z})||terrainHeight(x,z)>mesh.position.y+.05){mesh.visible=false;return null;}
     const along=clamp((target.x-arrow.x)*arrow.dx+(target.z-arrow.z)*arrow.dz,0,travel);
     const gap=distance({x:arrow.x+arrow.dx*along,z:arrow.z+arrow.dz*along},target);
     if(gap<.79&&Math.abs(mesh.position.y-terrainHeight(target.x,target.z)-1)<1.1){
       mesh.visible=false;
-      if(player)strike(2.1);
+      if(player)strike(2.1*combatModifier(state,'bow'));
       else loseHeart(enemy?.profile.damage??1,true);
       return null;
     }
@@ -477,12 +530,13 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   function resolveMove(move){
     const d=distance(p,enemy);
     if(move.kind==='attack'){
+      if(!lineOfSight(p,enemy)){flash('Path blocked');return;}
       if(d>actionStyle.attack.reach){flash('Step closer');return;}
       if(!lock&&Math.abs(angleDistance(move.heading,flatAngle(p,enemy)))>1.13){
         flash('Turn toward the bandit');return;
       }
       swingCount=t-lastSwing<.96?swingCount%3+1:1;lastSwing=t;
-      strike(swingCount===3?2.9:swingCount===2?2.05:1.75,swingCount!==3);
+      strike((swingCount===3?2.9:swingCount===2?2.05:1.75)*combatModifier(state,'blade'),swingCount!==3);
       return;
     }
     if(d>actionStyle.bow.reach&&lock){flash('Beyond bow range');return;}
@@ -566,6 +620,9 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   }
   function advance(dt,buddy,eligible){
     relief=Math.max(0,relief-dt);
+    if(enemy?.mode==='raid'&&protectionActive(state)){
+      clearEnemy();progress.raidClock=0;
+    }
     if(!outsideTown(p.x,p.z)){
       if(enemy) clearEnemy();
       return;
@@ -577,7 +634,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       const bountyCamp=wanted?.realm===realm?campAt(wanted):null;
       if(rescueCamp&&distance(p,rescueCamp)<25) start(lookup[missing.bandit],rescueCamp,'rescue');
       else if(bountyCamp&&distance(p,bountyCamp)<25) start(wanted,bountyCamp,'bounty');
-      else if(!missing){
+      else if(!missing&&!protectionActive(state)){
         progress.raidClock+=dt;
         const threshold=state.active?24:48;
         if(progress.raidClock>threshold&&Math.random()<dt*(progress.raidClock>threshold+37 ? .6 : .13)){
@@ -593,7 +650,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       }
     }
     if(!enemy) return;
-    if(distance(p,enemy)>41||state.transit){clearEnemy();relief=14;return;}
+    if(!walkable(enemy.x,enemy.z)||distance(p,enemy)>41||state.transit){clearEnemy();relief=14;return;}
     const e=enemy;
     e.attackWait-=dt;e.stun=Math.max(0,e.stun-dt);
     const gap=distance(p,e);
@@ -604,7 +661,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       e.wind-=dt;
       if(e.wind<=0){
         if(e.grab){
-          if(buddy&&state.active&&aimGap<=2.7&&!progress.abducted){
+          if(buddy&&state.active&&aimGap<=2.7&&!progress.abducted&&lineOfSight(e,buddy)){
             const stolen=state.active;state.active=null;
             const hideout=(e.data.realm===realm?campAt(e.data):null)??{x:e.x,z:e.z};
             progress.abducted={pet:stolen,bandit:e.data.id,realm,x:hideout.x,z:hideout.z};
@@ -615,7 +672,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
           e.grab=false;
         }else if(e.data.style==='bow'){
           enemyArrow=launchArrow(e,e.windAim,false);
-        }else if(gap<e.profile.reach&&Math.abs(angleDistance(e.heading,theta))<sweepAngle){
+        }else if(gap<e.profile.reach&&lineOfSight(e,p)&&Math.abs(angleDistance(e.heading,theta))<sweepAngle){
           loseHeart(e.profile.damage);
         }else flash('Bandit missed','opening');
         if(enemy!==e) return;
@@ -623,18 +680,18 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       }
     }else if(e.stun<=0){
       const raiding=e.mode==='raid'&&!e.data.anonymous&&buddy&&state.active&&!progress.abducted;
-      if(e.attackWait<=0&&raiding&&distance(buddy,e)<2.35){
+      if(e.attackWait<=0&&raiding&&distance(buddy,e)<2.35&&lineOfSight(e,buddy)){
         e.grab=true;windUp(e,1.29,grabWarning,buddy);
-      }else if(e.attackWait<=0&&gap<e.profile.reach-.25&&(!raiding||gap<1.95)){
+      }else if(e.attackWait<=0&&gap<e.profile.reach-.25&&lineOfSight(e,p)&&(!raiding||gap<1.95)){
         windUp(e,e.profile.windup,e.profile.label,p);
       }else{
         const chase=raiding?buddy:p;
         const delta=distance(e,chase);
-        if(delta>(raiding?1.9:e.data.style==='bow'?7.2:1.82)){
+        if(delta>(raiding?1.9:e.data.style==='bow'?7.2:1.82)||!lineOfSight(e,chase)){
           const speed=e.profile.speed*dt,c=flatAngle(e,chase);
-          for(const dir of [c,c+.64,c-.64]){
+          for(const dir of [c,c+.64,c-.64,c+1.24,c-1.24]){
             const x=e.x+Math.sin(dir)*speed,z=e.z+Math.cos(dir)*speed;
-            if(outsideTown(x,z)&&walkable(x,z)){e.x=x;e.z=z;break;}
+            if(outsideTown(x,z)&&walkable(x,z)&&walkable((x+e.x)/2,(z+e.z)/2)){e.x=x;e.z=z;break;}
           }
         }
       }

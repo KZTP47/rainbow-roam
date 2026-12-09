@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {crops,furnishings,rooms,plots,farmItems,extensions,roomDecor,canExpand,roomReady} from './homestead.js';
+import {crops,furnishings,rooms,plots,farmItems,extensions,roomDecor,canExpand,roomReady,exteriorSpots,exteriorOffset,fitsExterior} from './homestead.js';
 
 export const propertySize={width:870,height:538};
 const {width:W,height:H}=propertySize;
@@ -425,7 +425,7 @@ function gardenInspector(state,helpers,slot,record){
 
 function additions(state,helpers){
   const hasRoom=Object.keys(state.homestead.extensions??{}).length;
-  return `<details class="property-expansion"><summary>${icon('hammer',18)} Expand the homestead <span>${hasRoom} of 3 built</span></summary>
+  return `<details class="property-expansion"><summary>${icon('hammer',18)} Expand the homestead <span>${hasRoom} of ${Object.keys(extensions).length} built</span></summary>
     <div class="property-expansion-grid">${Object.entries(extensions).map(([id,room])=>{
       const built=state.homestead.extensions?.[id];
       return `<article class="property-addition" style="--addition:${room.color}">
@@ -442,19 +442,28 @@ function additions(state,helpers){
 }
 
 export function propertyMap(state,helpers,view='garden',selected=0){
-  if(!Object.hasOwn(mapConfig,view)||view!=='garden'&&!roomDecor(state.homestead,view)) view='house';
-  const garden=view==='garden',config=mapConfig[view],{spots}=config;
+  if(view!=='exterior'&&(!Object.hasOwn(mapConfig,view)||view!=='garden'&&!roomDecor(state.homestead,view))) view='house';
+  const garden=view==='garden',config=mapConfig[view],spots=view==='exterior'?exteriorSpots:config.spots;
   selected=Number.isInteger(selected)&&selected>=0&&selected<spots.length?selected:0;
-  const records=garden?state.homestead.plots.map(p=>plotRecord(p,Date.now())):roomDecor(state.homestead,view);
-  const art=mapArt(view,records,selected),room=extensions[view];
-  const tabs=[['house','Cottage','house','Furnish'],['garden','Garden','sprout','Garden'],
+  const outside=view==='exterior';
+  const records=outside?state.homestead.exterior:garden?state.homestead.plots.map(p=>plotRecord(p,Date.now())):roomDecor(state.homestead,view);
+  const art=outside?null:mapArt(view,records,selected),room=extensions[view];
+  const tabs=[['house','Cottage','house','Furnish'],['garden','Garden','sprout','Garden'],['exterior','Exterior','sun','Decorate exterior'],
     ...Object.entries(extensions).filter(([id])=>state.homestead.extensions?.[id]).map(([id,entry])=>[id,entry.name,entry.icon,entry.name])];
   return `<div class="property-workspace">
     <div class="property-tools"><div class="property-tabs" aria-label="Property area">
       ${tabs.map(([key,label,symbol,accessible])=>`<button class="property-tab" data-action="home-tab:${key}" aria-label="${accessible}" aria-pressed="${key===view}">${icon(symbol,18)}<span>${label}</span></button>`).join('')}
       </div><div class="property-views">${helpers.action('Change view','property-mode:choose','compass','','primary')}
       ${helpers.action('Back outside','close','chevron-left','','small-action property-exit')}</div></div>
-    <div class="property-layout">
+    ${outside?`<aside class="property-inspector" aria-label="Exterior decorations">
+      <div class="tab-row">${exteriorSpots.map(({name},i)=>helpers.action(name,'property-tile:'+i,'pin',
+        'aria-pressed="'+(selected===i)+'"','small-action')).join('')}</div>
+      <h3>${spots[selected].name}</h3>
+      <p>${records[selected]?'Placed '+title(records[selected]):spots[selected].mount?'Choose a wreath or welcome plaque to hang here.':'Choose an outdoor furnishing.'}</p>
+      ${records[selected]?helpers.action('Put away','homestead-remove:'+(exteriorOffset+selected),'x','','small-action'):''}
+      <div class="property-stock">${Object.keys(furnishings).filter(id=>id!==records[selected]&&state.inventory[id]>0&&fitsExterior(id,selected))
+        .map(id=>stockChoice(helpers,'Place '+title(id),'homestead-decorate:'+(exteriorOffset+selected)+'.'+id,id,state.inventory[id])).join('')}</div>
+    </aside>`:`<div class="property-layout">
       <div class="property-stage"><img class="property-landscape" src="${art}" alt="${garden?'Isometric map of the cottage garden':view==='house'?'Isometric cutaway of Clover Cottage':'Isometric cutaway of the '+config.title}">
         ${spots.map(([x,y],i)=>{
           const [left,top]=projectProperty(view,x+(garden?.61:.65),y+(garden?.49:.64),garden?18:1);
@@ -474,6 +483,6 @@ export function propertyMap(state,helpers,view='garden',selected=0){
           ${view==='workshop'?(helpers.trackItem?.('wood')??'')+(helpers.trackItem?.('petal')??''):view==='sunroom'?helpers.trackItem?.('cloverSeed')??'':''}</div>`:''}
       </aside>
     </div>
-    <p class="property-caption">${config.hint}</p>${additions(state,helpers)}
+    <p class="property-caption">${config.hint}</p>`}${additions(state,helpers)}
   </div>`;
 }

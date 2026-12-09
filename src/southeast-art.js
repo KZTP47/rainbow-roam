@@ -4,29 +4,30 @@ import {seeded} from './map-data.js';
 import {jakartaBridges,southeastRegion,southeastRoads,southeastSightsIn,southeastStructures} from './southeast.js';
 import {isRouteMap,routeMaps} from './southeast-routes.js';
 import {pathDistance} from './new-regions.js';
+import {mountSoutheastLandmark} from './southeast-landmarks.js';
 
 const {lerp,smoothstep}=T.MathUtils;
 const tan='#fce3a2', wood='#824c31', dark='#4d2e31', red='#bf3025', brassTone='#db9a2c';
 const beachColors=['#d49c55','#eabb70','#bf7340'];
+export const slopedSoutheastLandmarks=new Set(['foamlatch','windfall-barn','glass-loom','steep-hoist','canopy-lanterns']);
 export const southeastSea=.43;
 
 export function southeastTerrain(realm){
-  const {style}=southeastRegion(realm);
+  const {style,rx,rz,contour}=southeastRegion(realm);
   const roads=southeastRoads(realm);
   const foundations=southeastStructures[realm];
   const sights=southeastSightsIn(realm).map(({x,z,yaw})=>({x,z,c:Math.cos(yaw),s:Math.sin(yaw)}));
   const survey=routeMaps[realm];
   const road=(x,z)=>Math.min(...roads.map(line=>pathDistance(line,x,z)),Math.hypot(x,z)*.56);
   const shore=(x,z)=>{
-    const a=Math.atan2(z,x);
-    if(survey){
-      const {outline,seed}=survey;
-      const rx=47+(seed>>>14)%10,rz=43+(seed>>>5)%7;
-      const warp=1+.088*Math.sin(a*(3+outline%2)+seed*.001)+.036*Math.sin(a*7+seed*.00013);
-      return Math.hypot(x/rx,z/rz)/warp;
-    }
-    const rz=style==='coast'?41:52,rx=style==='coast'?52:53;
-    return Math.hypot(x/rx,z/rz)/(1+.063*Math.sin(a*3+realm.length)+.033*Math.cos(a*7));
+    const u=x/(rx*.93),v=z/(rz*.91),a=Math.atan2(v,u);
+    const phase=survey?(survey.seed%173)*.037:realm.length*.61;
+    const square=['terraces','mesa','hollow'].includes(contour);
+    const mode=contour==='inlet'?-.15*Math.max(0,Math.cos((a-phase)*2))**3:
+      contour==='spit'?.13*Math.cos(a-phase):contour==='ridge'?.10*Math.cos(2*(a-phase)):0;
+    const warp=1+mode+.055*Math.sin(a*3+phase)+.022*Math.cos(a*7-phase);
+    const distance=square?Math.pow(u**4+v**4,.25):Math.hypot(u,v);
+    return distance/warp;
   };
   const canal=(x,z)=>Math.abs(x-16.5+Math.sin(z*.068)*2.1);
   const crossing=z=>jakartaBridges.some(([,bank])=>Math.abs(bank-z)<3.15);
@@ -36,13 +37,17 @@ export function southeastTerrain(realm){
     const ridge=4.2+3.1*Math.sin((x-z)*.10)+10.8*Math.exp(-(((x+18)/24)**2+((z+30)/17)**2));
     const relief=style==='ridge'?ridge:style==='hollow'?1.5+wave:
       style==='grove'?1.4+wave:style==='coast'?.12:1.04+wave*.54;
-    let distance=road(x,z);
-    for(const [,px,pz,width,depth] of foundations){
-      distance=Math.min(distance,Math.max(Math.abs(x-px)-width/2,Math.abs(z-pz)-depth/2));
+    let distance=road(x,z),flat=Infinity;
+    for(const [kind,px,pz,width,depth] of foundations){
+      const clearance=Math.max(Math.abs(x-px)-width/2,Math.abs(z-pz)-depth/2);
+      distance=Math.min(distance,clearance);
+      if(!slopedSoutheastLandmarks.has(kind)) flat=Math.min(flat,clearance);
     }
     for(const {x:px,z:pz,c,s} of sights){
       const dx=x-px,dz=z-pz;
-      distance=Math.min(distance,Math.max(Math.abs(dx*c-dz*s)-3.30,Math.abs(dx*s+dz*c-1)-3.70));
+      const clearance=Math.max(Math.abs(dx*c-dz*s)-3.30,Math.abs(dx*s+dz*c-1)-3.70);
+      distance=Math.min(distance,clearance);
+      flat=Math.min(flat,clearance);
     }
     const trail=smoothstep(distance,2,11);
     let top=(style==='coast'?1.56:2.18)+relief*trail;
@@ -57,39 +62,81 @@ export function southeastTerrain(realm){
         Math.cos(dx*.12+Math.sin(dz*.09+phase)*1.7)*.35+.40,
         (Math.sin(dx*.075+dz*.13+phase)**4)*.79+.14
       ][survey.outline];
-      top=2.1+(relief*.45+rise*profile)*trail;
+      const feature=contour==='terraces'?Math.round(profile*4)*.25:
+        contour==='hollow'?1-Math.exp(-((dx/13)**2+(dz/16)**2)):
+        contour==='ridge'?Math.exp(-((dx/15)**2))*.78+profile*.22:
+        contour==='oval'?profile*.44:profile;
+      top=2.1+(relief*.45+rise*feature)*trail;
     }
-    const rim=survey&&!['coast','harbor'].includes(style)?.98:-1.32;
-    const island=lerp(rim,top,smoothstep(1.05-edge,0,.24));
+    const grade=smoothstep(flat,0,3.4);
+    if(realm==='sunwash'){
+      const dune=Math.exp(-(((z+23+Math.sin(x*.09)*6)/12)**2));
+      top+=dune*6.4*trail;
+    }else if(realm==='coralsteps'){
+      const scallops=Math.sin((x-z)*.24)**2;
+      top+=(scallops*3.1+.4)*trail;
+    }else if(realm==='tideglass'){
+      top-=1.52*trail*Math.exp(-(((z-12)/12)**2))*(.4+.6*Math.sin(x*.14)**2);
+    }else if(realm==='sunseedisle'){
+      const orchard=Math.max(0,Math.floor((z+34+Math.sin(x*.1)*5)*.084))*.37;
+      top+=Math.min(3.2,orchard)*trail;
+    }else if(realm==='fairycity'){
+      const canopyX=Math.abs(x-31),canopyZ=Math.abs(z+14);
+      const banks=1-smoothstep(Math.hypot((canopyX-11)*.85,canopyZ*.84),1.2,11.4);
+      top+=6.5*banks*grade;
+      if(bridge&&canopyX<7.25&&canopyZ<.78)top=Math.max(top,8.48+canopyX*.045);
+    }else if(realm==='trail-windfall-shed'){
+      const inside=(1-smoothstep(Math.abs(x),4.8,5.45))*(1-smoothstep(Math.abs(z+14),4.50,5.25));
+      top+=2.6*(1-smoothstep(z,-18.1,-13.1))*inside;
+    }else if(realm==='trail-foamlatch-tower'){
+      const summit=Math.hypot(x*.84,z+13);
+      top+=9.3*(1-smoothstep(summit,3,21))*grade;
+    }else if(realm==='trail-the-glass-loom'){
+      const banks=smoothstep(Math.abs(x),2.6,14)*(1-smoothstep(Math.abs(z+20),14,23));
+      top+=banks*4.4*grade;
+    }else if(realm==='trail-the-steep-hoist'){
+      const ravine=1-smoothstep(Math.abs(x-12+Math.cos(z*.13)*2),1.8,5.4);
+      const platform=smoothstep(-z,8,31)*(1-smoothstep(Math.abs(x+7),9,22));
+      top+=platform*8.6*grade;
+      top-=ravine*5.2*smoothstep(distance,2.4,6);
+    }
+    const island=lerp(-1.32,top,Math.max(1-grade,smoothstep(1.05-edge,0,.24)));
+    const shoreWalk=road(x,z)<1.9&&edge<1.13?Math.max(island,1.08):island;
+    if(realm==='pearlyharbor'){
+      const cove=1-smoothstep(Math.hypot((x-46)/25,(z+15)/21),.65,1.04);
+      return lerp(shoreWalk,-1.27,cove*smoothstep(distance,2.4,7.8));
+    }
     if(survey&&style==='canal'){
       const cut=1-smoothstep(Math.abs(x-survey.side*(18+Math.sin(z*.09)*2.1)),1.9,4.2);
-      return lerp(island,-.75,cut*smoothstep(distance,1.8,5.6));
+      return lerp(shoreWalk,-.75,cut*smoothstep(distance,1.8,5.6));
     }
-    if(style!=='canal') return island;
+    if(style!=='canal') return shoreWalk;
     const channel=canal(x,z);
     if(bridge&&crossing(z)&&channel<3.65&&edge<.88) return 2.19;
-    return Math.min(island,lerp(-.72,island,smoothstep(channel,2.1,4.2)));
+    return Math.min(shoreWalk,lerp(-.72,shoreWalk,smoothstep(channel,2.1,4.2)));
   };
   const beach=(x,z)=>Math.max(style==='coast'?.30:0,smoothstep(shore(x,z),.71,.96));
-  const walkable=(x,z)=>Math.abs(x)<58&&Math.abs(z)<58&&height(x,z)>southeastSea+.14;
-  return {height,road,beach,walkable,routeMap:Boolean(survey)};
+  const walkable=(x,z)=>Math.abs(x)<rx-1&&Math.abs(z)<rz-1&&height(x,z)>southeastSea+.14;
+  return {height,road,beach,walkable,routeMap:Boolean(survey),rx,rz};
 }
 
 function districtRim(group,spec,land){
-  const {style,palette,seed}=spec;
+  const {style,palette,seed,rx,rz,contour}=spec;
   const coast=style==='coast'||style==='harbor',ridge=style==='ridge';
-  const relief={coast:12,harbor:8,island:12,garden:14,grove:19,ridge:36,canal:5,hollow:17}[style];
+  const relief={coast:12,harbor:8,island:12,garden:14,grove:19,ridge:36,canal:5,hollow:17}[style]*
+    ({spit:.52,terraces:1.04,hollow:1.13,ridge:1.35,inlet:.70,mesa:1.22,oval:.64}[contour]??1);
   const heading=(seed%24)*Math.PI/12;
   const faces=[],positions=[],shades=[];
   const cols=114,rows=7;
   for(let row=0;row<=rows;row++)for(let col=0;col<cols;col++){
     const a=col/cols*Math.PI*2;
     const ax=Math.sin(a),az=Math.cos(a);
-    const d=59/Math.max(Math.abs(ax),Math.abs(az))+row*12;
+    const boundary=1/Math.max(Math.abs(ax)/rx,Math.abs(az)/rz);
+    const d=boundary+row*Math.max(rx,rz)*.19;
     const open=coast?smoothstep(Math.cos(a-heading),-.42,.59):1;
     const hills=.26+.43*Math.abs(Math.sin(a*6+seed*.0001))+.29*Math.sin(a*11);
     const hero=Math.sin(row/rows*Math.PI)**1.17;
-    const base=land.height(ax*59/Math.max(Math.abs(ax),Math.abs(az)),az*59/Math.max(Math.abs(ax),Math.abs(az)));
+    const base=land.height(ax*boundary,az*boundary);
     const height=hero*hills*relief;
     const y=row===0?base:lerp(-1.8,Math.max(1.1,base)+(ridge?Math.round(height/2.3)*2.3:height),open);
     positions.push(ax*d,y,az*d);
@@ -109,7 +156,7 @@ function districtRim(group,spec,land){
   group.add(new T.Mesh(geo,tone));
 }
 
-function districtSkyline(group,{style,palette,seed}){
+function districtSkyline(group,{style,palette,seed,rx=59,rz=59}){
   if(!['canal','grove','hollow','garden','island','harbor'].includes(style))return;
   const rand=seeded(seed),[ground,light,shade,trim]=palette;
   const skyline=new T.Group();
@@ -119,7 +166,7 @@ function districtSkyline(group,{style,palette,seed}){
   for(let i=0;i<30;i++){
     const angle=(i+rand()*.45)*Math.PI*2/30;
     const x=Math.sin(angle),z=Math.cos(angle);
-    const distance=(style==='harbor'?76:64)/Math.max(Math.abs(x),Math.abs(z))+rand()*15;
+    const distance=1/Math.max(Math.abs(x)/rx,Math.abs(z)/rz)+(style==='harbor'?17:5)+rand()*15;
     const y=2+rand()*2;
     const root=frame(skyline,x*distance,y,z*distance,angle);
     if(style==='canal'){
@@ -410,16 +457,22 @@ function landmark(root,kind,color,light,trim){
   }
 }
 
-export function populateSoutheast(group,realm,land,blockers,clearScenery){
-  const {style,palette}=southeastRegion(realm);
+export function populateSoutheast(group,realm,land,blockers,clearScenery,scene=group){
+  const {style,palette,rx,rz}=southeastRegion(realm);
   const route=isRouteMap(realm);
   const [color,light,shade,trim]=palette;
+  const updates=[];
   if(route){
     districtRim(group,routeMaps[realm],land);
     districtSkyline(group,routeMaps[realm]);
   }
-  if(realm==='jakartacity')districtSkyline(group,{style,palette,seed:98133});
+  if(realm==='jakartacity')districtSkyline(group,{style,palette,rx,rz,seed:98133});
   for(const [kind,x,z,w,d] of southeastStructures[realm]){
+    const mounted=mountSoutheastLandmark(kind,group,scene,x,z,land,blockers);
+    if(mounted){
+      updates.push(mounted);
+      continue;
+    }
     landmark(frame(group,x,land.height(x,z),z),kind,color,light,trim);
     if(kind==='pagoda'||kind==='awning'){
       const market=kind==='awning';
@@ -441,7 +494,7 @@ export function populateSoutheast(group,realm,land,blockers,clearScenery){
         blockers.push([x,z+side*2.95,4.0,.22]);
       }
     }
-    for(let z=-34;z<=34;z+=2.8){
+    for(let z=-64;z<=64;z+=2.8){
       if(jakartaBridges.some(([,bridgeZ])=>Math.abs(bridgeZ-z)<4.4))continue;
       const x=16.5-Math.sin(z*.068)*2.1;
       for(const side of [-1,1]){
@@ -450,32 +503,65 @@ export function populateSoutheast(group,realm,land,blockers,clearScenery){
         if(Math.round(z)%3===0)lantern(group,bank+side*.18,y+.48,z,.34,'#f9b887');
       }
     }
-    for(const z of [-10,10])boat(frame(group,16.5-Math.sin(z*.068)*2.1,southeastSea,z,.06),false);
-  }else if(style==='harbor'){
-    for(const [x,z,yaw] of [[49,22,.80],[-50,24,-.43],[49,-25,1.25]])
+    for(const z of [-42,-30,-10,10,31,43])boat(frame(group,16.5-Math.sin(z*.068)*2.1,southeastSea,z,.06),false);
+  }
+  if(realm==='jakartacity'||realm==='trail-spice-boat-corner'){
+    const city=realm==='jakartacity',survey=routeMaps[realm];
+    const canalX=z=>city?16.5-Math.sin(z*.068)*2.1:survey.side*(18+Math.sin(z*.09)*2.1);
+    const courier=frame(scene,0,southeastSea,0);
+    boat(courier,false);
+    courier.scale.setScalar(1.34);
+    part(courier,'cube','#cc794b',-.21,.47,.77,.32,.28,.40);
+    part(courier,'cube','#e3b764',.19,.47,.69,.34,.28,.42);
+    const floats=city?[-11,13].map((z,i)=>{
+      const float=frame(scene,canalX(z)+(i?1.52:-1.52),southeastSea,z);
+      boat(float,false);
+      part(float,'cube',i?'#62c6ab':'#e6855a',0,1.04,0,1.26,.08,1.24);
+      return float;
+    }):[];
+    const departureStage=city?3:2;
+    const startingZ=city?14:4,endingZ=city?58:Math.min(35,rz-4);
+    let began=null;
+    updates.push((time,step,clock)=>{
+      if(step>=departureStage&&began===null)began=time;
+      const trip=began===null?0:Math.min(1,(time-began)/17);
+      const z=lerp(startingZ,endingZ,trip);
+      courier.position.set(canalX(z),southeastSea+.035*Math.sin(time*1.6),z);
+      courier.rotation.y=Math.atan2(canalX(z+1)-canalX(z),1);
+      courier.visible=trip<1;
+      floats.forEach((float,i)=>{
+        float.visible=clock>=5.6&&clock<12.5;
+        float.position.y=southeastSea+Math.sin(time+i)*.032;
+      });
+    });
+  }
+  if(style==='harbor'){
+    for(const [x,z,yaw] of [[46,-13,.09],[-95,24,-.43],[52,-19,1.25],[42,-4,.64]])
       boat(frame(group,x,southeastSea,z,yaw),true);
   }
 
-  if(route)return;
-  const rand=seeded([...realm].reduce((seed,letter)=>Math.imul(seed,31)+letter.charCodeAt(0),437));
-  const occupied=[];
-  for(let i=0;i<121;i++){
-    const a=rand()*Math.PI*2,r=14+rand()*36,x=Math.cos(a)*r,z=Math.sin(a)*r;
-    const nearTrail=land.road(x,z)<4.4;
-    if(!land.walkable(x,z)||nearTrail||r<19||!clearScenery(x,z,3.2)||
-      occupied.some(([px,pz])=>Math.hypot(x-px,z-pz)<4.7)) continue;
-    const root=frame(group,x,land.height(x,z),z,a);
-    const stone=style==='ridge'||i%4===0;
-    if(stone){
-      const s=.45+rand()*(style==='ridge'?2.23:1.06);
-      part(root,'low',i%2?shade:beachColors[i%3],0,s*.43,0,s,s*.62,s*.83,0,rand());
-      blockers.push([x,z,s*.82]);
-    }else{
-      root.scale.setScalar(.60+rand()*.32);
-      if(style==='garden') cap(root,1.55,i%2?trim:'#e2a565',light);
-      else tree(root,style,i%2?1:-1);
-      blockers.push([x,z,style==='garden'?.63:.53]);
+  if(!route){
+    const rand=seeded([...realm].reduce((seed,letter)=>Math.imul(seed,31)+letter.charCodeAt(0),437));
+    const occupied=[];
+    for(let i=0;i<Math.round(110+rx*rz/142);i++){
+      const a=rand()*Math.PI*2,r=.19+rand()*.61,x=Math.cos(a)*r*rx,z=Math.sin(a)*r*rz;
+      const nearTrail=land.road(x,z)<4.4;
+      if(!land.walkable(x,z)||nearTrail||Math.hypot(x,z)<19||!clearScenery(x,z,3.2)||
+        occupied.some(([px,pz])=>Math.hypot(x-px,z-pz)<4.7)) continue;
+      const root=frame(group,x,land.height(x,z),z,a);
+      const stone=style==='ridge'||i%4===0;
+      if(stone){
+        const s=.45+rand()*(style==='ridge'?2.23:1.06);
+        part(root,'low',i%2?shade:beachColors[i%3],0,s*.43,0,s,s*.62,s*.83,0,rand());
+        blockers.push([x,z,s*.82]);
+      }else{
+        root.scale.setScalar(.60+rand()*.32);
+        if(style==='garden') cap(root,1.55,i%2?trim:'#e2a565',light);
+        else tree(root,style,i%2?1:-1);
+        blockers.push([x,z,style==='garden'?.63:.53]);
+      }
+      occupied.push([x,z]);
     }
-    occupied.push([x,z]);
   }
+  return updates.length?(time,state)=>updates.forEach(update=>update(time,state.southeastLife?.activities[realm]??0,state.time)):null;
 }

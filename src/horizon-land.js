@@ -206,14 +206,17 @@ function finial(g,x,y,z,s,body,trim){
 function coloredGround(scene,realm,land,places){
   const [primary,light,shade,accent]=atlas[realm].colors.map(c=>new T.Color(c));
   const route=routeMaps[realm];
+  const district=southeastRegion(realm);
   const trailColors=route?routeGroundTone(route).map(c=>new T.Color(c)):null;
   const color=new T.Color(),ground=[];
   const pavers=new T.Color(southeastRegion(realm)?.style==='canal'?'#7898c9':'#d5c1ad'),riverbank=new T.Color('#bcb99d');
+  const barnUnderlay=realm==='trail-windfall-shed'?new T.Color('#94603c'):null;
   const localColor=new Map(land.places.map(p=>[p,new T.Color(p.color)]));
   const ownPath=newRegions[realm]?regionalPath(newRegions[realm]):null;
   const streets=wards[realm]?[...wardRoads,...southeastRoads(realm)]:null;
   for(const place of realm==='sky'?places:[null]){
-    const geo=place?null:new T.PlaneGeometry(118,118,130,130);
+    const geo=place?null:new T.PlaneGeometry(district?district.rx*2:118,district?district.rz*2:118,
+      district?Math.ceil(district.rx*2.15):130,district?Math.ceil(district.rz*2.15):130);
     if(place) {
       const positions=[],indices=[];
       const count=60,rings=20;
@@ -286,6 +289,10 @@ function coloredGround(scene,realm,land,places){
         }
       }
       color.lerp(shade,Math.max(0,.087*(speck-.30)));
+      if(barnUnderlay){
+        const edge=Math.max(Math.abs(x)-4.96,Math.abs(z+14)-4.41);
+        color.lerp(barnUnderlay,1-T.MathUtils.smoothstep(edge,-.42,.26));
+      }
       color.toArray(colors,i*3);
       uv[i*2]=x*.26;uv[i*2+1]=z*.26;
     }
@@ -901,7 +908,8 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
   const townRooms=(newRegions[realm]||wards[realm]||realm==='holly')&&!preview
     ?populateWalkInRooms(group,scene,land.height,blockers,regionalRoomsFor(realm)):null;
   const animateFrontier=populateTownLandscape(group,scene,realm,land.height,rand,blockers,waterMaterial,clearScenery);
-  if(southeastStyle)populateSoutheast(group,realm,land,blockers,clearScenery);
+  const updateSoutheast=southeastStyle?populateSoutheast(group,realm,land,blockers,clearScenery,scene):null;
+  updateSoutheast?.(0,state);
   const routeArt=routeMaps[realm]?mountRouteArt(scene,realm,land,blockers,clearScenery):null;
   const cityLights=southeastStyle==='canal'&&!preview?mountJakartaNeon(scene,realm,land):null;
   const updateSights=southeastStyle&&!preview?mountSoutheastSights(group,scene,realm,land):null;
@@ -1031,6 +1039,7 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
 
   if(preview) return { update(t){
     updateNewRegion?.(t);
+    updateSoutheast?.(t,state);
     routeArt?.update(t);
     for(const [i,water] of waterfalls.entries()) water.scale.x=1+Math.sin(t*2.15+i)*.13;
   }};
@@ -1062,6 +1071,7 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
       updateSchool?.(t,state);
       updateCampus?.(t);
       updateSights?.(t,player);
+      updateSoutheast?.(t,state);
       routeArt?.update(t);
       cityLights?.(t);
       town?.update(state.time);animateFrontier(t);

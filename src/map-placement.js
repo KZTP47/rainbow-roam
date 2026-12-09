@@ -3,7 +3,7 @@ import {rooms,roomPoint} from './spirehaven-rooms.js';
 import {silverrunWalls} from './silverrun.js';
 import {geography} from './overworld.js';
 import {wards} from './city-wards.js';
-import {home,homesteadLayout} from './homestead.js';
+import {home,exteriorSpots,gardenOffsetX,homesteadLayout,porchRoofBounds} from './homestead.js';
 import {aeriePortalsIn} from './aerie-portals.js';
 import {realmRegions} from './horizons.js';
 import {dungeonEntrances} from './dungeons.js';
@@ -62,7 +62,7 @@ export function buildingFootprints(realm){
   }
   if(realm==='valley'){
     for(const [x,z,yaw,,,size] of valleyHouses)buildings.push(footprint({x,z,yaw,width:6.05*size,depth:5.72*size}));
-    buildings.push(footprint({...home,width:7.7,depth:5.7}));
+    buildings.push(footprint({...home,width:6.78,depth:5.15}));
     for(const room of Object.values(homesteadLayout))buildings.push(footprint({
       x:home.x+room.x,z:home.z+room.z,width:room.halfWidth*2+.45,depth:room.halfDepth*2+.45
     }));
@@ -173,12 +173,21 @@ export function mapPlacements(realm){
       solid:footprint({...sight,width:5.54,depth:4.22}),
       sightline:footprint({x:lookX,z:lookZ,width:4.4,depth:10.5,yaw})};
   });
-  const surfaces=[...buildings,...portals.map(portal=>portal.area),...trails.map(trail=>trail.area),...sights.map(entry=>entry.area)];
+  const cottageGround=realm==='valley'?[
+    footprint({x:19.5+gardenOffsetX,z:22.95,width:5.05,depth:8.20}),
+    footprint({x:home.x,z:home.z+4.0,width:1.55,depth:4.20}),
+    footprint({x:home.x,z:home.z+(porchRoofBounds.z0+porchRoofBounds.z1)/2,
+      width:porchRoofBounds.x1-porchRoofBounds.x0,depth:porchRoofBounds.z1-porchRoofBounds.z0}),
+    footprint({x:home.sign[0],z:home.sign[1],width:1.3,depth:1.1}),
+    ...exteriorSpots.filter(spot=>!spot.mount).map(({x,z})=>footprint({x:home.x+x,z:home.z+z,width:1.65,depth:1.65}))
+  ]:[];
+  const surfaces=[...buildings,...cottageGround,...portals.map(portal=>portal.area),...trails.map(trail=>trail.area),...sights.map(entry=>entry.area)];
   const paved=Object.values(townsByPlace).filter(town=>town.realm===realm).flatMap(townPavement)
     .map(([x,z,width,depth])=>footprint({x,z,width,depth}));
   const scenery=[...surfaces,...paved,...sights.map(entry=>entry.sightline)];
   return {
     portals,trails,sights,
+    clearBuildings:(x,z,margin=0)=>!buildings.some(area=>containsFootprint(area,x,z,margin)),
     clearSights:(x,z)=>sights.every(({solid})=>!containsFootprint(solid,x,z)),
     clearScenery:(x,z,margin=.30)=>!scenery.some(area=>containsFootprint(area,x,z,margin)),
     clearPortal:(x,z,margin=0)=>!portals.some(({area})=>containsFootprint(area,x,z,margin)),

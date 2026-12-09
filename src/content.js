@@ -30,6 +30,7 @@ export const items = {
   tideCompass:['Saltglass Tide Compass','compass'],
   wood: ['Wood', 'trees'], stone: ['River stone', 'mountain'], petal: ['Bloom petal', 'flower-2'],
   berry: ['Sunberry', 'cherry'], crystal: ['Starglass', 'gem'], treat: ['Meadow biscuit', 'cookie'],
+  softcapBiscuit:['Softcap biscuit','cookie'],
   charm: ['Rainbow charm', 'sparkles'], plank: ['Timber block', 'box'], brick: ['Stone block', 'brick-wall'],
   fence: ['Garden fence', 'fence'], lantern: ['Bloom lantern', 'lamp'], planter: ['Flower box', 'sprout'],
   roof: ['Rose roof', 'house'], stool: ['Wooden bench', 'armchair'],
@@ -40,6 +41,7 @@ export const items = {
 
 export const recipes = {
   treat: { cost: { berry: 2, petal: 1 }, count: 3 },
+  softcapBiscuit:{cost:{berry:1,petal:2},count:3,unlock:'softcap'},
   charm: { cost: { crystal: 2, petal: 2 }, count: 2 },
   plank: { cost: { wood: 2 }, count: 4, build: true },
   brick: { cost: { stone: 2 }, count: 4, build: true },
@@ -95,7 +97,7 @@ export const villagers = [
   { id:'luma', name:'Luma', role:'Pond naturalist', x:14, z:-7, colors:['#e0ad8b','#69afc3','#416179'], quest:'A ripple in the reeds', find:'Befriend Ripplefin at Mirrormere', goal:{ bond:'ripple' }, reward:{ stone:5, crystal:1 }, intro:'Every afternoon Ripplefin leaves one round pebble by my boots. I’ve never seen where it finds them. Try offering a sunberry when it comes to the bank.', done:'So that’s where the smooth pebbles are! If it brings you one, put it someplace you can see it first thing in the morning.', after:'I’m making a sketchbook of all the pebbles. Today’s is shaped exactly like a potato.' },
   { id:'tansy', name:'Tansy', role:'Herbalist', x:-25, z:-11, colors:['#aa6b4b','#d6a94f','#4c3742'], quest:'Biscuits for the woods', find:'Craft meadow biscuits at least once', goal:{ craft:'treat' }, reward:{ petal:5, berry:4 }, intro:'My gran made biscuits on the windowsill because the kitchen was too hot. The foxes came for the smell. Try her recipe. Two sunberries and a bloom petal will make a batch.', done:'You got the smell exactly right. I might have to open the windows and see who comes by.', after:'Mossmallow will pretend it doesn’t want one. Wait a moment. It always does.' },
   { id:'sol', name:'Sol', role:'Orchard keeper', x:-8, z:31, colors:['#c58a63','#ca825b','#573957'], quest:'Breakfast at sunrise', find:'Befriend Dawnwhirl in Sunseed Fields', goal:{ bond:'dawn' }, reward:{ wood:8, treat:4 }, intro:'Dawnwhirl used to meet my dad at the orchard gate. I still set out a biscuit there. If you make friends with it, tell me how the little thing is doing.', done:'You saw it do that funny sideways hop? Dad said it only did that when it was happy. I’m glad it’s still got it in it.', after:'I’m planting another row of sunberries. There’s no such thing as too many breakfast guests.' },
-  { id:'orion', name:'Orion', role:'Stargazer', x:31, z:-42, colors:['#dbac8d','#677db4','#e4cfad'], quest:'Where the rainbow lands', find:'Befriend Nebulamane on Starglass Ridge', goal:{ bond:'nebula' }, reward:{ crystal:6, charm:2 }, intro:'I came here thinking I could measure the end of a rainbow. All I found was a set of little hoofprints. Bring two rainbow charms if you go looking. Nebulamane likes the way starglass sings.', done:'I’ve spent years looking through a telescope for that little face. Here it is, happy to come say hello at ground level.', after:'I packed away the telescope for the afternoon. We can watch the sky with our own eyes for once.' },
+  { id:'orion', name:'Orion', role:'Stargazer', x:31, z:-42, colors:['#dbac8d','#677db4','#e4cfad'], quest:'Where the rainbow lands', find:'Befriend Nebulamane on Starglass Ridge', goal:{ bond:'nebula' }, reward:{ crystal:6, charm:2 }, intro:'I came here thinking I could measure the end of a rainbow. All I found was a set of little hoofprints. Befriend Thimblewing first, then bring four rainbow charms if you go looking. Nebulamane likes the way starglass sings.', done:'I’ve spent years looking through a telescope for that little face. Here it is, happy to come say hello at ground level.', after:'I packed away the telescope for the afternoon. We can watch the sky with our own eyes for once.' },
   ...newVillagers,
   ...horizonVillagers,
   ...epicVillagers
@@ -137,11 +139,18 @@ export const resourceSpots = [
 export function newGame() {
   return {
     version:1, realm:homeland, transit:null, stamp:{}, care:{}, magic:{house:null,known:[],mastered:{}}, look:{...defaultLook}, player:{...START}, inventory:{ treat:1, wood:4, berry:2 }, bonds:{},
-    companions:[], petCurve:petCurveVersion, petXP:{}, styleSpoils:{}, riding:null, stories:{}, evolutions:{}, petClub:newPetClub(), jewelry:[], christmas:{}, active:null, quests:{poppy:'active'}, crafted:{}, placed:{}, blocks:[],
+    companions:[], petCurve:petCurveVersion, petXP:{}, styleSpoils:{}, riding:null, rideHotbar:false, stories:{}, evolutions:{}, friendAppearances:{}, petClub:newPetClub(), combatGear:{}, protectionOn:false, jewelry:[], wornJewels:{}, christmas:{}, active:null, quests:{poppy:'active'}, crafted:{}, placed:{}, blocks:[],
     wallet:{coins:30,badges:0},homestead:newHomestead(),loot:[],townLife:newTownLife(),bounties:{target:null,captured:{},abducted:null,raidClock:0},
     spirehaven:{dials:{},aligned:false},roomActivities:{},trails:{},dungeons:newDungeons(),health:5,
-    discoveries:['village'], harvested:{}, epics:{}, selected:'plank', trackingItem:null, trackingQuest:null, trackingFriend:null, sound:true, time:8
+    southeastLife:{activities:{},games:{}},
+    discoveries:['village'], harvested:{}, epics:{}, selected:'plank', trackingMap:null, trackingItem:null, trackingQuest:null, trackingFriend:null, sound:true, time:8
   };
+}
+
+export function recipeAvailable(state,recipe){
+  if(recipe.unlock!=='softcap')return true;
+  const progress=state.southeastLife?.activities;
+  return (progress?.mushytown??0)>=2||(progress?.['trail-warm-cap-steps']??0)>=2;
 }
 
 export function canAfford(inventory, cost) {

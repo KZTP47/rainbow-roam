@@ -30,7 +30,7 @@ export function jewelDialog(closeAttribute){
     </header><div class="jewel-box"></div></section>`;
 }
 
-export function createJewelBox(state){
+export function createJewelBox(state,onWear){
   let selected=null,kind='all',foundOnly=false,page=0;
 
   function mount(host){
@@ -43,6 +43,7 @@ export function createJewelBox(state){
       const jewel=visible.find(piece=>piece.id===selected)??visible[0];
       selected=jewel?.id??null;
       const isOwned=jewel&&own.has(jewel.id);
+      const worn=isOwned&&state.wornJewels?.[jewel.kind]===jewel.id;
       const details=jewel?`<div class="jewel-stage" style="--gem-tint:${stoneTint(jewel)}">
         <div class="jewel-orbit" aria-hidden="true"></div>${jewelCanvas(jewel.id,600)}${particles(19)}
       </div>
@@ -50,6 +51,7 @@ export function createJewelBox(state){
         <span class="jewel-kind">${icon(isOwned?'check':'sparkle',14)} ${kindNames[jewel.kind]} · ${isOwned?'Collected':'Catalog preview'}</span>
         <h3>${jewel.name}</h3>
         <p>${jewelMetals[jewel.metal][0]}${jewel.stone==='gold'?'':' · '+jewelStones[jewel.stone][0]}</p>
+        ${isOwned?`<button type="button" class="jewel-wear" data-jewel-wear="${jewel.id}" aria-pressed="${worn}">${icon(worn?'check':'gem',15)} ${worn?'Remove jewelry':'Wear jewelry'}</button>`:''}
         <p class="jewel-reference">${jewel.url?`Inspired by <a href="${jewel.url}" target="_blank" rel="noopener noreferrer">${jewel.reference}</a>`:'From Santa’s Christmas Calendar'}</p>
       </div>`:`<div class="jewel-empty">${icon('sparkles',33)}<h3>No pieces collected here yet</h3><p>Win a pet battle, search a dungeon, or collect bandit spoils to find your first piece.</p></div>`;
 
@@ -70,7 +72,7 @@ export function createJewelBox(state){
           <div class="jewel-grid">${visible.map(piece=>{
             const owned=own.has(piece.id);
             return `<button type="button" data-jewel-select="${piece.id}" aria-pressed="${piece.id===selected}"
-              aria-label="${piece.name}, ${owned?'collected':'uncollected'}" class="jewel-tile" style="--gem-tint:${stoneTint(piece)}">
+              aria-label="${piece.name}, ${owned?'collected':'uncollected'}${state.wornJewels?.[piece.kind]===piece.id?', worn':''}" class="jewel-tile" style="--gem-tint:${stoneTint(piece)}">
               <span class="jewel-card-status ${owned?'is-collected':''}">${icon(owned?'check':'lock',11)}</span>
               ${jewelCanvas(piece.id,240)}<strong>${piece.name}</strong>
             </button>`;
@@ -99,16 +101,17 @@ export function createJewelBox(state){
     host.onclick=event=>{
       const button=event.target.closest('button');
       if(!button||!host.contains(button)) return;
-      const {jewelKind,jewelSelect,jewelPage}=button.dataset;
+      const {jewelKind,jewelSelect,jewelPage,jewelWear}=button.dataset;
       const owns=button.hasAttribute('data-jewel-owned');
-      if(jewelKind){chooseKind(jewelKind);}
+      if(jewelWear){onWear(jewelWear);}
+      else if(jewelKind){chooseKind(jewelKind);}
       else if(jewelSelect){
         selected=jewelSelect;
       }else if(jewelPage){page+=Number(jewelPage);selected=null;}
       else if(owns){foundOnly=!foundOnly;selected=null;page=0;}
       else return;
       render();
-      const selector=jewelKind?`[data-jewel-kind="${jewelKind}"]`:jewelSelect?`[data-jewel-select="${jewelSelect}"]`:
+      const selector=jewelWear?'[data-jewel-wear]':jewelKind?`[data-jewel-kind="${jewelKind}"]`:jewelSelect?`[data-jewel-select="${jewelSelect}"]`:
         jewelPage?`[data-jewel-page="${jewelPage}"]:not(:disabled)`:'[data-jewel-owned]';
       (host.querySelector(selector)??host.querySelector('[data-jewel-page]:not(:disabled)'))?.focus({preventScroll:true});
     };

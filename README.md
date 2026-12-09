@@ -18,13 +18,17 @@ Open **Settings → DualSense controller controls** for flight, combat, and buil
 
 Open **Journal → Story trails** to find ten adventures for each atlas destination. Look for clues that appear as you follow a trail, talk to its witnesses, solve local puzzles, and explore underground.
 
-Befriend a pony or unicorn, then choose **Ride** in Friends. Use **R** or **Dismount** to step down. Pet victories grant XP up to level 100. The two evolutions require levels 25 and 70 plus the listed friendship and offering. The Pet Arena has advanced brackets at levels 25, 50 and 75. Shop, finish stories, or win battles to unlock clothes, pins and premium skins in **Wardrobe → Collection**.
+Befriend Rudolf or a unicorn, then choose **Ride** in Friends. Choose **Add Ride to hotbar** to mount or dismount your active companion with **5**, **D-pad Right**, or the hotbar button. Pet victories grant XP up to level 100. The two evolutions require levels 25 and 70 plus the listed friendship and offering. Use **Evolution line** to display any unlocked form. The Pet Arena has advanced brackets at levels 25, 50 and 75. Shop, finish stories, or win battles to unlock clothes, pins and premium skins in **Wardrobe → Collection**.
 
 Open **Wardrobe → Premium** to inspect front and back garment illustrations, try on fitted clothes, and find comparable real-world styles on retailers’ sites. Earn them through milestones in ten parts of the game, including exploration, crafting, dungeon runs, and pet training.
 
 Open **Map → Region progress** to see how many quests and pets you have completed in each expedition and atlas destination. The World atlas unlocks fast travel after you visit a place. On the Aerie chart, expand **Aerie portal locations** to find paired ground portals to all ten islands.
 
 Craft or buy a **Trail bed** to rest until morning outdoors or in Clover Cottage. Press **5** underground or tap the **Glowglass flare** slot to illuminate nearby passages. Visit **Hollybell Country** in the Voyage atlas for Santa’s Workshop year-round. Walk into the toyworks, bakery, post office and stables for local activities, and look for red-nosed Rudolf outside. The last chambers of Firewatch Crater and Starfoam Caves have their own bosses and hoards.
+
+## Tides of SunLeaf
+
+Look for a chess-piece marker over game hosts and an amber marker over the next local activity. All 288 surface maps and 12 Lantern Burrows floors have both. Hosts play chess, tic-tac-toe, checkers, Nine Men’s Morris, Congklak, Gaple Dominoes, Dots and Boxes, or Lantern Courier. Read the windsocks before flying through the Sunwash hoops, or help with breakfast in Mushy Town to learn the Softcap biscuit recipe.
 
 ## Santa’s Christmas Calendar
 

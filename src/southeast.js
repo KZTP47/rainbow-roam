@@ -1,5 +1,5 @@
 import {sightApproach,southeastSights} from './southeast-discoveries.js';
-import {isRouteMap,routeLinks,routeMaps,routeRoad,routeStructures} from './southeast-routes.js';
+import {isRouteMap,routeLinks,routeMaps,routeRoad,routeStructures,southeastLandmarkPlots} from './southeast-routes.js';
 
 // The Tideglass coast has a single landward entrance. Every trail has two surveyed ends.
 const entries=[
@@ -35,8 +35,15 @@ const entries=[
     [['rootgate','Rootgate Clearing',0,0],['amberroot','Amberroot Path',-21,18],['silenthollow','Silentbell Hollow',20,-19]]]
 ];
 
+const districtSizes={
+  sunwash:[67,53,'spit'],coralsteps:[61,63,'hollow'],tideglass:[74,52,'oval'],
+  sunseedisle:[93,76,'terraces'],pearlyharbor:[109,91,'inlet'],mushytown:[78,81,'hollow'],
+  fairycity:[82,92,'ridge'],rockymountains:[94,103,'ridge'],jakartacity:[112,106,'oval'],
+  darkdungeonforest:[86,82,'hollow']
+};
 export const southeast=Object.fromEntries(entries.map(([id,name,[x,z],style,palette,note,places])=>[
-  id,{name,x,z,style,palette,note,places,entry:places[0][0],rx:59,rz:59,tone:palette[0]}
+  id,{name,x:478+(x-478)*1.58,z:457+(z-457)*1.58,style,palette,note,places,entry:places[0][0],
+    rx:districtSizes[id][0],rz:districtSizes[id][1],contour:districtSizes[id][2],tone:palette[0]}
 ]));
 export const isSoutheast=realm=>Object.hasOwn(southeast,realm)||isRouteMap(realm);
 export const southeastRegion=realm=>routeMaps[realm]??southeast[realm];
@@ -182,28 +189,48 @@ export const southeastVillagers=guides.map(([realm,name,role,quest,item,count,in
   reward:{hpPotion:2,treat:3}
 }));
 
-export const jakartaBridges=[-20,0,20].map(z=>[16.5-Math.sin(z*.068)*2.1,z]);
+export const jakartaBridges=[-53,-20,0,20,53].map(z=>[16.5-Math.sin(z*.068)*2.1,z]);
+const districtRoads={
+  sunwash:[[[-44,3],[-25,-9],[-8,-19],[14,-22],[33,-15],[46,1]]],
+  coralsteps:[[[-37,9],[-26,19],[-5,26],[14,26],[33,10],[40,-8]]],
+  tideglass:[[[-27,-20],[-7,-24],[11,-27],[37,-22],[46,-6]]],
+  sunseedisle:[[[-42,12],[-21,18],[0,29],[25,32],[50,22],[55,-1],[41,-20],[21,-16]]],
+  pearlyharbor:[[[0,0],[24,-8],[27,-24],[29,-42],[46,-51],[58,-32],[66,-5],[61,22],[44,36],[23,28],[7,35]],
+    [[0,0],[-19,7],[-31,27],[-33,45],[-20,53],[10,56],[35,52]]],
+  mushytown:[[[-35,8],[-34,-16],[-16,-24],[7,-29],[29,-26],[35,-10],[25,14],[10,28]]],
+  fairycity:[[[8,-35],[26,-26],[41,-12],[46,13],[25,31],[-6,41],[-29,30],[-35,4]]],
+  rockymountains:[[[-9,-34],[-36,-31],[-42,-13],[-31,-2],[-29,24],[-14,45],[8,43],[33,25]]],
+  jakartacity:[[[-16,0],[33,0]],[[9,-20],[30,-20]],[[10,20],[30,20]],[[11,-56],[11,56]],[[23,-58],[23,58]],
+    [[-48,-37],[-20,-52],[9,-53],[32,-53],[51,-40]], [[-45,35],[-16,51],[10,53],[30,53],[52,39]]],
+  darkdungeonforest:[[[0,-35],[-25,-25],[-44,-9],[-39,13],[-31,36],[-6,54],[21,47],[36,21],[35,4]]]
+};
 export const southeastRoads=realm=>realm==='starward'?[[[35,33],[31,39],[31,44]]]:[
   ...southeastTrails(realm).map(({x,z,arrival})=>
     isRouteMap(realm)?routeRoad(realm,x,z):[[0,0],[x*.45,z*.45],arrival,[x,z]]),
   ...(southeast[realm]?.places.slice(1).map(([, ,x,z])=>[[0,0],[x*.58,z*.39],[x,z]])??[]),
-  ...(realm==='jakartacity'?[
-    [[-16,0],[33,0]],[[9,-20],[30,-20]],[[10,20],[30,20]],[[11,-22],[11,22]],[[23,-23],[23,23]]
-  ]:[])
+  ...(districtRoads[realm]??[])
 ];
 
 export const southeastStructures={
   ...routeStructures,
-  sunwash:[['sundial',-12,-11,6,6],['awning',7,-8,6,4]],
-  coralsteps:[['coral',-10,-13,9,7],['awning',8,-7,6,4]],
-  tideglass:[['arch',11,-13,9,4],['awning',-8,-10,6,4]],
-  sunseedisle:[['mill',-9,-8,8,7],['farm',10,-12,7,6],['farm',-16,6,7,6],['farm',15,10,7,6]],
-  pearlyharbor:[['beacon',-10,-12,8,8],['quay',11,-8,8,6],['quay',-14,6,8,6],['awning',11,11,6,4]],
-  mushytown:[['cap',-9,-9,10,10],['cap',10,-10,7,7],['cap',-13,6,7,7],['awning',10,11,6,4]],
-  fairycity:[['silkwood',-9,-10,10,10],['pagoda',11,-8,8,7],['pagoda',-12,7,8,7],['pagoda',12,10,8,7]],
+  sunwash:[['sundial',-12,-11,6,6],['awning',7,-8,6,4],['dune-rig',-15,-25,19,4]],
+  coralsteps:[['coral',-10,-13,9,7],['awning',8,-7,6,4],['reef-nursery',13,-24,14,9]],
+  tideglass:[['arch',11,-13,9,4],['awning',-8,-10,6,4],['salt-arches',16,-26,16,6]],
+  sunseedisle:[['mill',-9,-8,8,7],['farm',10,-12,7,6],['farm',-16,6,7,6],['farm',15,10,7,6],
+    ['orchard-terraces',-17,-28,17,11]],
+  pearlyharbor:[['beacon',-10,-12,8,8],['quay',11,-8,8,6],['quay',-14,6,8,6],['awning',11,11,6,4],
+    southeastLandmarkPlots.pearlyharbor,['quay',56,12,8,6],['awning',47,40,6,4],['quay',35,42,8,6],
+    ['farm',-26,33,7,6],['farm',-18,39,7,6],['farm',-10,46,7,6],['beacon',55,-47,8,8]],
+  mushytown:[['cap',-9,-9,10,10],['cap',10,-10,7,7],['cap',-13,6,7,7],['awning',10,11,6,4],
+    ['cap-hall',4,-26,17,15]],
+  fairycity:[['silkwood',-9,-10,10,10],['pagoda',11,-8,8,7],['pagoda',-12,7,8,7],['pagoda',12,10,8,7],
+    ['canopy-lanterns',31,-14,16,12]],
   rockymountains:[['observatory',-10,-10,9,8],['terrace',10,-9,7,7],['terrace',-11,7,7,7],['terrace',11,11,7,7]],
   jakartacity:[['pasar',-10,-12,11,7],['shophouse',7,-12,7,6],['shophouse',-14,5,7,6],
     ['shophouse',7,11,7,6],['awning',-10,15,6,4],['shophouse',29,-10,7,6],
-    ['shophouse',30,11,7,6],['shophouse',-21,-11,7,6]],
-  darkdungeonforest:[['silkwood',11,-11,10,10],['pagoda',8,12,8,7],['standing',-13,8,7,6]]
+    ['shophouse',30,11,7,6],['shophouse',-21,-11,7,6],['shophouse',-16,39,9,7],['shophouse',-3,44,9,7],
+    ['shophouse',-38,27,9,7],['pasar',-36,42,12,8],['pasar',36,-41,12,8],['shophouse',-12,-39,8,7],
+    ['shophouse',-28,-33,8,7],['shophouse',35,40,8,7],['shophouse',42,23,8,7],['pasar',44,-25,12,8]],
+  darkdungeonforest:[['silkwood',11,-11,10,10],['pagoda',8,12,8,7],['standing',-13,8,7,6],
+    ['root-gallery',-9,-23,14,8]]
 };

@@ -5,9 +5,12 @@ import {Box3} from 'three';
 import {chromium,expect} from 'playwright/test';
 import {preview} from 'vite';
 import {newGame,SAVE_KEY,items,species} from '../src/content.js';
+import {companionRequirement,offerCompanion} from '../src/companion-capture.js';
 import {normalizeSave} from '../src/save-files.js';
 import {santaPosition,santaStops} from '../src/christmas-stops.js';
 import {christmasClaimed,christmasDate,christmasGifts,claimChristmasGift} from '../src/christmas.js';
+import {mapPlacements} from '../src/map-placement.js';
+import {horizonTerrain} from '../src/horizon-land.js';
 import {townsByPlace} from '../src/town-data.js';
 import {awardJewel,jewels,jewelsById} from '../src/jewelry.js';
 import {furnishings,home,workHomestead} from '../src/homestead.js';
@@ -40,10 +43,11 @@ function verifyRules(){
     assert(!ids.has(gift.id));
     ids.add(gift.id);kinds.add(gift.kind);
     const valid=day(2026,12,gift.day);
-    assert.equal(claimChristmasGift(state,gift.day,valid).status,'received');
+    assert.equal(claimChristmasGift(state,gift.day,valid).status,gift.kind==='pet'?'invitation':'received');
     assert.equal(claimChristmasGift(state,gift.day,valid).status,'opened');
     if(gift.kind==='pet'){
-      assert(state.companions.includes(gift.id)&&species[gift.id].festive);
+      assert(!state.companions.includes(gift.id)&&species[gift.id].festive);
+      assert(companionRequirement(state,gift.id).invited);
       assert(!new Box3().setFromObject(creature(species[gift.id]).group).isEmpty());
     }else if(gift.kind==='earrings'||gift.kind==='necklace'){
       assert.equal(jewelsById[gift.id].kind,gift.kind);
@@ -56,6 +60,12 @@ function verifyRules(){
       assert(furnishings[gift.id]);
       assert(!new Box3().setFromObject(homesteadItem(gift.id)).isEmpty());
     }
+  }
+  state.companions.push('dawn');
+  for(const gift of christmasGifts.filter(gift=>gift.kind==='pet')){
+    const rule=companionRequirement(state,gift.id);
+    for(let i=0;i<rule.count;i++) offerCompanion(state,gift.id);
+    assert(state.companions.includes(gift.id));
   }
   assert.deepEqual([...kinds].sort(),['earrings','furniture','item','necklace','pet']);
   assert.equal(normalizeSave(state).christmas[2026],0x7fffffff);
@@ -143,6 +153,7 @@ async function assertCalendarArt(page){
 const nearby=newGame();
 Object.assign(nearby.player,{x:4.7,z:7.6,yaw:-.58});
 nearby.sound=false;
+nearby.companions.push('dawn');
 
 try{
   const candidates=[
@@ -180,15 +191,18 @@ try{
     canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data.some((channel,index)=>index%4===3&&channel>0));
   assert(jewelArt);
   await capture(desktop,'december-11-calendar');
+  await door(desktop,9).click();
   await door(desktop,4).click();
   await expect(calendar(desktop).locator('.christmas-pet-art')).toBeVisible();
+  assert(!(await saved(desktop)).companions.includes('christmasMintwhisk'));
+  await calendar(desktop).getByRole('button',{name:'View invitations'}).click();
+  for(let i=0;i<3;i++) await desktop.locator('[data-action="invite-calendar-friend:christmasMintwhisk"]').click();
   const first=(await saved(desktop));
   assert.equal(first.inventory.christmasWreath,1);
   assert(first.jewelry.includes('christmas-snowflake'));
   assert(first.companions.includes('christmasMintwhisk'));
-  await desktop.keyboard.press('Escape');
-  await desktop.keyboard.press('c');
-  await expect(desktop.getByText('Mintwhisk',{exact:true})).toBeVisible();
+  await desktop.getByRole('button',{name:'Befriended',exact:true}).click();
+  await expect(desktop.locator('#overlay').getByText('Mintwhisk',{exact:true})).toBeVisible();
   await desktop.locator('.companion-card').filter({hasText:'Mintwhisk'}).getByRole('button',{name:'Evolution line'}).click();
   await expect(desktop.getByRole('heading',{name:'Peppermint Snowbound',exact:true})).toBeVisible();
   const portraits=desktop.locator('.evolution-stage .evolution-stage-art');
@@ -215,7 +229,11 @@ try{
   await desktop.close();
 
   const stop=santaStops.find(stop=>stop.id==='windmerequay');
-  const traveler={...first,realm:stop.realm,player:{x:stop.x,z:stop.z+.9,yaw:0}};
+  const placement=mapPlacements(stop.realm),land=horizonTerrain(stop.realm);
+  const position=santaPosition(stop,(x,z)=>land.walkable(x,z)&&placement.clearScenery(x,z,1.20));
+  assert(position,'Windmere Quay has room for Santa');
+  const [x,z]=position;
+  const traveler={...first,realm:stop.realm,player:{x,z,yaw:0}};
   const town=await open({date:fixed(2026,12,31),state:traveler,mobile:true});
   await start(town);
   await expect(santa(town)).toBeVisible({timeout:12000});

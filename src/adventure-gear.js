@@ -111,10 +111,37 @@ export function sleepThroughNight(state) {
   return true;
 }
 
-export const fitToRide=(state,id,species)=>species[id]?.kind==='unicorn'&&state.companions.includes(id)&&
+export const ableToCarryRider=(id,species)=>id==='rudolf'||species[id]?.kind==='unicorn';
+export const fitToRide=(state,id,species)=>ableToCarryRider(id,species)&&state.companions.includes(id)&&
   state.bounties?.abducted?.pet!==id&&state.townLife?.trip?.pet!==id;
 
+export const adventureQuickSlots=[
+  ['attack','Strike','sword','R2'],['bow','Bow','bow','R1'],['dodge','Dodge','wind','○'],
+  ['potion','Heartleaf potion','heart','↓'],['ride','Ride companion','paw','→']
+];
+
+export const protectionAmulet='protectionAmulet';
+export const combatGear={
+  dawnsteelBlade:{name:'Dawnsteel Blade',slot:'blade',icon:'sword',bonus:1.55,price:38},
+  starwoodBow:{name:'Starwood Bow',slot:'bow',icon:'bow',bonus:1.48,price:34},
+  rangerMail:{name:'Ranger Mail',slot:'armor',icon:'shield',bonus:.65,price:31}
+};
+export const combatGoods=[
+  ...Object.entries(combatGear).map(([id,gear])=>[id,gear.price]),
+  [protectionAmulet,26]
+];
+export const uniqueFieldGear=id=>Object.hasOwn(combatGear,id)||id===protectionAmulet;
+export const protectionActive=state=>state.protectionOn===true&&(state.inventory[protectionAmulet]??0)>0;
+export const combatModifier=(state,slot)=>
+  (state.inventory[state.combatGear?.[slot]]??0)>0?combatGear[state.combatGear[slot]]?.bonus??1:1;
+export function normalizeCombatGear(raw,inventory){
+  return Object.fromEntries(Object.entries(combatGear).flatMap(([id,gear])=>
+    raw?.[gear.slot]===id&&inventory[id]>0?[[gear.slot,id]]:[]));
+}
+
 export const fieldItems={
+  ...Object.fromEntries(Object.entries(combatGear).map(([id,gear])=>[id,[gear.name,gear.icon]])),
+  [protectionAmulet]:['amulett of protection','gem'],
   caveLight:['Glowglass flare','lamp'],
   trailBed:['Trail bed','armchair']
 };

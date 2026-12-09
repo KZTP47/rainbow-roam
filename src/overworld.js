@@ -5,7 +5,7 @@ import {isSoutheast,southeast,southeastTrails} from './southeast.js';
 import {routeMapAt,routeMaps} from './southeast-routes.js';
 
 export const oceanLevel=.43;
-export const worldBounds=926;
+export const worldBounds=1200;
 export const frontierLayout={
   heath:{x:-155,z:-118,rx:59,rz:59,title:'Heatherheart Moor',tone:'#a2b48f'},
   cinder:{x:155,z:-118,rx:59,rz:59,title:'Cinderglen',tone:'#bf8d72'},
