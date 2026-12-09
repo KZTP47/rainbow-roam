@@ -18,6 +18,7 @@ import {canFly,geography,worldPoint,regionPoint,groundRealmAt,nearestGround,worl
 import {traveler} from './traveler.js';
 import {normalizeLook} from './wardrobe.js';
 import {makePlayerPicker,onlineWalking,stepOnlinePose} from './online-motion.js';
+import {createRideModel,poseRide,removePeerCompanion,syncPeerCompanion} from './online-companions.js';
 import {marketStalls} from './market.js';
 
 import {home as cloverCottage,extensions,homesteadDoorHalfWidth,homesteadLayout,homesteadServicePoint,propertyArea,propertyArrival,propertyDoors,towerDoorZ,wizardTowerPoint} from './homestead.js';
@@ -1061,6 +1062,7 @@ export function createWorld(container,state,callback) {
   function disposePeer(actor){
     scene.remove(actor.avatar.group);
     disposeHuman(actor.avatar.group);
+    removePeerCompanion(actor);
     actor.label.remove();
   }
 
@@ -1082,7 +1084,9 @@ export function createWorld(container,state,callback) {
         avatar.group.rotation.y=peer.facing??peer.yaw;
         label.dataset.onlinePeer=peer.id;
         scene.add(avatar.group);
-        actor={avatar,label,appearance};
+        const anchor=new T.Object3D();
+        anchor.position.copy(avatar.group.position);anchor.rotation.copy(avatar.group.rotation);
+        actor={avatar,label,appearance,anchor,clock:elapsed};
         onlineActors.set(peer.id,actor);
       }
       actor.look=look;actor.rawLook=peer.look;
@@ -1096,15 +1100,28 @@ export function createWorld(container,state,callback) {
       if(actor.label.lastElementChild.textContent!==tag) actor.label.lastElementChild.textContent=tag;
       actor.peer=peer;
       const match=peer.transit?null:peerRoom(peer.x,peer.z);
-      const travel=stepOnlinePose(actor.avatar.group,{
+      const {anchor,avatar}=actor;
+      const travel=stepOnlinePose(anchor,{
         x:peer.x,z:peer.z,y:Number.isFinite(peer.y)?peer.y:playerFloor(peer.x,peer.z),facing:peer.facing??peer.yaw
       },dt,{snap:actor.room!==match});
       actor.room=match;
-      actor.avatar.group.visible=match===cameraRoom&&
+      avatar.group.position.copy(anchor.position);
+      avatar.group.rotation.copy(anchor.rotation);
+      avatar.group.visible=match===cameraRoom&&
         Math.hypot(peer.x-state.player.x,peer.z-state.player.z)<64&&
         (!coastal||Boolean(peer.belowDeck)===Boolean(state.player.belowDeck));
-      animate(actor.avatar,elapsed,onlineWalking(actor,travel,peer.moving,dt));
-      if(peer.guard) actor.avatar.arms[1].rotation.x=-1.05;
+      actor.clock+=dt;
+      const walking=onlineWalking(actor,travel,peer.moving,dt);
+      animate(avatar,actor.clock,walking&&!peer.riding);
+      for(const leg of avatar.legs)leg.rotation.z=0;
+      avatar.model.rotation.y=0;
+      if(avatar.tailRig&&!peer.riding)avatar.tailRig.rotation.z=0;
+      const petPoint=peer.pet?.pose;
+      const petInRoom=petPoint&&peerRoom(petPoint.x,petPoint.z)===cameraRoom&&Math.hypot(petPoint.x-peer.x,petPoint.z-peer.z)<22;
+      syncPeerCompanion(actor,peer,scene,actor.clock,dt,{rider:avatar,travel,walking,
+        show:avatar.group.visible&&Boolean(peer.riding||petInRoom),regionLayers:indoorLayers});
+      if(peer.swing!=null)avatar.arms[0].rotation.x=.58-2*Math.sin(Math.PI*peer.swing);
+      if(peer.guard||peer.bowing)avatar.arms[1].rotation.x=-1.05;
     }
   }
 
@@ -1130,7 +1147,7 @@ export function createWorld(container,state,callback) {
     if(!Number.isFinite(origin.x)||!Number.isFinite(origin.z))return null;
     const yaw=Number.isFinite(origin.yaw)?origin.yaw:state.player.yaw;
     const invading=role==='invader',room=invading?null:peerRoom(origin.x,origin.z);
-    for(const radius of invading?[5.2,6.1,7.2,8]:[2.2,1.55,3,3.8,1]){
+    for(const radius of invading?[5.2,6.1,7.2,8]:[2.2,1.55,3,3.8,1,5,6.6,8.2]){
       for(const offset of [0,.78,-.78,1.57,-1.57,2.25,-2.25,Math.PI]){
         const heading=yaw+offset,x=origin.x+Math.sin(heading)*radius,z=origin.z+Math.cos(heading)*radius;
         const y=playerFloor(x,z);
@@ -1312,53 +1329,16 @@ export function createWorld(container,state,callback) {
     }
     if(player.tailRig&&!state.riding&&!state.transit?.mount){player.model.rotation.y=0;player.tailRig.rotation.z=0;}
     const riding=inFlight?state.transit.mount:state.riding;
-    const reindeerMount=riding==='rudolf';
-    const saddleHeight=reindeerMount?1.26:1.31,saddleZ=reindeerMount?-.23:-.34;
     if(riding&&(riding!==mountId||inFlight!==mountFlying||displayedFriendStage(state,riding)!==mountStage)){
       if(flightMount) {scene.remove(flightMount.group);disposeHuman(flightMount.group);}
       mountId=riding;mountStage=displayedFriendStage(state,riding);mountFlying=inFlight;
-      flightMount=creature({...currentFriend(state,mountId),flight:inFlight});
-      const saddle=new T.Group();
-      saddle.position.set(0,saddleHeight,saddleZ);
-      if(reindeerMount) saddle.scale.set(.76,.80,.83);
-      flightMount.model.add(saddle);
-      part(saddle,'fine','#923c58',0,.006,0,.53,.105,.43);
-      part(saddle,'fine','#e5b377',0,.048,0,.462,.093,.37);
-      part(saddle,'fine','#6e414b',0,.099,-.034,.39,.083,.310);
-      for(const side of [-1,1]){
-        part(saddle,'fine','#d6ae77',side*.472,-.093,-.035,.045,.147,.072);
-        part(saddle,'fine','#733b55',side*.487,-.217,-.035,.061,.041,.092);
-      }
+      flightMount=createRideModel(currentFriend(state,mountId),mountId,inFlight);
       scene.add(flightMount.group);
     }
     if(flightMount) flightMount.group.visible=Boolean(riding);
     if(flightMount?.group.visible){
-      const scale=(inFlight?1.92:1.55)+mountStage*.06;
-      const mountYaw=player.group.rotation.y;
-      const back=reindeerMount?(-saddleZ+.034)*scale:inFlight?.35:.49;
-      flightMount.group.scale.setScalar(scale);
-      flightMount.group.position.set(p.x,inFlight?y-1.42:y,p.z);
-      flightMount.group.rotation.y=mountYaw;
-      const motion=reindeerMount?{dt,distance:grounded?Math.hypot(p.x-xBefore,p.z-zBefore)/scale:0}:undefined;
-      animate(flightMount,t*(inFlight?1.7:1.1),moving||inFlight,motion);
-      const dolphin=state.look.morph===5;
-      const seatOffset=reindeerMount?.12:.15;
-      const seat=flightMount.group.position.y+(saddleHeight+seatOffset+flightMount.model.position.y)*scale;
-      const sideSeat=dolphin?.29:0;
-      player.group.position.set(p.x-Math.sin(mountYaw)*back+Math.cos(mountYaw)*sideSeat,
-        seat-(state.look.morph===3?.48:state.look.morph===4?.43:dolphin?.87:.87),
-        p.z-Math.cos(mountYaw)*back-Math.sin(mountYaw)*sideSeat);
-      player.model.position.y=0;
-      for(const [i,leg] of player.legs.entries()){
-        leg.rotation.x=state.look.morph===3?-.84:-.68;
-        leg.rotation.z=i===0?-.67:.67;
-      }
-      if(dolphin){
-        player.model.rotation.y=.48;
-        player.tailRig.rotation.x=.87;
-        player.tailRig.rotation.z=.92;
-      }else player.model.rotation.y=0;
-      for(const arm of player.arms) arm.rotation.x=-.58;
+      poseRide(flightMount,player,riding,mountStage,inFlight,state.look.morph,{x:p.x,y,z:p.z},
+        t,moving,dt,grounded?Math.hypot(p.x-xBefore,p.z-zBefore):0);
     }
     player.angelWings?.forEach((wing,i)=>{
       const side=i===0?-1:1;
@@ -1594,6 +1574,7 @@ export function createWorld(container,state,callback) {
     }
     look.group.position.set(x,y,z);
     actor.shadow.position.set(x,y+.035,z);
+    actor.moving=moving;
     animate(look,t+actor.seed,moving,{dt,distance:distance/look.group.scale.z});
   }
 
@@ -2159,8 +2140,12 @@ export function createWorld(container,state,callback) {
     inCombat:combat.isFighting,
     onlineFrame(){
       const {x,z,yaw,belowDeck}=state.player;
+      const riding=state.transit?.mount?'fly':state.riding?'ground':null;
+      const companionPose=buddy?.look.group.visible?{x:buddy.x,y:buddy.look.group.position.y,z:buddy.z,
+        facing:buddy.look.group.rotation.y,moving:buddy.moving}:null;
       return {x,z,y,yaw,facing:player.group.rotation.y,moving:onlineMoving,grounded,belowDeck:Boolean(belowDeck),
-        transit:state.transit?.mode??null,room:cameraRoom?.id??null,
+        transit:state.transit?.mode??null,room:cameraRoom?.id??null,riding,companionPose,
+        walkingTrail:onlineMoving&&!paused&&!building&&!cameraRoom&&grounded&&!state.transit,
         pvpReady:!state.transit&&!cameraRoom&&grounded&&!building,...combat.onlineDefense()};
     },
     onlineEnemy:combat.onlineEnemy,

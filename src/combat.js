@@ -69,6 +69,15 @@ export function hintForPoster(target){
 export const bountyTitle='Great Bounty Hunter';
 export const bountyGrandPrize={coins:500,badges:30};
 
+export function creditSharedBounty(state,id,mode){
+  if(mode!=='bounty'||!isBandit(id)||state.bounties.target!==id||state.bounties.captured[id])return null;
+  const {name,coins,badges}=lookup[id];
+  state.bounties.captured[id]=true;
+  state.bounties.target=null;
+  state.wallet.coins+=coins;state.wallet.badges+=badges;
+  return {name,coins,badges,grandPrize:grantBountyGrandPrize(state)};
+}
+
 export function makeBountyTitle(state,scene){
   const sprite=new T.Sprite(new T.SpriteMaterial({depthWrite:false,toneMapped:false}));
   sprite.visible=false;
@@ -188,7 +197,8 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   let dodgeTime=0,blockTime=-5,relief=0,t=0,playerArrow=null,enemyArrow=null,regenAt=0;
   let currentMove=null,queued=null,hit=null,steer=null,dodgeHeading=null,aim=null,lastSwing=-5,swingCount=0;
   let tool=null,bow=null,shield=null,camp=null,rescueModel=null,noticeTimer=0,notice='',noticeTone='neutral';
-  const peerAttacks=new Map(), participants=new Set();
+  const peerAttacks=new Map(),participants=new Set(),peerTrailTime=new Map();
+  let encounterNumber=0;
   const p=state.player;
   const hud=document.createElement('section');
   hud.className='roam-combat';hud.hidden=true;
@@ -281,6 +291,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     return camp?' · Camp outside town'+markDirection(camp):' · Scout the trails outside town';
   }
   const hints=()=>{
+    if(enemy)return 'Party battle · '+enemy.data.name+markDirection(enemy);
     const missing=progress.abducted;
     const tracked=lookup[progress.target];
     if(missing) return 'Rescue '+(currentFriend(state,missing.pet)?.name??'your friend')+' · '+geography[missing.realm].title+
@@ -294,6 +305,8 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     return e.mode==='rescue'?'Bandit hideout':e.mode==='raid'&&!e.data.anonymous&&state.active?'Companion thief':'Hostile bandit';
   }
   const pvpAvailable=()=>Boolean(online?.pvpInRange?.());
+  const closeToFight=()=>Boolean(enemy&&!state.transit&&
+    (online?.role?.()==null||outsideTown(p.x,p.z)&&distance(p,enemy)<27));
   function localPeers(){
     return (online?.peers?.()??[]).filter(peer=>peer.role==='guest'&&peer.realm===realm&&!peer.dungeon&&
       !peer.transit&&peer.grounded!==false&&peer.health!==0&&Number.isFinite(peer.x)&&Number.isFinite(peer.z)&&
@@ -301,7 +314,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   }
   function hudUpdate(){
     const rival=online?.pvpTarget?.(),pvp=pvpAvailable();
-    const hunt=hints(),fighting=Boolean(enemy)||pvp;
+    const hunt=hints(),fighting=closeToFight()||pvp;
     hud.hidden=!active||paused||(!fighting&&!hunt);
     fightStatus.hidden=!fighting;inputs.hidden=!fighting;playerStatus.hidden=!fighting;
     clue.hidden=!hunt||fighting;setText(clue,hunt);
@@ -335,7 +348,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     hud.dataset.action=currentMove?.kind??(dodgeTime>0?'dodge':'');
   }
   function screenEffects(camera){
-    if(!active||paused||!enemy){marker.hidden=direction.hidden=popup.hidden=true;return;}
+    if(!active||paused||!enemy||!closeToFight()){marker.hidden=direction.hidden=popup.hidden=true;return;}
     const e=enemy;
     temp.copy(e.actor.group.position);temp.y+=2.48;
     cameraPoint.copy(temp).applyMatrix4(camera.matrixWorldInverse);
@@ -382,12 +395,14 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     if(bow) bow.visible=false;
     if(shield) shield.visible=false;
   }
-  function start(data,where,mode,quiet=false){
+  function start(data,where,mode,quiet=false,originPeer=null){
     if(!where||!walkable(where.x,where.z)) return;
     const profile=outlawStyle[data.style];
     const actor=banditModel(data);
     actor.group.scale.setScalar(1.17);scene.add(actor.group);
-    enemy={data,actor,profile,...where,homeX:where.x,homeZ:where.z,mode,hp:profile.hearts,wind:0,windLength:0,label:'',stun:0,
+    actor.group.name='Shared bandit';
+    enemy={data,actor,profile,...where,homeX:where.x,homeZ:where.z,mode,originPeer,encounter:String(++encounterNumber),
+      hp:profile.hearts,wind:0,windLength:0,label:'',stun:0,
       attackWait:1.1,guarded:data.style==='guard',grab:false,heading:flatAngle(where,p)};
     actor.group.position.set(where.x,terrainHeight(where.x,where.z),where.z);
     if(mode!=='raid'){
@@ -421,8 +436,9 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   }
   function onlineEnemy(){
     if(!enemy) return null;
-    const {data,mode,x,z,homeX,homeZ,hp,wind,windLength,label,stun,attackWait,guarded,grab,heading,windAim,targetPeer}=enemy;
+    const {data,mode,encounter,originPeer,x,z,homeX,homeZ,hp,wind,windLength,label,stun,attackWait,guarded,grab,heading,windAim,targetPeer}=enemy;
     return {id:data.id,anonymous:Boolean(data.anonymous),mode,x,z,homeX,homeZ,hp,wind,windLength,label,stun,attackWait,
+      encounter,originPeer,
       facing:enemy.actor.group.rotation.y,
       guarded,grab,heading,windAim,targetPeer,arrow:enemyArrow?{...enemyArrow}:null};
   }
@@ -436,7 +452,9 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     const {id,mode,x,z,anonymous}=snapshot;
     const home={x:snapshot.homeX,z:snapshot.homeZ};
     const origin=combatPoint(home)&&walkable(home.x,home.z)?home:{x,z};
+    const encounter=typeof snapshot.encounter==='string'&&/^\d{1,12}$/.test(snapshot.encounter)?snapshot.encounter:null;
     if(!enemy||enemy.data.id!==id||enemy.mode!==mode||enemy.homeX!==origin.x||enemy.homeZ!==origin.z||
+      encounter&&enemy.encounter!==encounter||
       Boolean(enemy.data.anonymous)!==Boolean(anonymous)){
       if(enemy) clearEnemy();
       const base=lookup[id];
@@ -445,6 +463,8 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     }
     if(!enemy) return false;
     Object.assign(enemy,{
+      encounter:encounter??enemy.encounter,
+      originPeer:typeof snapshot.originPeer==='string'?snapshot.originPeer.slice(0,80):null,
       x,z,hp:clamp(snapshot.hp,0,enemy.profile.hearts),
       wind:combatNumber(snapshot.wind,0,3),windLength:combatNumber(snapshot.windLength,.01,3,1),
       stun:combatNumber(snapshot.stun,0,4),attackWait:combatNumber(snapshot.attackWait,-2,4),
@@ -466,8 +486,9 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     hudUpdate();
     return true;
   }
-  function onlineAttack(peer,kind){
+  function onlineAttack(peer,kind,encounter){
     if(!active||!enemy||online?.isRemote?.()||!['attack','bow'].includes(kind))return false;
+    if(encounter!==undefined&&encounter!==enemy.encounter)return false;
     const fighter=localPeers().find(candidate=>candidate.id===peer?.id);
     if(!fighter||fighter.guard||distance(fighter,enemy)>actionStyle[kind].reach||!lineOfSight(fighter,enemy))return false;
     const last=peerAttacks.get(fighter.id);
@@ -503,8 +524,9 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   function finish(){
     const {data,mode}=enemy, missing=progress.abducted;
     const rescue=missing?.bandit===data.id&&missing.realm===realm;
-    const bounty=!progress.captured[data.id]&&(mode==='bounty'||rescue&&progress.target===data.id);
-    if(bounty){progress.captured[data.id]=true;progress.target=null;}
+    const bounty=!progress.captured[data.id]&&(mode==='bounty'&&(!enemy.originPeer||progress.target===data.id)||
+      rescue&&progress.target===data.id);
+    if(bounty){progress.captured[data.id]=true;if(progress.target===data.id)progress.target=null;}
     if(rescue){
       state.active=state.companions.includes(missing.pet)?missing.pet:null;
       progress.abducted=null;
@@ -520,7 +542,8 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       say(bountyTitle,'All bounties captured · +'+bountyGrandPrize.coins+' Suncoins · +'+bountyGrandPrize.badges+' Ranger badges','sparkles');
       return;
     }
-    say(rescue?(currentFriend(state,missing.pet)?.name??'Your friend')+' is safe':bounty?'Bounty captured':'Thief chased off',
+    say(rescue?(currentFriend(state,missing.pet)?.name??'Your friend')+' is safe':bounty?'Bounty captured':
+      mode==='bounty'?'Party bounty defeated':'Bandit chased off',
       'Pick up the sparkling spoils nearby'+(badges?' · +'+badges+' Ranger '+(badges===1?'badge':'badges'):''),rescue?'paw':'check');
   }
   function strike(damage,canGuard=true){
@@ -631,14 +654,14 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       if(!lock&&Math.abs(angleDistance(move.heading,flatAngle(p,enemy)))>1.13){
         flash('Turn toward the bandit');return;
       }
-      if(online?.isRemote?.()){online.attack?.('attack');return;}
+      if(online?.isRemote?.()){online.attack?.('attack',enemy.encounter);return;}
       swingCount=t-lastSwing<.96?swingCount%3+1:1;lastSwing=t;
       strike((swingCount===3?2.9:swingCount===2?2.05:1.75)*combatModifier(state,'blade'),swingCount!==3);
       return;
     }
     if(d>actionStyle.bow.reach&&lock){flash('Beyond bow range');return;}
     const to=lock?enemy:{x:p.x+Math.sin(move.heading)*12,z:p.z+Math.cos(move.heading)*12};
-    if(online?.isRemote?.()) online.attack?.('bow');
+    if(online?.isRemote?.()) online.attack?.('bow',enemy.encounter);
     playerArrow=launchArrow(p,to,true);
     flash('Arrow away');
   }
@@ -659,14 +682,14 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     }
     if(verb==='track'){
       if(!isBandit(id)||progress.captured[id]) return false;
-      if(enemy?.mode==='bounty'&&enemy.data.id!==id) clearEnemy();
+      if(enemy?.mode==='bounty'&&enemy.data.id!==id&&online?.role?.()==null) clearEnemy();
       progress.target=id;
       say('Bounty tracked',lookup[id].name+hintForPoster(lookup[id]),'pin');hudUpdate();return true;
     }
     if(verb==='untrack'){progress.target=null;hudUpdate();return true;}
     if(verb==='guard-off'){guard=guardHeld=false;return true;}
     const pvp=pvpAvailable();
-    if(!active||paused||(!enemy&&!pvp)||state.transit) return false;
+    if(!active||paused||(!closeToFight()&&!pvp)||state.transit) return false;
     if(verb==='lock'){
       lock=!lock;
       flash(lock?'Target locked':'Free aim');
@@ -719,11 +742,46 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     e.heading=flatAngle(e,target);
     e.windAim={x:target.x,z:target.z};
   }
+  function beginAmbush(origin,excluded,{anonymous=false}={}){
+    const local=BANDITS.filter(b=>b.realm===realm&&!progress.captured[b.id]&&b.id!==excluded);
+    const pool=local.length?local:BANDITS.filter(b=>b.id!==excluded);
+    const template=pool[Math.floor(Math.random()*pool.length)];
+    const raider=local.length&&!anonymous?template:{...template,name:'Trail bandit',title:'Roadside ambusher',anonymous:true};
+    const yaw=(origin.yaw??0)+Math.PI+(Math.random()-.5)*2;
+    const camp=findBanditCamp(realm,{x:origin.x+8*Math.sin(yaw),z:origin.z+8*Math.cos(yaw)},walkable,6,.8);
+    if(camp)start(raider,camp,'raid',false,origin.id);
+  }
+
+  function guestEncounter(dt,guests){
+    for(const guest of guests){
+      const target=isBandit(guest.bounty)?lookup[guest.bounty]:null;
+      const camp=target?.realm===realm?campAt(target):null;
+      if(camp&&distance(guest,camp)<25){
+        start(target,camp,'bounty',false,guest.id);
+        if(enemy)return;
+      }
+      if(guest.protected){
+        peerTrailTime.delete(guest.id);
+        continue;
+      }
+      if(!guest.walkingTrail)continue;
+      const time=(peerTrailTime.get(guest.id)??0)+dt;
+      peerTrailTime.set(guest.id,time);
+      const threshold=guest.pet?24:48;
+      if(time>threshold&&Math.random()<dt*(time>threshold+37?.6:.13)){
+        beginAmbush(guest,guest.bounty,{anonymous:true});
+        peerTrailTime.delete(guest.id);
+        if(enemy)return;
+      }
+    }
+  }
+
   function advance(dt,buddy,eligible,guests){
     relief=Math.max(0,relief-dt);
-    if(enemy?.mode==='raid'&&protectionActive(state)){
+    if(enemy?.mode==='raid'&&!enemy.originPeer&&protectionActive(state)){
       clearEnemy();progress.raidClock=0;
     }
+    for(const id of peerTrailTime.keys())if(!guests.some(guest=>guest.id===id))peerTrailTime.delete(id);
     const local=outsideTown(p.x,p.z)&&!state.transit;
     const fighters=local?[p,...guests]:guests;
     if(!fighters.length){
@@ -737,17 +795,12 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
       const bountyCamp=wanted?.realm===realm?campAt(wanted):null;
       if(rescueCamp&&fighters.some(fighter=>distance(fighter,rescueCamp)<25)) start(lookup[missing.bandit],rescueCamp,'rescue');
       else if(bountyCamp&&fighters.some(fighter=>distance(fighter,bountyCamp)<25)) start(wanted,bountyCamp,'bounty');
-      else if(!missing&&!protectionActive(state)){
+      if(!enemy)guestEncounter(dt,guests);
+      if(!enemy&&local&&eligible&&!missing&&!protectionActive(state)){
         progress.raidClock+=dt;
         const threshold=state.active?24:48;
         if(progress.raidClock>threshold&&Math.random()<dt*(progress.raidClock>threshold+37 ? .6 : .13)){
-          const local=BANDITS.filter(b=>b.realm===realm&&!progress.captured[b.id]&&b.id!==wanted?.id);
-          const pool=local.length?local:BANDITS.filter(b=>b.id!==wanted?.id);
-          const template=pool[Math.floor(Math.random()*pool.length)];
-          const raider=local.length?template:{...template,name:'Trail bandit',title:'Roadside ambusher',anonymous:true};
-          const origin=fighters[0],yaw=(origin.yaw??0)+Math.PI+(Math.random()-.5)*2.0;
-          const camp=findBanditCamp(realm,{x:origin.x+8*Math.sin(yaw),z:origin.z+8*Math.cos(yaw)},walkable,6,.8);
-          if(camp) start(raider,camp,'raid');
+          beginAmbush(p,wanted?.id);
           progress.raidClock=0;
         }
       }
@@ -902,11 +955,13 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
   }
   return{
     action,update,moveMultiplier,movementImpulse,campAt,onlineEnemy,setOnlineEnemy,onlineAttack,onlineHit,
-    onlineDefense:()=>({guard,dodging:dodgeTime>.08}),
+    onlineDefense:()=>({guard,dodging:dodgeTime>.08,
+      swing:currentMove?.kind==='attack'?clamp(currentMove.elapsed/actionStyle.attack.total,0,1):null,
+      bowing:currentMove?.kind==='bow'}),
     direction(angle){steer=angle;},
     aim(angle){aim=angle;},
     get target(){return lock?(pvpAvailable()?online?.pvpTarget?.():enemy):null;},
-    isFighting:()=>Boolean(enemy)||pvpAvailable(),
+    isFighting:()=>closeToFight()||pvpAvailable(),
     setActive(value){active=value;if(!active){resetInput();marker.hidden=direction.hidden=popup.hidden=true;}hudUpdate();},
     setPaused(value){
       paused=value;

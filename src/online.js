@@ -1,7 +1,8 @@
 import {createPeerTransport} from './online-transport.js';
+import {cleanOnlineCompanion} from './online-companions.js';
 
-const protocol=2;
-const maxFriends=3;
+const protocol=3;
+export const onlineCapacity=12;
 const meleeDistance=2.7;
 const bowDistance=13;
 const nameOf=value=>typeof value==='string'?value.trim().slice(0,24)||'Traveler':'Traveler';
@@ -27,6 +28,7 @@ export function parseRoomCode(value){
 export function cleanOnlineFrame(raw,validPlace,cleanLook){
   if(!object(raw)||!validPlace(raw)||!between(raw.x,-500,500)||!between(raw.z,-500,500)||
       !between(raw.y,-120,160)||!between(raw.yaw,-1e6,1e6)) return null;
+  const pet=cleanOnlineCompanion(raw.pet);
   return {
     realm:raw.realm,dungeon:raw.dungeon??null,depth:raw.dungeon?raw.depth:0,
     x:raw.x,z:raw.z,y:raw.y,yaw:raw.yaw,facing:between(raw.facing,-1e6,1e6)?raw.facing:raw.yaw,
@@ -34,8 +36,9 @@ export function cleanOnlineFrame(raw,validPlace,cleanLook){
     grounded:raw.grounded!==false,health:between(raw.health,0,5)?raw.health:5,
     transit:raw.transit==='fly'||raw.transit==='swim'?raw.transit:null,
     belowDeck:raw.belowDeck===true,diving:raw.diving===true,
-    friend:typeof raw.friend==='string'&&raw.friend.length<=95?raw.friend:null,
-    riding:typeof raw.riding==='string'&&raw.riding.length<=95?raw.riding:null
+    pet,riding:pet&&!raw.dungeon&&(raw.riding==='ground'||raw.riding==='fly')?raw.riding:null,
+    bounty:token(raw.bounty)?raw.bounty:null,protected:raw.protected===true,walkingTrail:raw.walkingTrail===true,
+    swing:between(raw.swing,0,1)?raw.swing:null,bowing:raw.bowing===true
   };
 }
 
@@ -58,7 +61,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   const transport=makeTransport({
     onConnect(id,incoming){
       if(role==='host'&&incoming){
-        if(links.size>=maxFriends+8){transport.disconnect(id);return;}
+        if(links.size>=onlineCapacity+6){transport.disconnect(id);return;}
         links.set(id,{id,role:null,name:'Traveler',frame:null,received:Date.now()});
       }else if(id!==hostId) transport.disconnect(id);
     },
@@ -82,7 +85,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
       role,phase,status,id:displayId(),hostId,following:followId,
       peers:participants().filter(peer=>peer.id!==displayId()),
       requests:[...requests.values()].map(({id,name})=>({id,name})),
-      trade:incomingTrade,tradeBusy,copy:game.hasVisit(),incomingDuel,duel,challengePending
+      trade:incomingTrade,tradeBusy,copy:game.hasVisit(),incomingDuel,duel,challengePending,capacity:onlineCapacity
     };
   }
   function participants(){
@@ -185,14 +188,14 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     if(!link||link.role||link.denied||!frame||!game.canConnect())return deny(id,'The world is traveling. Try again shortly.');
     const joined=[...links.values()].filter(peer=>peer.role);
     if(newRole==='invader'&&joined.some(peer=>peer.role==='invader'))return deny(id,'This world already has an invader.');
-    if(newRole==='guest'&&joined.filter(peer=>peer.role==='guest').length>=maxFriends)return deny(id,'This party is full.');
+    if(joined.length>=onlineCapacity-1)return deny(id,'This world is full ('+onlineCapacity+' players).');
     if(newRole==='invader'&&!game.canInvade(frame))return deny(id,'The host is in a safe area. Try again after they leave.');
     requests.delete(id);
     link.role=newRole;
     link.received=Date.now();
     const spawn=game.spawn(frame,newRole,participants().filter(peer=>peer.role!=='host'&&samePlace(peer,frame)));
     if(!spawn){link.role=null;return deny(id,'The world has no clear arrival point here.');}
-    link.frame={...frame,...spawn,health:5};
+    link.frame={...frame,...spawn,health:5,pet:null,riding:null,bounty:null,walkingTrail:false,protected:false,swing:null,bowing:false};
     send(id,'welcome',{role:newRole,world:game.captureWorld(),frame:{...frame,...spawn},host:localPlayer(),
       profile:game.profile(),enemy:game.enemy()});
     info(newRole==='invader'?'World invaded':link.name+' joined',newRole==='invader'?link.name+' entered your world.':'');
@@ -235,7 +238,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
         if(!frame||Date.now()-link.received<42)return;
         link.received=Date.now();link.frame=frame;
       }else if(packet.type==='attack'&&attackKind(packet.kind)){
-        if(link.role==='guest'&&samePlace(selfFrame(),link.frame))game.remoteAttack({...link.frame,id},packet.kind);
+        if(link.role==='guest'&&samePlace(selfFrame(),link.frame))game.remoteAttack({...link.frame,id},packet.kind,packet.encounter);
       }else if(packet.type==='pvp'&&attackKind(packet.kind)){
         playerAttack(id,packet.target,packet.kind);
       }else if(packet.type.startsWith('duel-')&&link.role==='guest'){
@@ -289,7 +292,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     }else if(packet.type==='damage'&&between(packet.amount,.01,8)){
       game.takeDamage(packet.amount,packet.source==='pvp'?'pvp':'pve');
     }else if(packet.type==='reward'&&token(packet.id)){
-      game.reward(packet.id,packet.kind);
+      game.reward(packet.id,packet.kind,packet);
     }else if(packet.type==='invasion-end'&&role==='invader'){
       send(hostId,'leave');closeLocal(packet.won?'Invasion won. Your reward was saved.':'You were defeated. Your world visit is now offline.');
     }else if(packet.type.startsWith('duel-')&&role==='guest'){
@@ -300,7 +303,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   }
   function cleanRoster(raw){
     if(!Array.isArray(raw))return [];
-    return raw.slice(0,maxFriends+2).flatMap(entry=>{
+    return raw.slice(0,onlineCapacity).flatMap(entry=>{
       const frame=cleanOnlineFrame(entry,game.validPlace,game.cleanLook);
       return frame&&token(entry.id)&&['host','guest','invader'].includes(entry.role)?
         [{...frame,id:entry.id,name:nameOf(entry.name),role:entry.role}]:[];
@@ -406,7 +409,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     if(role!=='host'||!Array.isArray(contributors))return;
     const receipt=transactionId();
     for(const peer of new Set(contributors))if(links.get(peer)?.role==='guest')
-      send(peer,'reward',{id:receipt,kind:'co-op'});
+      send(peer,'reward',{id:receipt,kind:'co-op',bandit:id,mode});
   }
 
   function duelTo(id,packet){
@@ -558,7 +561,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
       const trade={id:transactionId(),from:id,to:to.id,profiles,offer:packet.offer,stage:'offer',ready:new Set()};
       trade.timer=setTimeout(()=>finishTrade(trade,false),45000);
       trades.set(trade.id,trade);
-      sendTrade(to.id,{type:'trade-offer',id:trade.id,name:from.name,offer:trade.offer});
+      sendTrade(to.id,{type:'trade-offer',id:trade.id,from:from.id,name:from.name,offer:trade.offer});
       return;
     }
     const trade=trades.get(packet.id);
@@ -577,8 +580,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   }
   function handleLocalTrade(packet){
     if(packet.type==='trade-offer'&&offerOkay(packet.offer)&&token(packet.id)&&!tradeBusy){
-      incomingTrade={id:packet.id,name:nameOf(packet.name),...packet.offer};
-      info('Trade from '+incomingTrade.name,'Open Online to review the offer.');
+      incomingTrade={id:packet.id,from:token(packet.from)?packet.from:null,name:nameOf(packet.name),...packet.offer};
+      info('Trade from '+incomingTrade.name,'Open Online or right-click their avatar to review it.');
     }else if(packet.type==='trade-prepare'){
       const exact=tradeConsent&&['give','giveCount','want','wantCount'].every(key=>packet[key]===tradeConsent[key]);
       const ready=token(packet.id)&&offerOkay(packet)&&exact&&game.prepareTrade(packet,role==='host'?game.profile():tradeHost);
@@ -601,7 +604,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     propose:proposed,approveTrade,isRemote,peers,pvpTarget,pvpAttack,hitPeer,encounterWon,
     requestDuel,respondToDuel,stopDuel,duelLife:()=>duel?.health,
     pvpInRange:()=>Boolean(pvpTarget()),following:()=>followId,role:()=>role,
-    attack:kind=>isRemote()&&role==='guest'&&send(hostId,'attack',{kind}),
+    attack:(kind,encounter)=>isRemote()&&role==='guest'&&send(hostId,'attack',{kind,encounter}),
     shutdown:()=>closeLocal('')
   };
 }
