@@ -1,7 +1,7 @@
 import {createPeerTransport} from './online-transport.js';
 import {cleanOnlineCompanion} from './online-companions.js';
 
-const protocol=3;
+const protocol=4;
 export const onlineCapacity=12;
 const meleeDistance=2.7;
 const bowDistance=13;
@@ -38,6 +38,7 @@ export function cleanOnlineFrame(raw,validPlace,cleanLook){
     belowDeck:raw.belowDeck===true,diving:raw.diving===true,
     pet,riding:pet&&!raw.dungeon&&(raw.riding==='ground'||raw.riding==='fly')?raw.riding:null,
     bounty:token(raw.bounty)?raw.bounty:null,protected:raw.protected===true,walkingTrail:raw.walkingTrail===true,
+    battle:token(raw.battle)?raw.battle:null,
     swing:between(raw.swing,0,1)?raw.swing:null,bowing:raw.bowing===true
   };
 }
@@ -238,7 +239,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
         if(!frame||Date.now()-link.received<42)return;
         link.received=Date.now();link.frame=frame;
       }else if(packet.type==='attack'&&attackKind(packet.kind)){
-        if(link.role==='guest'&&samePlace(selfFrame(),link.frame))game.remoteAttack({...link.frame,id},packet.kind,packet.encounter);
+        if(link.role==='guest'&&samePlace(selfFrame(),link.frame)&&
+          (link.frame.dungeon||token(packet.encounter)))game.remoteAttack({...link.frame,id},packet.kind,packet.encounter);
       }else if(packet.type==='pvp'&&attackKind(packet.kind)){
         playerAttack(id,packet.target,packet.kind);
       }else if(packet.type.startsWith('duel-')&&link.role==='guest'){
@@ -290,7 +292,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
       const signature=roster.map(peer=>peer.id+peer.name).join('|');
       if(signature!==lastNotified){lastNotified=signature;update();}
     }else if(packet.type==='damage'&&between(packet.amount,.01,8)){
-      game.takeDamage(packet.amount,packet.source==='pvp'?'pvp':'pve');
+      const source=['pvp','arrow','bandit'].includes(packet.source)?packet.source:'pve';
+      game.takeDamage(packet.amount,source,token(packet.encounter)?packet.encounter:undefined);
     }else if(packet.type==='reward'&&token(packet.id)){
       game.reward(packet.id,packet.kind,packet);
     }else if(packet.type==='invasion-end'&&role==='invader'){
@@ -402,8 +405,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     }
     duelHealth.clear();broadcastPeers();update();
   }
-  function hitPeer(id,amount,source='pve'){
-    if(role==='host'&&links.get(id)?.role&&between(amount,.01,8)) send(id,'damage',{amount,source});
+  function hitPeer(id,amount,source='pve',encounter){
+    if(role==='host'&&links.get(id)?.role&&between(amount,.01,8))send(id,'damage',{amount,source,encounter});
   }
   function encounterWon(id,mode,contributors){
     if(role!=='host'||!Array.isArray(contributors))return;

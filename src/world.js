@@ -2098,6 +2098,7 @@ export function createWorld(container,state,callback) {
     if(travel>=6) return;
     if(building) tryBlock(button===2,pointer);
     else if(button===2&&callback.onOnlinePlayer?.(pickPlayer(e,onlineActors,actor=>actor.avatar.group),e))return;
+    else if(button===2&&online?.role?.()&&combat.pickBattle(pickPlayer,e))return;
     else if(combat.isFighting()&&e.pointerType==='mouse'){
       if(button===0) combat.action('attack');
       if(button===2) combat.action('lock');
@@ -2149,6 +2150,9 @@ export function createWorld(container,state,callback) {
         pvpReady:!state.transit&&!cameraRoom&&grounded&&!building,...combat.onlineDefense()};
     },
     onlineEnemy:combat.onlineEnemy,
+    onlineEncounters:combat.onlineEncounters,
+    peerBattle:combat.peerBattle,
+    selectBattle:combat.selectBattle,
     setOnlineEnemy(snapshot){
       const applied=combat.setOnlineEnemy(snapshot);
       if(applied) needsRender=true;
