@@ -17,6 +17,7 @@ import {streamLandscape} from './world-stream.js';
 import {canFly,geography,worldPoint,regionPoint,groundRealmAt,nearestGround,worldBounds,oceanLevel,surfaceRoute} from './overworld.js';
 import {traveler} from './traveler.js';
 import {normalizeLook} from './wardrobe.js';
+import {makePlayerPicker,onlineWalking,stepOnlinePose} from './online-motion.js';
 import {marketStalls} from './market.js';
 
 import {home as cloverCottage,extensions,homesteadDoorHalfWidth,homesteadLayout,homesteadServicePoint,propertyArea,propertyArrival,propertyDoors,towerDoorZ,wizardTowerPoint} from './homestead.js';
@@ -1078,6 +1079,7 @@ export function createWorld(container,state,callback) {
         avatar.group.name='online-avatar';
         indoorLayers(avatar.group);
         avatar.group.position.set(peer.x,Number.isFinite(peer.y)?peer.y:playerFloor(peer.x,peer.z),peer.z);
+        avatar.group.rotation.y=peer.facing??peer.yaw;
         label.dataset.onlinePeer=peer.id;
         scene.add(avatar.group);
         actor={avatar,label,appearance};
@@ -1093,19 +1095,15 @@ export function createWorld(container,state,callback) {
       const tag=peer.role==='invader'?'Invader · '+name:name;
       if(actor.label.lastElementChild.textContent!==tag) actor.label.lastElementChild.textContent=tag;
       actor.peer=peer;
-      const position=actor.avatar.group.position,match=peer.transit?null:peerRoom(peer.x,peer.z);
-      const delta=Math.hypot(peer.x-position.x,peer.z-position.z);
-      const factor=delta>12||actor.room!==match?1:1-Math.exp(-dt*12);
+      const match=peer.transit?null:peerRoom(peer.x,peer.z);
+      const travel=stepOnlinePose(actor.avatar.group,{
+        x:peer.x,z:peer.z,y:Number.isFinite(peer.y)?peer.y:playerFloor(peer.x,peer.z),facing:peer.facing??peer.yaw
+      },dt,{snap:actor.room!==match});
       actor.room=match;
-      position.x=T.MathUtils.lerp(position.x,peer.x,factor);
-      position.y=T.MathUtils.lerp(position.y,Number.isFinite(peer.y)?peer.y:playerFloor(peer.x,peer.z),factor);
-      position.z=T.MathUtils.lerp(position.z,peer.z,factor);
-      const facing=Number.isFinite(peer.facing)?peer.facing:Number.isFinite(peer.yaw)?peer.yaw+Math.PI:0;
-      actor.avatar.group.rotation.y+=deltaAngle(facing,actor.avatar.group.rotation.y)*factor;
       actor.avatar.group.visible=match===cameraRoom&&
         Math.hypot(peer.x-state.player.x,peer.z-state.player.z)<64&&
         (!coastal||Boolean(peer.belowDeck)===Boolean(state.player.belowDeck));
-      animate(actor.avatar,elapsed,Boolean(peer.moving)||delta>.24);
+      animate(actor.avatar,elapsed,onlineWalking(actor,travel,peer.moving,dt));
       if(peer.guard) actor.avatar.arms[1].rotation.x=-1.05;
     }
   }
@@ -2061,6 +2059,7 @@ export function createWorld(container,state,callback) {
   resetCamera();
   frameId=requestAnimationFrame(frame);
   const canvas=renderer.domElement;
+  const pickPlayer=makePlayerPicker(canvas,camera);
   function closeWildArena(){
     if(!wildArena) return;
     wildArena.dispose();
@@ -2117,6 +2116,7 @@ export function createWorld(container,state,callback) {
     readPointer(e);
     if(travel>=6) return;
     if(building) tryBlock(button===2,pointer);
+    else if(button===2&&callback.onOnlinePlayer?.(pickPlayer(e,onlineActors,actor=>actor.avatar.group),e))return;
     else if(combat.isFighting()&&e.pointerType==='mouse'){
       if(button===0) combat.action('attack');
       if(button===2) combat.action('lock');

@@ -310,7 +310,7 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     const target=pvp?rival:enemy;
     const d=target?distance(p,target):null,warning=!pvp&&enemy.wind>0&&enemy.stun<=0;
     const threatName=pvp?rival?.name??'Rival player':enemy.data.name;
-    setText(kindLabel,pvp?'Invasion':encounterKind(enemy));
+    setText(kindLabel,pvp?(rival?.sparring?'Duel':'Invasion'):encounterKind(enemy));
     setText(name,threatName);
     setText(distanceLabel,d===null?'':Math.round(d)+' m');
     name.title=pvp?threatName:enemy.data.title;
@@ -324,9 +324,10 @@ export function createCombat({scene,container,state,realm,terrainHeight,walkable
     if(warning) windFill.style.transform='scaleX('+clamp(1-enemy.wind/enemy.windLength,0,1)+')';
     danger.max=pvp?5:enemy.profile.hearts;danger.value=pvp?rival?.health??5:enemy.hp;
     danger.setAttribute('aria-label',pvp?'Rival health':'Bandit resolve');
-    const whole=Math.ceil(state.health);
+    const hp=online?.duelLife?.()??state.health;
+    const whole=Math.ceil(hp);
     setText(life,'♥'.repeat(whole)+'♡'.repeat(5-whole));
-    life.setAttribute('aria-label',Math.round(state.health*10)/10+' of five hearts');
+    life.setAttribute('aria-label',Math.round(hp*10)/10+' of five hearts');
     meter.value=stamina;
     guardButton.setAttribute('aria-pressed',String(guard));
     lockButton.setAttribute('aria-pressed',String(lock));
