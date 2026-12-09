@@ -3,7 +3,7 @@ import {premiumClothes} from './premium-clothes.js';
 import {unlockPremium} from './premium-progress.js';
 import './adventure-gear.css';
 import {advanceStory,followStory,signalNames,storyIndex,storyPuzzle,storyStep,validPuzzleMove} from './story-trails.js';
-import {equipStock,sleepThroughNight,combatGear,protectionAmulet,protectionActive,adventureQuickSlots,ableToCarryRider} from './adventure-gear.js';
+import {equipStock,sleepThroughNight,combatGear,protectionAmulet,protectionActive,adventureQuickSlots,ableToCarryRider,fitToRide} from './adventure-gear.js';
 import './property-map.css';
 import './property-walk.css';
 import './property-entry.css';
@@ -1031,10 +1031,12 @@ function action(type,id) {
       return;
     }
     case 'quick-slot':
-      if(building||ui.opened||dungeonCleanup) return;
       if(id==='ride'){
-        if(state.rideHotbar&&world?.canRide(state.active)) action('ride',state.active);
-      }else world?.combat(id);
+        if(building||dungeonCleanup||ui.opened&&ui.opened!=='companions') return;
+        const companion=state.riding??state.active;
+        if(state.riding||fitToRide(state,companion,species)) action('ride',companion);
+        else ui.toast('Choose a rideable companion','In Friends, select Roam on Rudolf or a unicorn.','paw');
+      }else if(!building&&!ui.opened&&!dungeonCleanup) world?.combat(id);
       return;
     case 'wizard-travel':
       if(ui.opened==='wizardTower'&&nearHomestead(state)&&state.homestead.extensions.wizardTower&&state.dungeons.towers[id]){
@@ -1489,6 +1491,12 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat) action('jewelry');
     return;
   }
+  if(!building&&!dungeonCleanup&&(!ui.opened||ui.opened==='companions')&&
+      (key==='5'||e.code==='Numpad5')&&!e.target.closest?.('input,textarea,select,[contenteditable]')){
+    e.preventDefault();
+    if(!e.repeat) action('quick-slot','ride');
+    return;
+  }
   if(ui.opened) return;
   if(state.transit?.mode==='fly'&&(key===' '||key==='x')){
     e.preventDefault();world.setKey(key,true);return;
@@ -1506,7 +1514,7 @@ window.addEventListener('keydown',e=>{
   else if(key==='r'&&state.riding) action('ride-current');
   else if(key===' '){e.preventDefault();world.jump();}
   else if(building&&/^[1-9]$/.test(key)) selectPiece(availableBuildPieces(state,buildTypes)[Number(key)-1]);
-  else if(!building&&/^[1-5]$/.test(key)) action('quick-slot',adventureQuickSlots[Number(key)-1][0]);
+  else if(!building&&/^[1-4]$/.test(key)) action('quick-slot',adventureQuickSlots[Number(key)-1][0]);
 });
 window.addEventListener('keyup',e=>{
   const key=e.key.toLowerCase();

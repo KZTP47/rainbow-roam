@@ -18,7 +18,7 @@ Open **Settings → DualSense controller controls** for flight, combat, and buil
 
 Open **Journal → Story trails** to find ten adventures for each atlas destination. Look for clues that appear as you follow a trail, talk to its witnesses, solve local puzzles, and explore underground.
 
-Befriend Rudolf or a unicorn, then choose **Ride** in Friends. Choose **Add Ride to hotbar** to mount or dismount your active companion with **5**, **D-pad Right**, or the hotbar button. Pet victories grant XP up to level 100. The two evolutions require levels 25 and 70 plus the listed friendship and offering. Use **Evolution line** to display any unlocked form. The Pet Arena has advanced brackets at levels 25, 50 and 75. Shop, finish stories, or win battles to unlock clothes, pins and premium skins in **Wardrobe → Collection**.
+Befriend Rudolf or a unicorn and select **Roam** in Friends. Press **5** or **D-pad Right** to mount or dismount your active companion on open ground. Choose **Add Ride to hotbar** to display a clickable Ride slot. Pet victories grant XP up to level 100. The two evolutions require levels 25 and 70 plus the listed friendship and offering. Use **Evolution line** to display any unlocked form. The Pet Arena has advanced brackets at levels 25, 50 and 75. Shop, finish stories, or win battles to unlock clothes, pins and premium skins in **Wardrobe → Collection**.
 
 Open **Wardrobe → Premium** to inspect front and back garment illustrations, try on fitted clothes, and find comparable real-world styles on retailers’ sites. Earn them through milestones in ten parts of the game, including exploration, crafting, dungeon runs, and pet training.
 
