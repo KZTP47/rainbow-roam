@@ -10,6 +10,7 @@ import {seeded,lake,paths} from './map-data.js';
 import {townsByPlace} from './town-data.js';
 import {isSoutheast,southeastRegion} from './southeast.js';
 import {isRouteMap} from './southeast-routes.js';
+import {vowbellRealm} from './vowbell.js';
 
 export function streamLandscape(scene,realm,state){
   const terrain=new Proxy(Object.create(null),{get(cache,id){return cache[id]??=horizonTerrain(id);}});
@@ -32,7 +33,7 @@ export function streamLandscape(scene,realm,state){
   for(let i=1;i<xs.length;i++) for(let j=1;j<zs.length;j++){
     const tx=xs[i-1],tz=zs[j-1],x=xs[i],z=zs[j];
     const owner=route?realm:groundRealmAt((x+tx)/2,(z+tz)/2);
-    if(x===tx||z===tz||owner&&!isSoutheast(owner))continue;
+    if(x===tx||z===tz||owner&&owner!==vowbellRealm&&!isSoutheast(owner))continue;
     const yy=oceanLevel-altitude;
     sand.push(tx-base.x,yy,tz-base.z,tx-base.x,yy,z-base.z,x-base.x,yy,tz-base.z,
       x-base.x,yy,tz-base.z,tx-base.x,yy,z-base.z,x-base.x,yy,z-base.z);
@@ -42,7 +43,7 @@ export function streamLandscape(scene,realm,state){
   seaGeometry.computeVertexNormals();
   const harborLights=route?null:valleyLights(scene,base,altitude);
   const seaMat=new T.ShaderMaterial({
-    uniforms:{clock:{value:0},night:{value:0},tropical:{value:isSoutheast(realm)?1:0},
+    uniforms:{clock:{value:0},night:{value:0},tropical:{value:isSoutheast(realm)||realm===vowbellRealm?1:0},
       neon:{value:southeastRegion(realm)?.style==='canal'?1:0}},side:T.DoubleSide,
     vertexShader:'varying vec3 p;varying float range;void main(){p=position;vec4 v=modelViewMatrix*vec4(position,1.);range=length(v.xyz);gl_Position=projectionMatrix*v;}',
     fragmentShader:`varying vec3 p;varying float range;uniform float clock,night,tropical,neon;

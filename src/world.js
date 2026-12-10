@@ -53,6 +53,7 @@ import {southeastGameNames} from './southeast-games.js';
 import {isRouteMap,routeMaps} from './southeast-routes.js';
 import {routeCollections,routeFriendFor} from './route-epics.js';
 import {drawSoutheastSign} from './southeast-art.js';
+import {vowbellRealm,vowbellPlaces,vowbellLanterns,weddingVenue} from './vowbell.js';
 
 const GRID=1.2;
 const wildEncounterRange=13;
@@ -81,8 +82,9 @@ export function createWorld(container,state,callback) {
   const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,SCALE_MAX));
   renderer.outputColorSpace=T.SRGBColorSpace;
-  renderer.toneMapping=southeastRealm?T.NeutralToneMapping:T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=southeastRealm ? .89 : 1.06;
+  const brightCoast=southeastRealm||realm===vowbellRealm;
+  renderer.toneMapping=brightCoast?T.NeutralToneMapping:T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=realm===vowbellRealm?.78:southeastRealm?.89:1.06;
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   container.append(renderer.domElement);
@@ -230,7 +232,7 @@ export function createWorld(container,state,callback) {
   scene.add(wakeMesh);wakeMesh.visible=false;
   if(valley) travelArch(scene,terrainHeight,...voyageGate(realm,atlas[realm].entry));
   const regionsHere=valley?[]:realmRegions(realm);
-  const gates=southeastRealm?[]:(valley?[[atlas[realm].entry]]:regionsHere).map(([id])=>voyageGate(realm,id));
+  const gates=southeastRealm?[]:(valley||realm===vowbellRealm?[[atlas[realm].entry]]:regionsHere).map(([id])=>voyageGate(realm,id));
   for(const trail of placements.trails){
     drawSoutheastSign(scene,terrainHeight,trail,atlas[trail.destination.realm].name);
     doorSignals.add({x:trail.x,z:trail.z,y:terrainHeight(trail.x,trail.z)+3.71,radius:36});
@@ -987,6 +989,7 @@ export function createWorld(container,state,callback) {
     const p=worldPoint(realm,x,z), owner=groundRealmAt(p.x,p.z);
     if(!owner) return oceanLevel-altitude;
     if(isSoutheast(owner)&&stream.groundHeight(x,z)+altitude<oceanLevel) return oceanLevel-altitude;
+    if(owner===vowbellRealm&&stream.groundHeight(x,z)+altitude<oceanLevel) return oceanLevel-altitude;
     if(owner==='valley'&&lakeValue(p.x,p.z)<.91) return -.43-altitude;
     const local=regionPoint(owner,p.x,p.z);
     if(owner==='silverrun'&&inRiver(local.x,local.z)) return riverLevel-altitude;
@@ -1407,7 +1410,7 @@ export function createWorld(container,state,callback) {
     const sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
     const shoulder=shipInterior?.29:interior?0:building?(aspect<.85?1.05:1.93):fighting?.76+2.15*meleeCamera:state.riding?(aspect<.85?2.45:3.74):0;
     const cityCamera=inSpirehaven(p)&&!building;
-    const structureCamera=(southeastRealm||realm==='silvercoast'||cityCamera||
+    const structureCamera=(southeastRealm||realm===vowbellRealm||realm==='silvercoast'||cityCamera||
       walkInRooms.some(room=>Math.hypot(p.x-room.x,p.z-room.z)<22))&&!building;
     let fraction=1;
     if(!inFlight&&(fighting||interior||valley&&!building||structureCamera)){
@@ -1594,6 +1597,17 @@ export function createWorld(container,state,callback) {
       return candidates.sort((a,b)=>a.d-b.d)[0]??null;
     }
     const candidates=[];
+    if(realm===vowbellRealm&&grounded&&!state.transit){
+      const venue=weddingVenue({...p,realm,grounded:true});
+      if(venue&&distance(vowbellPlaces[venue].x,vowbellPlaces[venue].z)<2.95)
+        candidates.push({d:-3,kind:'wedding-venue',id:venue,label:'Speak with the officiant',hint:vowbellPlaces[venue].name});
+      if(distance(-15,-.1)<2.05)candidates.push({d:-2,kind:'wedding-salon',label:'Open The Ribbon Mirror',hint:'Change your look'});
+      if(distance(-10,5.9)<2.05)candidates.push({d:-2,kind:'wedding-studio',label:'Open Opal Color Studio',hint:'Customize traveler features'});
+      const next=vowbellLanterns[state.vows.trail];
+      if(next&&distance(...next)<1.9)candidates.push({d:-2,kind:'wedding-lantern',label:'Light the trail lantern',
+        hint:`Maypole Green · ${state.vows.trail}/${vowbellLanterns.length} lit`});
+      if(distance(0,-35)<2.3)candidates.push({d:-1,kind:'wedding-trail',label:'Read the lantern trail sign',hint:'Maypole Green'});
+    }
     const lift=localRideStop();
     if(lift)candidates.push({d:.26,kind:'southeast-ride',label:lift.label,hint:'Local route'});
     const work=workHere();

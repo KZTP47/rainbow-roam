@@ -3,7 +3,7 @@ import {build} from 'vite';
 import {southeastTracks} from '../src/southeast-music.js';
 
 const htmlPath = new URL('../index.html', import.meta.url);
-const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, friendPictures, evolutionPictures, christmasVillage, christmasPictures, routeFriendPictures, ...licenses] = await Promise.all([
+const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, friendPictures, evolutionPictures, christmasVillage, christmasPictures, routeFriendPictures, vowbellIsland, vowbellCeremony, vowbellMarket, ...licenses] = await Promise.all([
   readFile(htmlPath, 'utf8'),
   readFile(new URL('../public/roam-cover.webp', import.meta.url), 'base64'),
   readFile(new URL('../public/roam.svg', import.meta.url), 'base64'),
@@ -15,6 +15,9 @@ const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, frie
   readFile(new URL('../public/christmas-village.webp',import.meta.url),'base64'),
   readFile(new URL('../public/christmas-portraits.webp',import.meta.url),'base64'),
   readFile(new URL('../public/route-friends.webp',import.meta.url),'base64'),
+  readFile(new URL('../public/vowbell-island.webp',import.meta.url),'base64'),
+  readFile(new URL('../public/vowbell-ceremony.webp',import.meta.url),'base64'),
+  readFile(new URL('../public/vowbell-market.webp',import.meta.url),'base64'),
   ...['three', 'fraunces', 'nunito', 'southeast-music', 'peer-online'].map(name =>
     readFile(new URL('../public/licenses/' + name + '.txt', import.meta.url), 'utf8'))
 ]);
@@ -39,6 +42,9 @@ const bundle = await build({
     __ROAM_NEW_FRIENDS__:JSON.stringify('data:image/webp;base64,'+friendPictures),
     __ROAM_EVOLUTION_PICTURES__:JSON.stringify('data:image/webp;base64,'+evolutionPictures),
     __ROAM_ROUTE_FRIEND_PICTURES__:JSON.stringify('data:image/webp;base64,'+routeFriendPictures),
+    __ROAM_VOWBELL_ISLAND__:JSON.stringify('data:image/webp;base64,'+vowbellIsland),
+    __ROAM_VOWBELL_CEREMONY__:JSON.stringify('data:image/webp;base64,'+vowbellCeremony),
+    __ROAM_VOWBELL_MARKET__:JSON.stringify('data:image/webp;base64,'+vowbellMarket),
     __ROAM_FIELD_PICTURES__:JSON.stringify('data:image/webp;base64,'+fieldPictures),
     __ROAM_ITEM_PICTURES__:JSON.stringify('data:image/webp;base64,'+itemPictures),
     __ROAM_WANTED_PICTURES__:JSON.stringify('data:image/webp;base64,'+wantedPictures)

@@ -1,4 +1,5 @@
 import {wardrobeStock,combatGear,protectionAmulet,protectionActive,uniqueFieldGear} from './adventure-gear.js';
+import {weddingRing} from './vowbell.js';
 import {icon} from './icons.js';
 import {items,recipes,species,villagers} from './content.js';
 import {atlas} from './horizons.js';
@@ -95,7 +96,7 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
     const store=marketAt(state,marketPlace);
     if(lastMarket!==store.name){lastMarket=store.name;selected.market='buy';}
     const buy=selected.market==='buy';
-    const stock=buy?store.goods:Object.keys(items).filter(id=>state.inventory[id]>0&&!Object.hasOwn(wardrobeStock,id)&&!uniqueFieldGear(id)&&!isRouteKeepsake(id)).map(id=>[id,sellPrice(id)+(state.townLife.blessings.trade>0?2:0),'coins']);
+    const stock=buy?store.goods:Object.keys(items).filter(id=>id!==weddingRing&&state.inventory[id]>0&&!Object.hasOwn(wardrobeStock,id)&&!uniqueFieldGear(id)&&!isRouteKeepsake(id)).map(id=>[id,sellPrice(id)+(state.townLife.blessings.trade>0?2:0),'coins']);
     const featured=store.goods.find(([id])=>Object.hasOwn(items,id))?.[0];
     return `<div class="folio-feature market-cover">${featured?itemBadge(featured):''}
       <div><h3>${store.name}</h3><p>${store.goods.length} local goods · Suncoins and Ranger badges in your wallet.</p></div>${purse()}</div>`+
@@ -103,7 +104,8 @@ export function frontierPanels(state,{action,itemBadge,wantedBadge,propertyPrevi
       `${state.transit?'<p class="folio-empty">Land before trading.</p>':''}
       <div class="folio-grid market-grid">${stock.filter(([id])=>Object.hasOwn(items,id)).map(([id,price,currency='coins'])=>{
         const [name]=items[id];
-        const available=!state.transit&&(!buy||state.wallet[currency]>=price&&!(state.inventory[id]>0&&(Object.hasOwn(wardrobeStock,id)||uniqueFieldGear(id))));
+        const ringTaken=id===weddingRing&&(state.inventory[id]>0||state.vows.pending||state.vows.marriage);
+        const available=!state.transit&&!ringTaken&&(!buy||state.wallet[currency]>=price&&!(state.inventory[id]>0&&(Object.hasOwn(wardrobeStock,id)||uniqueFieldGear(id))));
         return `<article class="market-goods">${itemBadge(id)}<strong>${name}</strong>
           <small>${money(price,currency)} · ${state.inventory[id]??0} owned</small>
           <div class="item-market-actions">${trackItem(id)}${action(buy?'Buy':'Sell',(buy?'buy-stock:':'sell-stock:')+id,'',

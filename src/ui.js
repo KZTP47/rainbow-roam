@@ -44,9 +44,14 @@ import {routeFriendTile} from './route-fauna.js';
 import {paintTidesCharts,tidesAtlasPanel,tidesMapCount,tidesMaps,tidesName,tidesNewsPage,tidesSearchResults,tidesTitleCard} from './tides-atlas.js';
 import './route-epics.css';
 import './tides-atlas.css';
+import {vowbellTitleCard,vowbellNewsPage} from './vowbell-ui.js';
+import {vowbellRealm} from './vowbell.js';
+import './vowbell.css';
 
 const panels={
   online:['compass','Online worlds'],
+  wedding:['heart','Wedding venue'],
+  weddingTrail:['sparkles','Lantern trail'],
   storyGame:['sparkles','Story challenge'],
   stories:['book','Story trails','Follow local stories across the world'],
   journal:['book','Quest journal','Find leads and track active quests'],
@@ -209,10 +214,11 @@ export function createUI(root, state, actions, hasSave) {
         <div class="cover-save">${action('Import progress','import-save','cloud-check','','small-action')}
           <p id="title-import-status" role="status"></p></div>
         <div class="cover-controls"><span class="keyboard-label">Keyboard, touch or PS5 controller</span><span class="controller-label"><kbd>×</kbd> Select <kbd>D-pad</kbd> Move selection</span></div>
-        ${tidesTitleCard()}
+        <div class="cover-expansions">${vowbellTitleCard()}${tidesTitleCard()}</div>
       </div>
       <div class="cover-bottom"><span>${icon('pin',16)} BLOSSOM VALLEY</span><span class="cover-note">FAR HORIZONS ${icon('sparkles',12)}</span></div>
       ${tidesNewsPage()}
+      ${vowbellNewsPage()}
     </main>
     <div id="hud" hidden>
       <div id="location"><span class="location-mark">${logo()}</span><div><small id="region-note"></small><strong id="region"></strong></div></div>
@@ -279,17 +285,21 @@ export function createUI(root, state, actions, hasSave) {
     closeSoutheastTable?.();
     closeSoutheastTable=null;southeastTable=null;
   }
-  const welcome=el('welcome'),tidesNews=el('tides-news');
-  function showTidesNews(open,focus=true){
-    if(!open&&tidesNews.hidden)return false;
-    welcome.querySelector('.cover-copy').hidden=open;
-    welcome.querySelector('.cover-bottom').hidden=open;
-    welcome.classList.toggle('show-tides-news',open);
-    tidesNews.hidden=!open;
-    if(open){
-      tidesNews.scrollTop=0;paintTidesCharts(tidesNews);
-      if(focus)el('tides-news-title').focus({preventScroll:true});
-    }else if(focus)welcome.querySelector('[data-action="tides-news"]').focus({preventScroll:true});
+  const welcome=el('welcome'),newsPages=['vowbell-news','tides-news'];
+  let titleNews=null;
+  function showTitleNews(id,focus=true){
+    if(!id&&!titleNews)return false;
+    const previous=titleNews;
+    titleNews=id;
+    welcome.querySelector('.cover-copy').hidden=Boolean(id);
+    welcome.querySelector('.cover-bottom').hidden=Boolean(id);
+    welcome.classList.toggle('show-tides-news',Boolean(id));
+    for(const page of newsPages)el(page).hidden=page!==id;
+    if(id){
+      el(id).scrollTop=0;
+      if(id==='tides-news')paintTidesCharts(el(id));
+      if(focus)el(id+'-title').focus({preventScroll:true});
+    }else if(focus)welcome.querySelector('[data-action="'+previous+'"]').focus({preventScroll:true});
     return true;
   }
   const jewelBox=createJewelBox(state,id=>actions.action('wear-jewel',id));
@@ -350,7 +360,8 @@ export function createUI(root, state, actions, hasSave) {
       const local=villagers.find(v=>v.region===regionKey&&!state.quests[v.id])??
         (isSoutheast(here)?villagers.find(v=>v.realm===here&&!state.quests[v.id]):null);
       const label=here==='hogwarts'&&!state.magic.house?'Join a Hogwarts house':local?'Meet '+local.name:'Explore '+atlas[here].name;
-      const hint=here==='hogwarts'&&!state.magic.house?'Talk to McGonagall in the Great Hall':
+      const hint=here===vowbellRealm?'Explore the shops or follow the Maypole lantern trail':
+        here==='hogwarts'&&!state.magic.house?'Talk to McGonagall in the Great Hall':
         local?.quest??(isSoutheast(here)?'Check the local map for trail signs':'Open the journal to follow a local story');
       el('objective').innerHTML=`<span class="quest-icon">${icon('compass',18)}</span><span><small>${atlas[here].name}</small><strong>${label}</strong><em>${hint}</em></span>`;
       return;
@@ -643,7 +654,7 @@ export function createUI(root, state, actions, hasSave) {
   }
 
   function mapTravel(id,label=regions[id].name,style='atlas-place'){
-    const unlocked=state.discoveries.includes(id);
+    const unlocked=id==='vowbellQuay'||state.discoveries.includes(id);
     return action(label,'travel:'+id,unlocked?'pin':'lock',
       unlocked?'':'disabled title="Visit this place to unlock fast travel"',style);
   }
@@ -666,7 +677,8 @@ export function createUI(root, state, actions, hasSave) {
         <span>Island atlas</span>${icon('arrow-right',18)}</button>
       </div>${routeKey}
       <p class="map-travel-note">Visit a place to unlock fast travel on the map.</p>
-      <div class="atlas-quick-links">${mapTravel(atlas.hogwarts.entry,'Visit Hogwarts','small-action')}
+      <div class="atlas-quick-links">${mapTravel('vowbellQuay','Teleport to Vowbell Island','small-action')}
+        ${mapTravel(atlas.hogwarts.entry,'Visit Hogwarts','small-action')}
         ${mapTravel(atlas.sky.entry,'Visit the floating islands','small-action')}</div>
       <div class="atlas-index"><h3>World regions</h3>
         ${ordered.map(id=>{
@@ -761,7 +773,7 @@ export function createUI(root, state, actions, hasSave) {
       ${skyStops.map(([id,r])=>`<button data-action="ferry:${id}" style="--realm:${r.color}">
         <span>${icon('pin',19)}</span><div><strong>${r.name}</strong><small>${r.note}</small></div>${icon('arrow-right',17)}</button>`).join('')}
       </div><h3>Expeditions</h3>`:''}<div class="atlas-list voyage-cards">
-      ${Object.entries(atlas).filter(([id])=>!isSoutheast(id)).map(([id,r])=>{
+      ${Object.entries(atlas).filter(([id])=>!isSoutheast(id)).sort(([first],[second])=>Number(second===vowbellRealm)-Number(first===vowbellRealm)).map(([id,r])=>{
         const visited=state.discoveries.filter(place=>(regions[place]?.realm??homeland)===id).length;
         const count=Object.values(regions).filter(place=>(place.realm??homeland)===id).length;
         return `<button data-action="voyage:${id}" style="--realm:${r.colors?.[0]??'#a5bb8e'}">
@@ -1082,7 +1094,7 @@ export function createUI(root, state, actions, hasSave) {
       <p class="muted">Progress is saved in this browser.</p>`;
   }
 
-  const views={...frontier.views,online:()=>actions.onlineView(detail),activities:()=>town.render(),craft:crafting,journal,stories,storyGame,companions,map,wardrobe:dressingRoom,settings,
+  const views={...frontier.views,online:()=>actions.onlineView(detail),wedding:()=>actions.weddingView(detail),weddingTrail:actions.weddingTrailView,activities:()=>town.render(),craft:crafting,journal,stories,storyGame,companions,map,wardrobe:dressingRoom,settings,
     epics:()=>epicPanel(state,detail?.contact,detail?.near),epicLock:()=>epicLockPanel(state,detail),
     routeCollection:()=>routeCollectionPanel(state.realm,state),
     atlas:voyageAtlas,care:companionCare,petArena,petNursery,wildEncounter,sorting,spells:spellbook,time:timeOfDay,wizardTower};
@@ -1093,7 +1105,7 @@ export function createUI(root, state, actions, hasSave) {
 
   function showPanel(id, info=null) {
     if(info?.table!==southeastTable)clearSoutheastTable();
-    if(id==='wardrobe'&&info==='collection') wardrobeTab='collection';
+    if(id==='wardrobe'&&['appearance','hair','collection'].includes(info)) wardrobeTab=info;
     if(id==='wardrobe'&&Object.hasOwn(premiumClothes,info?.premium)){
       wardrobeTab='premium';premiumTryOn=false;garmentBack=false;premiumPreview=info.premium;premiumCollection=premiumClothes[premiumPreview].collection;portraitView='full';
     }
@@ -1279,8 +1291,8 @@ export function createUI(root, state, actions, hasSave) {
     const button=event.target.closest('[data-action]');
     if(button) {
       const [key,id]=button.dataset.action.split(':');
-      if(key==='tides-news'||key==='tides-news-back'){
-        showTidesNews(key==='tides-news');return;
+      if(newsPages.some(id=>key===id||key===id+'-back')){
+        showTitleNews(newsPages.includes(key)?key:null);return;
       }
       if(key==='map-tab'||key==='open-tides-atlas') {
         const tab=key==='open-tides-atlas'?'southeast':id;
@@ -1426,7 +1438,7 @@ export function createUI(root, state, actions, hasSave) {
     if(event.target.id==='story-region-select')actions.action('story-region',event.target.value);
   });
   root.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&!welcome.hidden&&showTidesNews(false))event.preventDefault();
+    if(event.key==='Escape'&&!welcome.hidden&&showTitleNews(null))event.preventDefault();
   });
   el('start').addEventListener('click',actions.start);
   el('cover-audio').addEventListener('click',()=>actions.action('sound'));
@@ -1449,7 +1461,7 @@ export function createUI(root, state, actions, hasSave) {
   sound(); objective(); activeBuddy();
   return {
     get opened(){return opened;},
-    closeTidesNews:()=>showTidesNews(false),
+    closeTitleNews:()=>showTitleNews(null),
     view:el('view'),
     setControllerMode(value){root.classList.toggle('controller-mode',value);showPromptHint();},
     pickSaveFile(){saveMessage='';renderSaveMessage();filePicker.click();},
@@ -1493,7 +1505,7 @@ export function createUI(root, state, actions, hasSave) {
     clearToasts(){el('toast-stack').replaceChildren();},
     showGame(active) {
       el('welcome').hidden=active; hud.hidden=!active;
-      showTidesNews(false,false);
+      showTitleNews(null,false);
       if(!active) el('start').firstElementChild.textContent='Continue roaming';
       if(active) setTimeout(()=>el('intro-hint').classList.add('faded'),20000);
     },

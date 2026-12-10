@@ -3,6 +3,7 @@ import {dungeonEntrances} from './dungeons.js';
 import {dungeonHabitat} from './dungeon-habitats.js';
 import {receiveStock} from './adventure-gear.js';
 import {isSoutheast} from './southeast.js';
+import {vowbellRealm} from './vowbell.js';
 
 const motifs={
   tide:['tide slate','moorings','storm flag','a drowned causeway'],
@@ -41,7 +42,7 @@ caveByPlace.grove=dungeonEntrances.find(entry=>entry.id==='mossvault');
 caveByPlace.lake=dungeonEntrances.find(entry=>entry.id==='prismfault');
 caveByPlace.windmereDowns=dungeonEntrances.find(entry=>entry.id==='bellhollow');
 const realmOf=place=>place.realm??'valley';
-const districts=Object.entries(regions).filter(([,place])=>!isSoutheast(realmOf(place)));
+const districts=Object.entries(regions).filter(([,place])=>!isSoutheast(realmOf(place))&&realmOf(place)!==vowbellRealm);
 const people=Object.groupBy(villagers,v=>v.region??regionAt(v.x,v.z,v.realm));
 const regionalPeople=(id,except)=> (people[id]??[]).find(v=>v.id!==except);
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

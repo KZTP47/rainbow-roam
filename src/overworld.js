@@ -3,6 +3,7 @@ import {skyOrigin,skyIslands,skyRim} from './sky-islands.js';
 import {newRealmLayouts} from './new-regions.js';
 import {isSoutheast,southeast,southeastTrails} from './southeast.js';
 import {routeMapAt,routeMaps} from './southeast-routes.js';
+import {vowbellRealm} from './vowbell.js';
 
 export const oceanLevel=.43;
 export const worldBounds=1200;
@@ -41,6 +42,7 @@ export const surfaceGeography={
   ...newRealmLayouts,
   ...southeast,
   holly:{x:0,z:-391,rx:59,rz:59,title:'Hollybell Country',tone:'#e0eef4'},
+  [vowbellRealm]:{x:-657,z:-192,rx:56,rz:53,title:'Vowbell Island',tone:'#e9aabc'},
   sky:{...skyOrigin,rx:Math.ceil(Math.max(...Object.values(skyIslands).map(i=>Math.abs(i.world[0]-skyOrigin.x)))+skyRim+8),
     rz:Math.ceil(Math.max(...Object.values(skyIslands).map(i=>Math.abs(i.world[1]-skyOrigin.z)))+skyRim+8),title:'The Aerie',tone:'#a4b2c6'}
 };

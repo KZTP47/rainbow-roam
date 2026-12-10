@@ -42,6 +42,14 @@ Travel and fight shared enemies with your companions. Right-click a player to fo
 
 Travelers who know a live world code can attempt an invasion. If they enter, the host sees a **World invaded** alert. **Online** also lets visitors continue offline at their current location or return to their original world. The game uses WebRTC and public PeerJS Cloud connection signaling. Worlds and saves are kept in players’ browsers.
 
+## Vowbell Island
+
+Open **Voyage Atlas → Vowbell Island** to teleport to Ribbon Quay, even on a new save. Follow the lanes to the ring shop, formalwear atelier, salon, color studio, gift garden, two ceremony venues, a reception terrace, meadows, groves, and the Maypole lantern trail. The whole island is walkable as one map.
+
+Buy a Vowbell wedding ring at **Knot & Pearl**. Shop at **Rosewater Atelier** and use **Wardrobe → Collection** to wear your wedding clothes. Host or join an online world and meet your partner at **Petal Chapel** or **Pearlglass Hall**. Each traveler brings a ring. Accept the wedding invitation to exchange rings and see the ceremony on both screens. Your marriage is recorded in your browser save.
+
+The **Vowbell Island** card on the title screen shows screenshots and directions.
+
 ## Santa’s Christmas Calendar
 
 From December 1 through 31 on your local clock, look for Santa in town. Talk to him and open any doors through today’s date, including days you missed. Progress is shared across towns and starts fresh each December. Gifts include companions, treats, earrings, necklaces, and cottage furniture.
