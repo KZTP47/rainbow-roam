@@ -158,15 +158,16 @@
   padding:6px;border-radius:5px;background:#4f355d;color:#fff3dc;overflow-wrap:anywhere}
 .kart-online-results small {color:#f2c99e}
 .kart-touch {display:none}
-@media (pointer:coarse) {
-  .kart-touch {position:absolute;left:12px;right:12px;bottom:12px;display:grid;grid-template-columns:55px 55px 1fr 55px 55px 55px;gap:6px;touch-action:none}
-  .kart-touch button {min-width:0;min-height:48px;border:1px solid #d7a3d2;border-radius:11px;background:#3a254dda;color:#fff3c6}
+@media (any-pointer:coarse) {
+  .kart-touch {position:absolute;left:var(--touch-edge,12px);right:var(--touch-edge,12px);bottom:max(10px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;align-items:end;pointer-events:none;touch-action:none}
+  .kart-touch-bank {display:grid;grid-template-columns:repeat(2,minmax(49px,1fr));gap:5px;pointer-events:auto}
+  .kart-touch button {min-width:0;min-height:44px;padding:0 7px;border:1px solid #d7a3d2;border-radius:11px;background:#3a254dec;color:#fff3c6;font-weight:800;touch-action:none}
+  .kart-touch .kart-touch-gas {grid-column:1/-1;min-height:53px;background:#6c4a60}
   .kart-touch button[data-pressed=true] {background:#f4b65b;color:#3a2440}
-  .kart-touch [data-input=drift] {justify-self:end;width:55px}
   .kart-race-note {display:none}
   .kart-race-item .kart-item-key {display:none}
   .kart-race-item .kart-item-touch {display:initial}
-  .kart-race-charge,.kart-minimap {bottom:72px}
+  .kart-race-charge,.kart-minimap {bottom:119px}
 }
 @media (max-width:800px) {
   .kart-cover-card img {display:none}
@@ -191,8 +192,4 @@
   .kart-pause {width:37px;height:36px}
   .kart-race-item {top:75px;left:8px}
   .kart-race-note {display:none}
-}
-@media (max-width:400px) {
-  .kart-touch {grid-template-columns:42px 42px 1fr 48px 48px 48px;gap:5px}
-  .kart-touch [data-input=drift] {width:48px}
 }

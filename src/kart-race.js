@@ -88,7 +88,7 @@ function newKart(design,driver,index,halfWidth){
   const car=normalizeKartDesign(design);
   return {id:driver?.id??'player',driver,design:car,stats:kartStats(car),index,
     progress:-2.3-Math.floor(index/2)*4.3,lane:halfWidth*(index%2?.28:-.28),
-    x:0,y:0,z:0,yaw:0,turn:0,sideSpeed:0,lean:0,speed:0,
+    x:0,y:0,z:0,yaw:0,turn:0,sideSpeed:0,lean:0,speed:0,lapReached:0,
     item:null,itemWait:0,shield:0,hit:0,boost:0,charge:0,drifting:false,
     air:0,lift:0,offroad:false,wallWait:0,checkpoint:new Map(),
     finishAt:null,lastBump:-10};
@@ -174,7 +174,7 @@ export function createKartRace(track,design,{seed=6047,entrants=null}={}){
   }
 
   function interact(actor,oldProgress){
-    if(actor.air>.4||actor.finishAt!==null)return;
+    if(actor.air>.4||actor.finishAt!==null||actor.progress<=oldProgress)return;
     for(const feature of [...features,...activeTraps]){
       if(!feature.available||feature.owner===actor.id)continue;
       const delta=arcDelta(feature.distance,oldProgress,length);
@@ -225,7 +225,7 @@ export function createKartRace(track,design,{seed=6047,entrants=null}={}){
       actor.lane=0;
       actor.sideSpeed=0;
       actor.turn=0;
-      actor.speed=Math.min(actor.speed,10);
+      actor.speed=clamp(actor.speed,0,10);
       actor.air=actor.lift=0;
       actor.hit=0;
       actor.charge=0;
@@ -250,41 +250,52 @@ export function createKartRace(track,design,{seed=6047,entrants=null}={}){
     if(actor.hit>0)topSpeed*=.59;
     actor.offroad=Math.abs(actor.lane)>halfWidth*.98;
     if(actor.offroad)topSpeed*=.64+grip*.11;
-    topSpeed*=1-brake*.78;
     const acceleration=(7.1+stats.accel*.64)*(actor.boost>0?1.50:1);
-    const gap=topSpeed*throttle-actor.speed;
-    const drag=bot?16:brake>0?20.5:throttle===0?8.2:12.3;
-    actor.speed=Math.max(0,actor.speed+clamp(gap*4.5,-drag,acceleration)*stepSize);
-    actor.speed=Math.max(0,actor.speed-point.grade*1.66*stepSize);
+    const braking=brake>.02;
+    const reversing=braking&&throttle<.05&&actor.speed<=.45&&!bot;
+    const targetSpeed=reversing?-5.4*brake:braking?0:topSpeed*throttle;
+    const deceleration=braking?33*brake+6:bot?16:throttle===0?8.2:12.3;
+    const speedChange=clamp((targetSpeed-actor.speed)*5.5,-deceleration,acceleration);
+    actor.speed+=speedChange*stepSize;
+    if(actor.speed>.5&&throttle>0&&!braking)actor.speed-=point.grade*1.66*stepSize;
+    if(!reversing&&Math.abs(actor.speed)<.04)actor.speed=0;
 
-    const turnTarget=steer*(drift?.66:.43)*(actor.hit>0?.55:1);
-    actor.turn=lerp(actor.turn,turnTarget,Math.min(1,stepSize*(5.6+grip*4.1)));
-    const curvePush=-clamp(point.curvature*actor.speed*actor.speed*(drift?.37:.25),-6.1,6.1)*(1-grip*.46);
-    const lateralTarget=(Math.sin(actor.turn)*actor.speed*.96+curvePush)*(actor.air>.05?.42:1);
-    actor.sideSpeed=lerp(actor.sideSpeed,lateralTarget,stepSize*(drift?3.7:5.7+grip*3.1));
-    if(actor.offroad)actor.sideSpeed-=Math.sign(actor.lane)*stepSize*13.8;
+    const maxTurn=drift?(bot?.66:.55):bot?.43:.35;
+    const turnResponse=bot?5.6+grip*4.1:drift?7.4:10+grip*3;
+    actor.turn=lerp(actor.turn,steer*maxTurn*(actor.hit>0?.63:1),stepSize*turnResponse);
+    const curveLimit=bot?6.1:4.3;
+    const curveFactor=drift?(bot?.37:.25):bot?.25:.145;
+    const curvatureForce=point.curvature*actor.speed*Math.abs(actor.speed)*curveFactor;
+    const curvePush=-clamp(curvatureForce,-curveLimit,curveLimit)*(1-grip*(bot?.46:.56));
+    const lateralTarget=(Math.sin(actor.turn)*actor.speed*.98+curvePush)*(actor.air>.05?.42:1);
+    const lateralResponse=drift?(bot?3.7:5.8):bot?5.7+grip*3.1:10.8+grip*3;
+    actor.sideSpeed=lerp(actor.sideSpeed,lateralTarget,stepSize*lateralResponse);
+    if(actor.offroad)actor.sideSpeed-=Math.sign(actor.lane)*stepSize*17;
     actor.lane+=actor.sideSpeed*stepSize;
     actor.lean=lerp(actor.lean,clamp(-actor.sideSpeed*.046,-.39,.39),stepSize*10);
     const wall=halfWidth*1.34;
     if(Math.abs(actor.lane)>wall){
       actor.lane=Math.sign(actor.lane)*wall;
-      actor.sideSpeed=-Math.sign(actor.lane)*Math.max(1.7,Math.abs(actor.sideSpeed)*.35);
+      actor.sideSpeed=-Math.sign(actor.lane)*Math.min(.6,Math.abs(actor.sideSpeed)*.12);
       if(actor.wallWait===0){
         actor.wallWait=.7;
-        actor.speed*=.85;
+        actor.speed*=bot?.85:.92;
         emit('bump',actor,{source:'wall'});
       }
     }
     const turnLength=clamp(1-point.curvature*actor.lane,.88,1.12);
-    actor.progress+=actor.speed*Math.cos(actor.turn)*stepSize/turnLength;
+    actor.progress=Math.max(-32,actor.progress+actor.speed*Math.cos(actor.turn)*stepSize/turnLength);
     if(actor.air>0){
       actor.air+=actor.lift*stepSize;
       actor.lift-=13.8*stepSize;
       if(actor.air<=0)actor.air=actor.lift=0;
     }
     placeKart(actor);
-    const passed=Math.floor(actor.progress/length),previousLap=Math.floor(oldProgress/length);
-    if(actor===player&&passed>previousLap&&passed>0&&passed<track.laps)emit('lap',actor,{lap:passed+1});
+    const passed=Math.floor(actor.progress/length);
+    if(actor===player&&passed>actor.lapReached&&passed<track.laps){
+      actor.lapReached=passed;
+      emit('lap',actor,{lap:passed+1});
+    }
     if(actor.progress>=finishDistance&&actor.finishAt===null){
       actor.finishAt=state.time-stepSize*(actor.progress-finishDistance)/(actor.progress-oldProgress);
       if(entrants)emit('finish',actor);

@@ -4,6 +4,7 @@ import {mountAeriePortalArt} from './aerie-portal-art.js';
 import {installKartPortals} from './kart-portals.js';
 import {kartPadFootprint,kartPortalSites} from './kart-portal-layout.js';
 import * as T from 'three';
+import {createSpeechBubbles} from './online-chat-ui.js';
 import {animate,buildPiece,creature,person,part,material} from './models.js';
 import {populate,resourceModel,homes,batchStatic,terrainHeight as valleyHeight,walkable as valleyWalkable,lakeValue} from './landscape.js';
 import {horizonResource,horizonTerrain,populateHorizon,travelArch,voyageGate} from './horizon-land.js';
@@ -287,6 +288,7 @@ export function createWorld(container,state,callback) {
   const edgeLines=new T.LineSegments(new T.EdgesGeometry(parcelGeometry),new T.LineBasicMaterial({color:'#fff2ca',transparent:true,opacity:.8,depthWrite:false}));
   edgeLines.visible=false;scene.add(edgeLines);
   const labels=document.querySelector('#world-labels');
+  const speech=online?.chat?createSpeechBubbles(labels,online.chat.preview):null;
   let kartGates;
   const safeGround=(x,z)=>walkable(x,z)&&landscape.isClear(x,z)&&!town?.blocks(x,z)&&!caves.some(cave=>caveObstructs(cave,x,z))&&!kartGates?.blocks(x,z);
   kartGates=installKartPortals(scene,realm,(x,z)=>safeGround(x,z)&&!homestead?.blocks?.(x,z),terrainHeight,basePlacement,kartSites,land?.road);
@@ -2059,6 +2061,15 @@ export function createWorld(container,state,callback) {
     }
     buildPreview();
     renderer.render(scene,camera);
+    if(speech){
+      speech.begin();
+      if(!paused&&!building){
+        if(player.group.visible)speech.pin(online.chat.self(),camera,player.group.position,state.look.morph===3?2.12:2.66);
+        for(const {avatar,peer} of onlineActors.values())if(avatar.group.visible&&Math.hypot(peer.x-state.player.x,peer.z-state.player.z)<32)
+          speech.pin(peer.id,camera,avatar.group.position,peer.look?.morph===3?2.25:2.80);
+      }
+      speech.end();
+    }
     needsRender=false;
   }
 
@@ -2220,7 +2231,7 @@ export function createWorld(container,state,callback) {
       for(const actor of [...agents,...wild,...santaActors]) actor.name.remove();
       for(const actor of onlineActors.values())disposePeer(actor);
       onlineActors.clear();
-      scoutLabel.remove();workLabel?.remove();
+      scoutLabel.remove();workLabel?.remove();speech?.destroy();
       combat.destroy();lootArt.destroy();trail.destroy();portalArt.destroy();
       disposeHuman(scene);
       portraitTarget?.dispose();
@@ -2233,7 +2244,7 @@ export function createWorld(container,state,callback) {
     setLost(value) {contextLost=value;needsRender=true;},
     setKey(key,on){if(on) keys.add(key);else keys.delete(key);},
     setGamepad(input){gamepad=input;if(input){mouseAim=false;combat.aim(null);}},
-    clearKeys(){keys.clear();},
+    clearKeys(){keys.clear();combat.action('guard-off');},
     jump(){if(active&&!paused&&grounded){grounded=false;speedY=7.0;}},
     drawGarment,ride,canRide,storyTarget,resetCamera,interaction,placeBlock,removeBlock,updateOutfit,drawOutfit,
     sproutPicture:spec=>figurePicture(creature(spec).group,spec.color),

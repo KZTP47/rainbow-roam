@@ -2,8 +2,9 @@ import {createPeerTransport} from './online-transport.js';
 import {cleanOnlineCompanion} from './online-companions.js';
 import {createOnlineWeddings} from './vowbell-online.js';
 import {createOnlineRacing} from './online-racing.js';
+import {createRoomChat} from './online-chat.js';
 
-const protocol=6;
+const protocol=7;
 export const onlineCapacity=12;
 const meleeDistance=2.7;
 const bowDistance=13;
@@ -93,6 +94,12 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     isHost:()=>role==='host',send:(id,packet)=>transport.send(id,packet),notice:info,changed:update
   });
 
+  const chat=createRoomChat({
+    members:()=>phase==='online'?participants().filter(peer=>peer.role!=='invader'):[],
+    self:displayId,host:()=>hostId,isHost:()=>role==='host',joined:()=>phase==='online'&&role!=='invader',
+    send:(id,packet)=>transport.send(id,packet),changed:()=>game.chatChanged?.()
+  });
+
   function describe(){
     return {
       role,phase,status,id:displayId(),hostId,following:followId,
@@ -124,6 +131,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     links.delete(id);requests.delete(id);duelHealth.delete(id);
     weddings?.drop(id);
     racing?.drop(id);
+    chat.drop(id);
     if(followId===id) followId=null;
     if(link?.role==='invader')duelHealth.clear();
     abortTradesWith(id);
@@ -137,6 +145,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     clearTimeout(connectionTimer);
     weddings?.reset();
     racing?.reset();
+    chat.reset();
     const visiting=isRemote();
     session++;phase='offline';role=null;status=reason;hostId=null;followId=null;initiation=null;
     links.clear();requests.clear();invites.clear();duelHealth.clear();cooldowns.clear();
@@ -268,6 +277,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
         weddings?.receiveHost(id,packet);
       }else if(packet.type.startsWith('race-')&&link.role==='guest'){
         racing?.receiveHost(id,packet);
+      }else if(packet.type.startsWith('chat-')&&link.role==='guest'){
+        chat.receiveHost(id,packet);
       }else if(packet.type==='leave'){
         transport.disconnect(id);
       }else if(packet.type.startsWith('trade-')&&link.role==='guest'){
@@ -299,6 +310,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
         if(ids.length)send(hostId,'trade-recover',{ids});
         weddings?.recover();
         racing?.hello();
+        chat.hello();
       }
       info(role==='invader'?'Invasion began':'Joined the world');
       update();return;
@@ -329,6 +341,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
       weddings?.receiveParty(packet);
     }else if(packet.type.startsWith('race-')&&role==='guest'){
       racing?.receiveParty(packet);
+    }else if(packet.type.startsWith('chat-')&&role==='guest'){
+      chat.receiveParty(packet);
     }else if(packet.type.startsWith('trade-')&&role==='guest'){
       handleLocalTrade(packet);
     }
@@ -635,6 +649,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     requestDuel,respondToDuel,stopDuel,duelLife:()=>duel?.health,
     weddingGuests:()=>weddings?.guests()??[],requestWedding:id=>weddings?.request(id),
     answerWedding:accept=>weddings?.answer(accept),
+    chat,
     race:(action,value)=>racing?.command(action,value),raceSession:()=>racing?.session()??null,
     pvpInRange:()=>Boolean(pvpTarget()),following:()=>followId,role:()=>role,
     attack:(kind,encounter)=>isRemote()&&role==='guest'&&send(hostId,'attack',{kind,encounter}),

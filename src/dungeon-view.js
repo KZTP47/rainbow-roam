@@ -11,6 +11,7 @@ import {makeBountyTitle} from './combat.js';
 import {storyStep} from './story-trails.js';
 import {bossArt,bossHit,bossStrike} from './adventure-bosses.js';
 import * as T from 'three';
+import {createSpeechBubbles} from './online-chat-ui.js';
 import {padButton} from './gamepad.js';
 import {animate,branch,creature,part,person} from './models.js';
 import {southeastLife} from './southeast-life.js';
@@ -770,7 +771,7 @@ export function mountDungeon(host,state,callbacks={}){
   mountLayer();
   return Object.assign(()=>layer?.destroy(),{
     panel:()=>layer.panel(), closePanel:()=>layer.closePanel(), tools:()=>layer.tools(),
-    drive:(input,blocked)=>layer.drive(input,blocked),
+    drive:(input,blocked)=>layer.drive(input,blocked),clearKeys:()=>layer.clearKeys(),
     onlineFrame:()=>layer.onlineFrame(),onlineEnemy:()=>layer.onlineEnemy(),
     setOnlineEnemy:snapshot=>layer.setOnlineEnemy(snapshot),
     onlineAttack:(peer,kind)=>layer.onlineAttack(peer,kind),onlineHit:amount=>layer.onlineHit(amount),
@@ -779,7 +780,7 @@ export function mountDungeon(host,state,callbacks={}){
 }
 
 function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{},onBefriend,onStory=()=>null,
-    southeastOpen=()=>false,onSoutheast=()=>{},online,onOnline,onOnlinePlayer,onlineOpen=()=>false},remount){
+    southeastOpen=()=>false,onSoutheast=()=>{},online,onOnline,onOnlinePlayer,onlineOpen=()=>false,chatOpen=()=>false},remount){
   const progress=state.dungeons,trip=progress.expeditions[progress.active];
   const {layout:floor,expedition,diving}=dungeonLayer(state);
   if(trip?.diving&&!diving)trip.diving=false;
@@ -797,6 +798,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   const mapScale=20;
   chart.width=layout.width*mapScale;chart.height=layout.height*mapScale;
   const stage=get('.underground-stage');
+  const speech=online?.chat?createSpeechBubbles(stage,online.chat.preview):null;
   const world=createWorld(stage,layout,state);
   if(world.seal&&expedition.seal) world.seal.visible=false;
   const {camera,renderer,scene,enemies,chestArts,tower}=world;
@@ -1402,7 +1404,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   }
 
   function keydown(event){
-    if(southeastOpen()||onlineOpen()||event.altKey||event.ctrlKey||event.metaKey) return;
+    if(southeastOpen()||onlineOpen()||chatOpen()||event.target.closest?.('.roam-chat')||event.altKey||event.ctrlKey||event.metaKey) return;
     const key=event.key.toLowerCase();
     if(key==='tab'&&activePanel==='jewelry'){
       const buttons=[...overlay.querySelectorAll('button:not(:disabled),a[href],select')]
@@ -1705,6 +1707,15 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     }
     titleMark.update(player.group);
     renderer.render(scene,camera);
+    if(speech){
+      speech.begin();
+      if(!activePanel&&!onlineOpen()){
+        if(player.group.visible)speech.pin(online.chat.self(),camera,player.group.position,state.look.morph===3?1.57:1.88);
+        for(const [id,avatar] of remoteActors)if(avatar.look.group.visible)
+          speech.pin(id,camera,avatar.look.group.position,avatar.label.position.y*.79+.29);
+      }
+      speech.end();
+    }
   }
 
   let lastDuelHp;
@@ -1714,7 +1725,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
     last=now;
     const duelHp=online?.duelLife?.();
     if(duelHp!==lastDuelHp){lastDuelHp=duelHp;reportHealth();}
-    const peers=onFloor(),canPlay=!activePanel&&!dead&&!controllerBlocked&&!southeastOpen()&&!onlineOpen();
+    const peers=onFloor(),canPlay=!activePanel&&!dead&&!controllerBlocked&&!southeastOpen()&&!onlineOpen()&&!chatOpen();
     localMoving=canPlay&&walk(dt,peers);
     if(canPlay||peers.length){
       elapsed+=dt;progress.flare=Math.max(0,(progress.flare??0)-dt);
@@ -1746,7 +1757,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   const pickPlayer=makePlayerPicker(canvas,camera);
   canvas.addEventListener('contextmenu',event=>event.preventDefault(),listener);
   canvas.addEventListener('pointerdown',event=>{
-    if(activePanel||dead||southeastOpen()||onlineOpen()||grabbed||(event.button!==0&&event.button!==2)) return;
+    if(activePanel||dead||southeastOpen()||onlineOpen()||chatOpen()||grabbed||(event.button!==0&&event.button!==2)) return;
     grabbed={id:event.pointerId,x:event.clientX,y:event.clientY,button:event.button,dragging:false};
     canvas.setPointerCapture(event.pointerId);
   },listener);
@@ -1787,7 +1798,7 @@ function mountDungeonLayer(host,state,{save=()=>{},onExit=()=>{},onTravel=()=>{}
   frame=requestAnimationFrame(tick);
   return {
     panel:()=>activePanel?overlay:null,
-    closePanel,drive,onlineFrame,onlineEnemy,setOnlineEnemy,onlineAttack,onlineHit,onlineLineOfSight,onlineSpawn,
+    closePanel,drive,clearKeys(){keys.clear();gamepad=null;},onlineFrame,onlineEnemy,setOnlineEnemy,onlineAttack,onlineHit,onlineLineOfSight,onlineSpawn,
     tools:()=>[['Dungeon map',showMap],['Switch camera',togglePerspective],['Glowglass flare',()=>useSlot('flare')],['Jewel Box',openJewelry],
       ...(onOnline?[['Online play',()=>activate('online')]]:[]),['Dungeon controls',showHelp]],
     destroy(){
