@@ -324,7 +324,7 @@ function cleanFrame(frame,racers){
   if(poses.some(car=>!car))return null;
   return {phase:frame.phase,countdown:value(frame.countdown,0,4),time:value(frame.time,0,200),
     karts:poses.map(car=>({id:car.id,x:value(car.x,-250,250),y:value(car.y,-30,65),z:value(car.z,-250,250),
-      yaw:value(car.yaw,-40,40),lean:value(car.lean,-1,1),speed:value(car.speed,0,90),progress:value(car.progress,-100,3000),
+      yaw:value(car.yaw,-40,40),lean:value(car.lean,-1,1),speed:value(car.speed,-6,90),progress:value(car.progress,-100,3000),
       item:Object.hasOwn(kartItems,car.item)?car.item:null,boost:value(car.boost,0,10),drift:value(car.drift,0,1),
       finishAt:car.finishAt===null?null:value(car.finishAt,0,200),withdrawn:car.withdrawn===true})),
     features:frame.features.slice(0,118).filter(f=>validId(f?.id)&&featureTypes.has(f.type)).map(f=>({

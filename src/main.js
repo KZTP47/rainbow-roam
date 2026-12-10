@@ -17,6 +17,8 @@ import './jewelry.css';
 import './controller.css';
 import './christmas.css';
 import './online.css';
+import './online-chat.css';
+import {createChatBox} from './online-chat-ui.js';
 import {createOnlineWorld,parseRoomCode} from './online.js';
 import {createOnlineRequests,createPlayerMenu,onlinePanel} from './online-ui.js';
 import {onlineCompanionFrame} from './online-companions.js';
@@ -398,8 +400,11 @@ const online=createOnlineWorld({
   },
   notice:(title,detail)=>ui.toast(title,detail,'compass'),
   arrival:entry=>onlineRequests.arrival(entry),
+  chatChanged:()=>worldChat.read(true),
   changed(){
-    onlineRequests.update(online.describe());
+    const room=online.describe();
+    onlineRequests.update(room);
+    worldChat.update(room);
     if(playerMenu.selected()&&!online.peers().some(peer=>peer.id===playerMenu.selected()))playerMenu.close();
     if(ui.opened==='online'||ui.opened==='wedding')ui.refresh();
     void syncOnlineRace();
@@ -408,6 +413,9 @@ const online=createOnlineWorld({
 
 const playerMenu=createPlayerMenu(app,choosePlayerAction);
 const onlineRequests=createOnlineRequests(app,items,action);
+const worldChat=createChatBox(app,online.chat,()=>{
+  world?.clearKeys();world?.setGamepad(null);dungeonInput?.clearKeys();padGuard(null);
+});
 
 function peerNearBattle(peer){
   if(scopeKey(peer)!==scopeKey(onlineFrame()))return false;
@@ -500,6 +508,7 @@ function openRaceLobby(){
 function disposeOnlineRace(){
   if(!sharedRace)return;
   const {view,dialog}=sharedRace;sharedRace=null;
+  worldChat.mount();
   view?.destroy();dialog?.close();dialog?.remove();
   world?.clearKeys();
   world?.setPaused(Boolean(ui.opened)||Boolean(dungeonCleanup)||Boolean(vowCeremony));
@@ -521,7 +530,9 @@ async function syncOnlineRace(){
     dialog.addEventListener('cancel',event=>event.preventDefault());
     app.append(dialog);dialog.showModal();
     lock.view=mountKartRace(dialog,kartTracks[session.track],session.client.state.player.design,
-      {raceClient:session.client,sound:state.sound,onResult(){},onExit:()=>online.race('leave')});
+      {raceClient:session.client,sound:state.sound,inputBlocked:worldChat.editing,speechPreview:online.chat.preview,
+        onResult(){},onExit:()=>online.race('leave')});
+    worldChat.mount(dialog);
     requestAnimationFrame(()=>{if(sharedRace===lock)online.race('ready');});
   }catch(error){
     console.error(error);
@@ -635,6 +646,7 @@ async function openDungeon(id,{atTower=false,resume=false}={}){
     if(state.dungeons.active!==id) throw new Error('Dungeon destination is unavailable.');
     const unmount=mountDungeon(host,state,{
       online,onOnline:()=>action('online'),onOnlinePlayer:openPlayerMenu,onlineOpen:()=>ui.opened==='online',
+      chatOpen:worldChat.editing,
       save:persist,onBefriend:bond,onStory:(token)=>advanceTrail(token,'dungeon'),
       southeastOpen:()=>Boolean(ui.opened),
       onSoutheast:(life,person)=>person?talkSoutheast(life,person):showSoutheastActivity(life),
@@ -1969,7 +1981,7 @@ function openControllerTools() {
 }
 
 watchGamepad(input=>{
-  if(kartHub||kartOpening||sharedRace)return;
+  if(kartHub||kartOpening||sharedRace||worldChat.editing())return;
   if(!input) {useOtherInput();return;}
   const {held,pressed,move,look,used}=input;
   if(used&&!controllerMode) {
@@ -2066,7 +2078,13 @@ window.addEventListener('click',event=>{
   if(event.target.closest(adventureSlotSelector)) useOtherInput();
 });
 window.addEventListener('keydown',event=>{
-  if(!event.ctrlKey&&!event.altKey&&!event.metaKey) useOtherInput();
+  if(event.key==='Enter'&&!event.defaultPrevented&&!event.repeat&&worldChat.visible()&&!worldChat.contains(event.target)&&
+    !ui.opened&&!building&&!vowCeremony&&!kartHub&&!kartOpening&&!dungeonInput?.panel()&&!controller.layer&&
+    !event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.target.closest?.('button,a,input,textarea,select,[contenteditable]')&&
+    !event.target.closest?.('.online-request,.kart-race-modal')){
+    event.preventDefault();event.stopImmediatePropagation();worldChat.focus();return;
+  }
+  if(!event.ctrlKey&&!event.altKey&&!event.metaKey&&!worldChat.contains(event.target)) useOtherInput();
 },true);
 ui.view.addEventListener('pointermove',event=>{if(event.movementX||event.movementY) useOtherInput();});
 

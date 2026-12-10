@@ -3,6 +3,8 @@ import {kartCups,kartTracks,kartItems} from './kart-data.js';
 import {createKartRace} from './kart-race.js';
 import {kartArtCache,kartModel,kartTrackArt,kartTrophy,kartPaddock} from './kart-art.js';
 import {kartMusic} from './kart-music.js';
+import {padButton} from './gamepad.js';
+import {createSpeechBubbles} from './online-chat-ui.js';
 
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderDevice=()=>new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -171,7 +173,7 @@ const keys={
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ShiftLeft:'drift',ShiftRight:'drift',
   Space:'item',KeyX:'item',KeyR:'recover'
 };
-export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceClient=null}){
+export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceClient=null,inputBlocked=()=>false,speechPreview=null}){
   const race=raceClient??createKartRace(track,design),{course,state}=race;
   const networked=Boolean(raceClient);
   const renderer=renderDevice();configure(renderer);
@@ -189,14 +191,17 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceCli
     '<div class="kart-race-charge"><span>DRIFT CHARGE</span><meter min="0" max="1" value="0"></meter></div>'+
     '<canvas class="kart-minimap" width="154" height="154" aria-label="Race map"></canvas>'+
     '<div class="kart-count" aria-live="polite"></div>'+
-    '<div class="kart-race-note">WASD / arrows to drive · Shift to drift · Space for items · R to recover</div>'+
+    '<div class="kart-race-note">WASD / arrows · Down to brake or reverse · Shift to drift · Space for items · R to reset</div>'+
     '<div class="kart-touch" aria-label="Touch controls">'+
-    '<button data-input="left" aria-label="Steer left">◀</button><button data-input="right" aria-label="Steer right">▶</button>'+
-    '<button data-input="drift">Drift</button><button data-input="item">Item</button>'+
-    '<button data-input="brake">Brake</button><button data-input="throttle">Gas</button></div>'+
+    '<div class="kart-touch-bank"><button type="button" data-input="recover" aria-label="Reset kart">Reset</button>'+
+    '<button type="button" data-input="drift">Drift</button><button type="button" data-input="left" aria-label="Steer left">◀</button>'+
+    '<button type="button" data-input="right" aria-label="Steer right">▶</button></div>'+
+    '<div class="kart-touch-bank"><button type="button" data-input="item">Item</button><button type="button" data-input="brake" aria-label="Brake or reverse">Brake</button>'+
+    '<button type="button" data-input="throttle" class="kart-touch-gas">Gas</button></div></div>'+
     '<section class="kart-race-modal" hidden><div class="kart-race-dialog"><h2></h2><p></p>'+
     '<button type="button" data-resume>Resume</button><button type="button" data-exit>Back to paddock</button></div></section>';
   holder.replaceChildren(view);
+  const speech=speechPreview?createSpeechBubbles(view,speechPreview):null;
   const canvasArea=view.querySelector('.kart-race-canvas');canvasArea.append(renderer.domElement);
   renderer.domElement.setAttribute('aria-label',track.name+' track view');
   renderer.domElement.setAttribute('role','img');
@@ -229,9 +234,13 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceCli
   const scenery=new Map();
   const sparks=sparkStream(scene,'#ffe58f',reduced()?36:90);
   const minimap=createTrackMap(view.querySelector('.kart-minimap'),course,track.colors.accent);
-  const observer=new ResizeObserver(()=>sizeRenderer(renderer,camera,canvasArea));observer.observe(canvasArea);
-  sizeRenderer(renderer,camera,canvasArea);
-  const controls=new Map(),press=new Set(),abort=new AbortController();
+  const resizeRace=()=>{
+    camera.fov=canvasArea.clientWidth<canvasArea.clientHeight?71:64;
+    sizeRenderer(renderer,camera,canvasArea);
+  };
+  const observer=new ResizeObserver(resizeRace);observer.observe(canvasArea);
+  resizeRace();
+  const heldKeys=new Set(),pointers=new Map(),press=new Set(),abort=new AbortController();
   const options={signal:abort.signal},capture={...options,capture:true};
   const {signal}=abort;
   const soundtrack=kartMusic(cup.id,sound);
@@ -240,59 +249,78 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceCli
   let frame,previous=performance.now(),paused=false,finalized=false,snap=true,hudTick=0,stopped=false,padPause=false;
   const startTime=previous;
   const nextCamera=new T.Vector3(),target=new T.Vector3(),cameraTarget=new T.Vector3(),labelPoint=new T.Vector3();
+  function clearInput(){
+    heldKeys.clear();pointers.clear();press.clear();
+    for(const button of view.querySelectorAll('[data-pressed]'))delete button.dataset.pressed;
+  }
   function showPause(){
     if(finalized)return;
     paused=!paused;sheet.hidden=!paused;
     soundtrack.pause(paused);
-    controls.clear();press.clear();
+    clearInput();
     if(paused){
       sheet.querySelector('h2').textContent=networked?'Race options':'Race paused';
       sheet.querySelector('p').textContent=networked?'The race continues while this menu is open.':'Your position is saved until you resume.';
       resume.focus();
     }else view.querySelector('[data-pause]').focus();
   }
-  const read=(key,on)=>{
-    if(key==='item'||key==='recover'){if(on)press.add(key);return;}
-    controls.set(key,on);
-  };
+  const held=action=>[...heldKeys].some(code=>keys[code]===action)||[...pointers.values()].some(button=>button.dataset.input===action);
+  const queue=action=>{if(action==='item'||action==='recover')press.add(action);};
   window.addEventListener('keydown',event=>{
-    if(!keys[event.code]&&event.code!=='Escape')return;
+    if(inputBlocked()||event.target.closest?.('.roam-chat')||(!keys[event.code]&&event.code!=='Escape'))return;
     if((paused||finalized)&&event.code==='Space'&&event.target.closest('button'))return;
     event.preventDefault();event.stopImmediatePropagation();
     if(event.code==='Escape'){if(!event.repeat)showPause();return;}
-    if(!paused&&!finalized&&!event.repeat)read(keys[event.code],true);
+    if(!paused&&!finalized&&!event.repeat){heldKeys.add(event.code);queue(keys[event.code]);}
   },capture);
   window.addEventListener('keyup',event=>{
-    if(!keys[event.code])return;
-    event.preventDefault();event.stopImmediatePropagation();read(keys[event.code],false);
+    if(!heldKeys.delete(event.code)||inputBlocked())return;
+    event.preventDefault();event.stopImmediatePropagation();
   },capture);
-  window.addEventListener('blur',()=>{controls.clear();if(state.phase==='racing'&&!paused&&!finalized)showPause();},options);
+  window.addEventListener('blur',()=>{
+    clearInput();
+    if(!networked&&state.phase==='racing'&&!paused&&!finalized)showPause();
+  },options);
   view.querySelector('[data-pause]').addEventListener('click',showPause,options);
   resume.addEventListener('click',showPause,options);
   sheet.querySelector('[data-exit]').addEventListener('click',onExit,options);
   for(const button of view.querySelectorAll('[data-input]')){
-    const key=button.dataset.input;
     button.addEventListener('pointerdown',event=>{
-      event.preventDefault();button.setPointerCapture(event.pointerId);read(key,true);button.dataset.pressed='true';
+      if(paused||finalized||inputBlocked()||event.button!==0)return;
+      event.preventDefault();button.setPointerCapture(event.pointerId);
+      pointers.set(event.pointerId,button);queue(button.dataset.input);button.dataset.pressed='true';
     },options);
     for(const event of ['pointerup','pointercancel','lostpointercapture'])
-      button.addEventListener(event,()=>{read(key,false);delete button.dataset.pressed;},options);
+      button.addEventListener(event,event=>{
+        pointers.delete(event.pointerId);
+        if(![...pointers.values()].includes(button))delete button.dataset.pressed;
+      },options);
   }
   function run(now){
     if(signal.aborted)return;
     frame=requestAnimationFrame(run);
-    const dt=Math.min(.064,(now-previous)/1000);previous=now;
-    const pad=Array.from(navigator.getGamepads?.()??[]).find(value=>value);
-    const axis=pad?.axes[0]??0,button=i=>pad?.buttons[i]?.pressed??false;
-    if(button(9)&&!padPause)showPause();padPause=button(9);
+    const dt=Math.min(.12,(now-previous)/1000);previous=now;
+    const focused=!document.hidden&&document.hasFocus();
+    const pad=focused?Array.from(navigator.getGamepads?.()??[]).find(value=>value?.connected&&value.mapping==='standard'):null;
+    const axis=T.MathUtils.clamp(pad?.axes[0]??0,-1,1);
+    const axisSteer=Math.sign(axis)*Math.max(0,(Math.abs(axis)-.12)/.88)**1.25;
+    const button=index=>pad?.buttons[index]?.pressed===true;
+    const trigger=index=>pad?.buttons[index]?.value??0;
+    const editing=inputBlocked();
+    if(!editing&&button(padButton.options)&&!padPause)showPause();
+    padPause=button(padButton.options);
     if(paused&&!networked)return;
-    const boost=controls.get('throttle')||button(0)||button(7);
-    const steer=Number(!!controls.get('right')||button(15))-Number(!!controls.get('left')||button(14));
-    const acceptingInput=!paused&&state.player.finishAt==null;
-    if(!finalized)race.update(dt,{throttle:Number(boost),brake:!!controls.get('brake')||button(1)||button(6),
-      steer:steer||(Math.abs(axis)>.16?axis:0),drift:!!controls.get('drift')||button(4)||button(5),
-      item:press.has('item')||button(2),recover:press.has('recover')||button(3),
-      ...(!acceptingInput&&{throttle:0,brake:false,steer:0,drift:false,item:false,recover:false})});
+    if(editing)clearInput();
+    const left=held('left')||button(padButton.left),right=held('right')||button(padButton.right);
+    // Roam's camera looks down +Z, so negative track lane is screen-right.
+    const steer=left||right?Number(left)-Number(right):-axisSteer;
+    const acceptingInput=!editing&&!paused&&state.player.finishAt==null;
+    if(!finalized)race.update(dt,acceptingInput?{
+      throttle:held('throttle')||button(padButton.cross)?1:trigger(padButton.r2),
+      brake:held('brake')||button(padButton.circle)?1:trigger(padButton.l2),
+      steer,drift:held('drift')||button(padButton.l1)||button(padButton.r1),
+      item:press.has('item')||button(padButton.square),recover:press.has('recover')||button(padButton.triangle)
+    }:{});
     press.clear();
     for(const [i,kart] of state.karts.entries()){
       const model=visuals[i],yaw=kart.yaw;
@@ -332,16 +360,24 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceCli
       if(event.type==='recover')snap=true;
       if(event.type==='lap'&&event.kart===state.player.id)soundtrack.cheer();
     }
-    const p=state.player,range=reduced()?7.8:8.5+Math.min(1.7,Math.max(0,p.speed*.03));
+    const p=state.player,portrait=camera.aspect<1;
+    const range=(portrait?9.6:reduced()?7.8:8.5)+Math.min(1.7,Math.max(0,p.speed*.03));
     const seconds=(now-startTime)*.001;
     field.userData.animateCourse(seconds*(reduced()?.56:1),state.phase==='countdown'?.28:Math.min(1,p.speed/28));
-    const dx=Math.sin(p.yaw),dz=Math.cos(p.yaw);
-    nextCamera.set(p.x-dx*range,p.y+4.18,p.z-dz*range);
-    camera.position.lerp(nextCamera,snap?1:1-Math.exp(-dt*7));
-    target.set(p.x+dx*4.6,p.y+1.29,p.z+dz*4.6);
-    cameraTarget.lerp(target,snap?1:1-Math.exp(-dt*11));camera.lookAt(cameraTarget);snap=false;
+    const road=course.sample(p.progress),behind=course.sample(p.progress-2),ahead=course.sample(p.progress+6+Math.max(0,p.speed)*.14);
+    const lane=(p.x-road.x)*Math.cos(road.yaw)-(p.z-road.z)*Math.sin(road.yaw);
+    const dx=Math.sin(behind.yaw),dz=Math.cos(behind.yaw);
+    nextCamera.set(p.x-dx*range,p.y+4.85,p.z-dz*range);
+    camera.position.lerp(nextCamera,snap?1:1-Math.exp(-dt*9));
+    const lookLane=lane*.78;
+    target.set(T.MathUtils.lerp(p.x,ahead.x+Math.cos(ahead.yaw)*lookLane,.58),
+      ahead.y+(portrait?.55:1.04),T.MathUtils.lerp(p.z,ahead.z-Math.sin(ahead.yaw)*lookLane,.58));
+    cameraTarget.lerp(target,snap?1:1-Math.exp(-dt*9));camera.lookAt(cameraTarget);snap=false;
     camera.updateMatrixWorld();
-    for(const kart of state.karts){
+    speech?.begin();
+    for(const [index,kart] of state.karts.entries()){
+      if(speech&&visuals[index].visible&&Math.abs(kart.progress-p.progress)<27)
+        speech.pin(kart.id,camera,visuals[index].position,2.14);
       const badge=badges.get(kart.id);
       if(!badge)continue;
       labelPoint.set(kart.x,kart.y+1.94,kart.z).project(camera);
@@ -350,12 +386,13 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceCli
       badge.style.left=((labelPoint.x+1)*50)+'%';
       badge.style.top=((1-labelPoint.y)*50)+'%';
     }
+    speech?.end();
     sparks.update(dt,camera);renderer.render(scene,camera);
     if(now>hudTick){
       hudTick=now+75;
       view.querySelector('[data-rank]').textContent=(state.rank??1)+' / '+state.karts.length+' PLACE';
       view.querySelector('[data-lap]').textContent='LAP '+state.lap+' / '+state.laps;
-      view.querySelector('[data-speed]').textContent=Math.round(Math.abs(p.speed)*3.6)+' KM/H';
+      view.querySelector('[data-speed]').textContent=Math.round(Math.abs(p.speed)*3.6)+' KM/H'+(p.speed<-.25?' · R':'');
       view.querySelector('.kart-race-item strong').textContent=kartItems[state.item]?.name??'—';
       view.querySelector('meter').value=state.drift??0;
       count.textContent=state.phase==='countdown'?Math.max(1,Math.ceil(state.countdown)):state.phase==='racing'&&state.time<.9?'GO!':'';
@@ -367,7 +404,7 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceCli
       }
     }
     if(state.phase==='finished'&&!finalized){
-      finalized=true;soundtrack.pause(true);sheet.hidden=false;resume.hidden=true;controls.clear();
+      finalized=true;soundtrack.pause(true);sheet.hidden=false;resume.hidden=true;clearInput();
       const {place,time,standings}=state.result;
       sheet.querySelector('h2').textContent=networked?'Race results':place===1?'First place!':'Race complete';
       const summary=sheet.querySelector('p');

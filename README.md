@@ -40,6 +40,8 @@ Travel and fight shared enemies with your companions. Right-click a player to fo
 
 ![Mobile playfield with a trade offer showing one Wood for one Sunberry](docs/gameplay/online-trade-offer.webp)
 
+Use **World chat** or press **Enter** while playing online. Type a message, pick an emoji, or use **Draw** to send a sketch. New messages briefly appear above the speaker. Recent messages stay available while the world is online, including for travelers who join later.
+
 Travelers who know a live world code can attempt an invasion. If they enter, the host sees a **World invaded** alert. **Online** also lets visitors continue offline at their current location or return to their original world. The game uses WebRTC and public PeerJS Cloud connection signaling. Worlds and saves are kept in players’ browsers.
 
 ## Vowbell Island
@@ -62,7 +64,7 @@ The **Vowbell Island** card on the title screen shows screenshots and directions
 
 Select **Thimble Cay** in the southwest of the **World Atlas**, or follow the racing portal icon on a town's **Local map** to its roadside gate. From Vowbell Island, use the **World Atlas** to reach Kart Coast. Win first place on each island's four courses to earn its cup. Clear Thimble Cay to open **Fizzbreak Isle**, then clear Fizzbreak Isle to reach **Prismwake Atoll**. The islands host their own rivals and cheering crowds. Race through orchard switchbacks, coastal causeways, a lantern market, and the crystal summit.
 
-In the **Garage**, build and save up to twelve cars. Chassis, tires, engines, and spoilers change how a car drives. Paint, trim, and decals change its appearance. Use **WASD** or the arrow keys to drive, **Shift** to charge a drift boost, **Space** to use an item, and **R** to recover. Touch and controller controls are available. See your earned cups in the **Trophy room**.
+In the **Garage**, build and save up to twelve cars. Chassis, tires, engines, and spoilers change how a car drives. Paint, trim, and decals change its appearance. Use **WASD** or the arrow keys to drive. Hold **Down** or **S** to brake, then reverse once you slow down. Hold **Shift** through a turn and release to use a charged drift boost. Use **Space** for items and **R** to reset onto the road. On a controller, use the left stick to steer and the triggers for throttle and brake. Touch controls put steering and drift on the left, and gas, brake, and items on the right. See your earned cups in the **Trophy room**.
 
 To race a friend, right-click their avatar in an online world and choose **Challenge to a 1v1 race**. With at least three travelers online, open **Online → Host group race** so friends can join from the world. The organizer picks from the tracks every joined racer has unlocked. Everyone races in their selected garage kart and sees the same results. Tournament wins and cup unlocks are earned in the Paddock.
 
