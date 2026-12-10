@@ -3,7 +3,7 @@ import {build} from 'vite';
 import {southeastTracks} from '../src/southeast-music.js';
 
 const htmlPath = new URL('../index.html', import.meta.url);
-const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, friendPictures, evolutionPictures, christmasVillage, christmasPictures, routeFriendPictures, vowbellIsland, vowbellCeremony, vowbellMarket, ...licenses] = await Promise.all([
+const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, friendPictures, evolutionPictures, christmasVillage, christmasPictures, routeFriendPictures, vowbellIsland, vowbellCeremony, vowbellMarket, vowbellChapel, vowbellCathedral, ...licenses] = await Promise.all([
   readFile(htmlPath, 'utf8'),
   readFile(new URL('../public/roam-cover.webp', import.meta.url), 'base64'),
   readFile(new URL('../public/roam.svg', import.meta.url), 'base64'),
@@ -18,6 +18,8 @@ const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, frie
   readFile(new URL('../public/vowbell-island.webp',import.meta.url),'base64'),
   readFile(new URL('../public/vowbell-ceremony.webp',import.meta.url),'base64'),
   readFile(new URL('../public/vowbell-market.webp',import.meta.url),'base64'),
+  readFile(new URL('../public/vowbell-petal-chapel.webp',import.meta.url),'base64'),
+  readFile(new URL('../public/vowbell-pearlglass.webp',import.meta.url),'base64'),
   ...['three', 'fraunces', 'nunito', 'southeast-music', 'peer-online'].map(name =>
     readFile(new URL('../public/licenses/' + name + '.txt', import.meta.url), 'utf8'))
 ]);
@@ -45,6 +47,8 @@ const bundle = await build({
     __ROAM_VOWBELL_ISLAND__:JSON.stringify('data:image/webp;base64,'+vowbellIsland),
     __ROAM_VOWBELL_CEREMONY__:JSON.stringify('data:image/webp;base64,'+vowbellCeremony),
     __ROAM_VOWBELL_MARKET__:JSON.stringify('data:image/webp;base64,'+vowbellMarket),
+    __ROAM_VOWBELL_CHAPEL__:JSON.stringify('data:image/webp;base64,'+vowbellChapel),
+    __ROAM_VOWBELL_CATHEDRAL__:JSON.stringify('data:image/webp;base64,'+vowbellCathedral),
     __ROAM_FIELD_PICTURES__:JSON.stringify('data:image/webp;base64,'+fieldPictures),
     __ROAM_ITEM_PICTURES__:JSON.stringify('data:image/webp;base64,'+itemPictures),
     __ROAM_WANTED_PICTURES__:JSON.stringify('data:image/webp;base64,'+wantedPictures)

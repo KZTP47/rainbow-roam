@@ -60,7 +60,10 @@ export function garmentCloth(item){
     mixed.copy(base).lerp(trim,pattern*.84).multiplyScalar(folded+(weave-.5)*(knit?.13:.058)+grain*.045);
     if(glossy)mixed.lerp(silver,.028+pattern*.09+.025*Math.sin(u*18+v*4));
     mixed.convertLinearToSRGB();
-    data[i]=mixed.r*255;data[i+1]=mixed.g*255;data[i+2]=mixed.b*255;data[i+3]=255;
+    data[i]=T.MathUtils.clamp(mixed.r,0,1)*255;
+    data[i+1]=T.MathUtils.clamp(mixed.g,0,1)*255;
+    data[i+2]=T.MathUtils.clamp(mixed.b,0,1)*255;
+    data[i+3]=255;
     const lift=114+(weave-.5)*18+(raised.has(item.detail)?pattern*120:0)+grain*11;
     relief[i]=relief[i+1]=relief[i+2]=lift;relief[i+3]=255;
   }

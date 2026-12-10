@@ -13,6 +13,7 @@
 .vowbell-news img {display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:12px;border:1px solid #dfb9c9;background:#ecd9dd}
 .vowbell-news figcaption {margin-top:6px;color:#664b5d;font-size:.81rem;font-weight:800}
 .vowbell-news-story {display:grid;grid-template-columns:1.04fr 1fr;gap:clamp(15px,3vw,37px);align-items:center}
+.vowbell-news-venues {display:grid;grid-template-columns:1fr 1fr;gap:clamp(15px,3vw,37px);margin-top:22px}
 .vowbell-news-story h2 {font:700 clamp(19px,2.5vw,25px) Fraunces,Georgia,serif;margin:12px 0 5px}
 .vowbell-news-story p {font-size:.93rem;line-height:1.53}
 .vowbell-news .vowbell-feature-photo {margin-top:22px}
@@ -38,6 +39,6 @@
   .cover-expansions .tides-cover-card {min-height:70px;padding:8px 9px;gap:5px}
   .cover-expansions .tides-cover-card strong {font-size:17px}
   .cover-expansions .tides-cover-card>span>span {font-size:10px}
-  .vowbell-news-story {grid-template-columns:1fr}
+  .vowbell-news-story,.vowbell-news-venues {grid-template-columns:1fr}
   .vow-ceremony {height:100dvh;border-radius:0}
 }

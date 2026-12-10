@@ -6,6 +6,7 @@ import {part,branch} from './models.js';
 import {seeded} from './map-data.js';
 import {defaultLook,normalizeLook} from './wardrobe.js';
 import {vowStage} from './vowbell-art.js';
+import {vowbellCeremonyBackdrop} from './vowbell-venues.js';
 
 const duration=12000;
 
@@ -59,6 +60,7 @@ export function playVowbellCeremony(root,{record,ownName,ownLook,spouseLook,them
     camera=new T.PerspectiveCamera(42,1,.1,65);
     stage=new T.Group();
     vowStage(stage,0,0,0,theme);
+    vowbellCeremonyBackdrop(stage,theme);
     const meadow=part(stage,'cube','#69ac47',0,-.17,0,44,.30,36);meadow.castShadow=false;
     for(const side of [-1,1]){
       for(let i=0;i<7;i++){

@@ -46,7 +46,13 @@ Travelers who know a live world code can attempt an invasion. If they enter, the
 
 Open **Voyage Atlas → Vowbell Island** to teleport to Ribbon Quay, even on a new save. Follow the lanes to the ring shop, formalwear atelier, salon, color studio, gift garden, two ceremony venues, a reception terrace, meadows, groves, and the Maypole lantern trail. The whole island is walkable as one map.
 
-Buy a Vowbell wedding ring at **Knot & Pearl**. Shop at **Rosewater Atelier** and use **Wardrobe → Collection** to wear your wedding clothes. Host or join an online world and meet your partner at **Petal Chapel** or **Pearlglass Hall**. Each traveler brings a ring. Accept the wedding invitation to exchange rings and see the ceremony on both screens. Your marriage is recorded in your browser save.
+Buy a Vowbell wedding ring at **Knot & Pearl**. Shop at **Rosewater Atelier** and use **Wardrobe → Collection** to wear your wedding clothes. Host or join an online world and meet your partner at **Petal Chapel** or **Pearlglass Cathedral**. Each traveler brings a ring. Accept the wedding invitation to exchange rings and see the ceremony on both screens. Your marriage is recorded in your browser save.
+
+Cherry blossom petals drift through the lanes. Both venues have walk-in aisles, stained-glass windows, candlelit altars, and animated sparkles.
+
+| Petal Chapel | Pearlglass Cathedral |
+| --- | --- |
+| ![Petal Chapel with a rose-colored roof and bell tower](public/vowbell-petal-chapel.webp) | ![Pearlglass Cathedral with twin spires and a gilded entrance](public/vowbell-pearlglass.webp) |
 
 The **Vowbell Island** card on the title screen shows screenshots and directions.
 
