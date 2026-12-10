@@ -191,7 +191,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     if(newRole==='invader'&&joined.some(peer=>peer.role==='invader'))return deny(id,'This world already has an invader.');
     if(joined.length>=onlineCapacity-1)return deny(id,'This world is full ('+onlineCapacity+' players).');
     if(newRole==='invader'&&!game.canInvade(frame))return deny(id,'The host is in a safe area. Try again after they leave.');
-    requests.delete(id);
+    const approved=requests.delete(id);
     link.role=newRole;
     link.received=Date.now();
     const spawn=game.spawn(frame,newRole,participants().filter(peer=>peer.role!=='host'&&samePlace(peer,frame)));
@@ -199,7 +199,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     link.frame={...frame,...spawn,health:5,pet:null,riding:null,bounty:null,walkingTrail:false,protected:false,swing:null,bowing:false};
     send(id,'welcome',{role:newRole,world:game.captureWorld(),frame:{...frame,...spawn},host:localPlayer(),
       profile:game.profile(),enemy:game.enemy()});
-    info(newRole==='invader'?'World invaded':link.name+' joined',newRole==='invader'?link.name+' entered your world.':'');
+    if(approved)info(link.name+' joined');
+    else game.arrival?.({id,name:link.name,role:newRole});
     broadcastPeers();update();
   }
   function broadcastPeers(includeWorld=false){
@@ -229,7 +230,6 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
           invites.delete(packet.invite);return admit(id);
         }
         requests.set(id,link);
-        info(link.name+' wants to join','Open Online to accept or decline.');
         update();
         return;
       }
@@ -493,7 +493,6 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   function handleDuelNotice(packet){
     if(packet.type==='duel-offer'&&token(packet.id)&&token(packet.from)){
       incomingDuel={id:packet.id,from:packet.from,name:nameOf(packet.name)};
-      info(incomingDuel.name+' challenged you','Accept in Online or right-click their avatar.');
     }else if((packet.type==='duel-start'||(packet.type==='duel-health'&&duel?.id===packet.id))&&
       token(packet.id)&&token(packet.opponent)&&between(packet.health,0,5)&&between(packet.opponentHealth,0,5)){
       duel={id:packet.id,opponent:packet.opponent,health:packet.health,opponentHealth:packet.opponentHealth};
@@ -584,7 +583,6 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   function handleLocalTrade(packet){
     if(packet.type==='trade-offer'&&offerOkay(packet.offer)&&token(packet.id)&&!tradeBusy){
       incomingTrade={id:packet.id,from:token(packet.from)?packet.from:null,name:nameOf(packet.name),...packet.offer};
-      info('Trade from '+incomingTrade.name,'Open Online or right-click their avatar to review it.');
     }else if(packet.type==='trade-prepare'){
       const exact=tradeConsent&&['give','giveCount','want','wantCount'].every(key=>packet[key]===tradeConsent[key]);
       const ready=token(packet.id)&&offerOkay(packet)&&exact&&game.prepareTrade(packet,role==='host'?game.profile():tradeHost);

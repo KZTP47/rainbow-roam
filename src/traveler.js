@@ -15,7 +15,7 @@ heart.bezierCurveTo(.72,1.61,2,.31,0,-1);
 const heartGeo=new T.ShapeGeometry(heart,24);
 const ink='#4b3547';
 
-function teddy(look){
+function teddy(look,clothed){
   const fur=colorSkin(look,wardrobe.fur.choices[look.fur??0][1]);
   const coat=wardrobe.coat.choices[look.coat][1];
   const soft=new T.Color(fur).lerp(new T.Color('#ffe9cc'),.69).getStyle();
@@ -23,7 +23,7 @@ function teddy(look){
   const arms=[],legs=[];
   group.add(model);model.add(head);head.position.set(0,1.49,.009);
   part(model,'fine',fur,0,.82,0,.43,.57,.32);
-  part(model,'fine',look.toy===2?coat:soft,0,.83,.259,.297,.34,.086);
+  if(!clothed)part(model,'fine',look.toy===2?coat:soft,0,.83,.259,.297,.34,.086);
   part(head,'fine',fur,0,.06,0,.512,.434,.357);
   for(const side of [-1,1]){
     const upright=look.ears===1;
@@ -47,6 +47,7 @@ function teddy(look){
     branch(head,'#76525e',[0,-.101,.394],[side*.044,-.147,.384],.008);
     branch(head,'#76525e',[side*.044,-.147,.384],[side*.074,-.13,.376],.007);
   }
+  if(clothed)return {group,model,head,legs,arms,kind:'person'};
   if(look.toy===1){
     const patch=new T.Mesh(heartGeo,material('#d9809b'));
     patch.position.set(0,.85,.359);patch.scale.setScalar(.125);model.add(patch);
@@ -63,14 +64,16 @@ function teddy(look){
   return {group,model,head,legs,arms,kind:'person'};
 }
 
-function moonling(look){
+function moonling(look,clothing){
   const skin=colorSkin(look,wardrobe.glowSkin.choices[look.glowSkin??0][1]),coat=wardrobe.coat.choices[look.coat][1];
   const iris=wardrobe.eyes.choices[look.eyes][1];
   const group=new T.Group(),model=new T.Group(),head=new T.Group(),arms=[],legs=[];
   group.add(model);model.add(head);head.position.y=1.32;
-  part(model,'fine',coat,0,.77,0,.34,.47,.26);
-  part(model,'fine','#f6dfb4',0,1.06,.02,.33,.11,.26);
-  part(model,'diamond','#c8fbdf',0,.87,.258,.09,.12,.045);
+  part(model,'fine',clothing?skin:coat,0,.77,0,.34,.47,.26);
+  if(!clothing){
+    part(model,'fine','#f6dfb4',0,1.06,.02,.33,.11,.26);
+    part(model,'diamond','#c8fbdf',0,.87,.258,.09,.12,.045);
+  }
   part(head,'fine',skin,0,.09,0,.50,.44,.33);
   for(const side of [-1,1]){
     part(head,'fine','#2e354a',side*.20,.11,.27,.14,.177,.077,0,side*.30,side*-.22);
@@ -122,7 +125,7 @@ function mermaid(look,cut){
     const fluke=new T.Mesh(new T.ExtrudeGeometry(lobe,{depth:.042,bevelEnabled:false,curveSegments:12}),material(color));
     fluke.scale.x=side;fluke.rotation.x=.45;fin.add(fluke);
     branch(fin,'#afdcd4',[side*.045,-.016,.052],[side*.24,.012,.065],.011);
-    for(let j=0;j<5;j++)part(avatar.model,'soft','#ebbdad',side*(.105+j*.012),1.38+.024*Math.cos(j*.6),.13,.025,.074,.031,0,0,side*(j-2)*.21);
+    if(!cut)for(let j=0;j<5;j++)part(avatar.model,'soft','#ebbdad',side*(.105+j*.012),1.38+.024*Math.cos(j*.6),.13,.025,.074,.031,0,0,side*(j-2)*.21);
   }
   avatar.tailRig=tail;
   avatar.pose=(t,moving)=>{tail.rotation.x=.12+.13*Math.sin(t*(moving?7:2));fin.rotation.x=.27*Math.sin(t*(moving?7:2)-.6);};
@@ -138,8 +141,8 @@ export function traveler(look,jewelry={}){
 function body(look){
   const cut=fittedGarment(look.clothing);
   if(look.morph===5)return mermaid(look,cut);
-  if(look.morph===4) return moonling(look);
-  if(look.morph===3) return teddy(look);
+  if(look.morph===4) return moonling(look,cut);
+  if(look.morph===3) return teddy(look,Boolean(cut));
   const colors=outfitColors(look);
   if(cut)colors[1]=cut.color;
   const avatar=human(colors,cut?{...look,atelier:true,atelierBare:premiumCuts[cut.cut][4]==='bare'}:look,!cut);
