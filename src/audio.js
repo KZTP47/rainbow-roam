@@ -10,7 +10,7 @@ const legacy={length:melody.length*.595,events:melody.flatMap((note,step)=>{
 })};
 
 export function makeAudio(enabled,place=()=>({})) {
-  let context,master,interval,playing,pending,paused;
+  let context,master,worldMusic,interval,playing,pending,paused,worldHolds=0;
   const recordings=new Map();
   function tone(midi, t, length, volume, shape='sine',output=master) {
     if(!context || !master) return;
@@ -47,7 +47,7 @@ export function makeAudio(enabled,place=()=>({})) {
     const url=soundtrackUrl(track);
     // The standalone file carries the same compressed recordings inside its script.
     const compressed=fetch(url).then(response=>{
-      if(!response.ok)throw new Error('Regional music returned HTTP '+response.status);
+      if(!response.ok)throw new Error('Music returned HTTP '+response.status);
       return response.arrayBuffer();
     });
     const decoded=compressed.then(bytes=>context.decodeAudioData(bytes));
@@ -64,7 +64,7 @@ export function makeAudio(enabled,place=()=>({})) {
     const level=track ? .81 : .92;
     bus.gain.setValueAtTime(.0001,start);
     bus.gain.setTargetAtTime(level,start,.27);
-    bus.connect(master);
+    bus.connect(worldMusic);
     const source=buffer?context.createBufferSource():null;
     const offset=paused?.track===track?paused.offset:0;
     paused=null;
@@ -79,7 +79,7 @@ export function makeAudio(enabled,place=()=>({})) {
   }
 
   function tick(){
-    if(!context||context.state!=='running'||document.hidden||!enabled())return;
+    if(!context||context.state!=='running'||document.hidden||!enabled()||worldHolds)return;
     const {realm,dungeon}=place();
     const track=trackFor(realm,dungeon);
     if(track){
@@ -93,7 +93,7 @@ export function makeAudio(enabled,place=()=>({})) {
         if(pending!==request)return;
         pending=null;
         const current=place();
-        if(enabled()&&!document.hidden&&trackFor(current.realm,current.dungeon)===track)startTrack(track,buffer);
+        if(!worldHolds&&enabled()&&!document.hidden&&trackFor(current.realm,current.dungeon)===track)startTrack(track,buffer);
       }).catch(error=>{
         // Keep the last mix playing if an optional music file fails in a hosted build.
         if(pending===request)console.warn('Could not play regional music',track,error);
@@ -125,6 +125,8 @@ export function makeAudio(enabled,place=()=>({})) {
       context=new Audio();master=context.createGain();master.gain.value=.001;
       const limiter=context.createDynamicsCompressor();limiter.threshold.value=-16;limiter.ratio.value=2.3;
       master.connect(limiter);limiter.connect(context.destination);
+      worldMusic=context.createGain();
+      if(!worldHolds)worldMusic.connect(master);
       document.addEventListener('visibilitychange',()=>{
         if(document.hidden){pending=null;retire(true);}
         else sync();
@@ -134,11 +136,32 @@ export function makeAudio(enabled,place=()=>({})) {
     sync();
   }
   function play(kind) {
-    if(!context || !enabled()) return;
+    if(!context||!enabled()||worldHolds)return;
     const tunes={gather:[72,79],craft:[65,72,76],talk:[69],success:[72,76,79,84],place:[53,60],remove:[61,53],travel:[67,72,79],bellHigh:[84],bellMid:[77],bellLow:[67],doubleChime:[76,76],vows:[60,67,72,76,74,79,84]};
     const t=context.currentTime+.012;
     (tunes[kind]??[72]).forEach((note,i)=>tone(note,t+i*(kind==='vows'?.18:.078),.34+i*.034,.10,i===0&&kind==='place'?'triangle':'sine'));
   }
-  return {unlock,sync,play};
+  function holdWorldMusic(){
+    worldHolds++;
+    if(worldHolds===1&&worldMusic){
+      // Gate the whole bus, including fades already scheduled on a previous track.
+      worldMusic.disconnect();
+      worldMusic=context.createGain();
+      pending=null;
+      retire(true);
+    }
+    let released=false;
+    return ()=>{
+      if(released)return;
+      released=true;
+      if(--worldHolds===0&&worldMusic){worldMusic.connect(master);tick();}
+    };
+  }
+  function raceOutput(){
+    if(!context||!enabled())return null;
+    const output=context.createGain();output.gain.value=.74;output.connect(master);
+    return {context,output,loadRecording};
+  }
+  return {unlock,sync,play,holdWorldMusic,raceOutput};
 }
 

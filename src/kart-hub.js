@@ -8,7 +8,7 @@ const statsLabels={speed:'Top speed',accel:'Acceleration',grip:'Grip',boost:'Boo
 const raceTime=time=>Number.isFinite(time)?time.toFixed(2)+' s':'—';
 const swatch=(part,selected)=>'<option value="'+part.id+'"'+(part.id===selected?' selected':'')+'>'+part.name+'</option>';
 
-export function openKartCoast(app,initial,{getProgress,setProgress,onClose,sound}){
+export function openKartCoast(app,initial,{getProgress,setProgress,onClose,raceOutput}){
   const dialog=document.createElement('dialog');dialog.className='kart-shell';dialog.setAttribute('aria-label','Kart Coast');
   app.append(dialog);dialog.showModal();
   let progress=normalizeKartProgress(getProgress()),mode='island',model=null,race=null,closing=false;
@@ -125,7 +125,7 @@ export function openKartCoast(app,initial,{getProgress,setProgress,onClose,sound
     clear();dialog.classList.add('is-racing');
     try{
       race=mountKartRace(dialog,track,selected(),{
-        sound,
+        raceOutput,
         onExit:()=>{mode='island';draw();},
         onResult:result=>{
           const previouslyWon=kartCupWon(progress,track.cup);

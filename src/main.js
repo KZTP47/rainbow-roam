@@ -507,9 +507,9 @@ function openRaceLobby(){
 }
 function disposeOnlineRace(){
   if(!sharedRace)return;
-  const {view,dialog}=sharedRace;sharedRace=null;
+  const {view,dialog,releaseMusic}=sharedRace;sharedRace=null;
   worldChat.mount();
-  view?.destroy();dialog?.close();dialog?.remove();
+  view?.destroy();dialog?.close();dialog?.remove();releaseMusic();
   world?.clearKeys();
   world?.setPaused(Boolean(ui.opened)||Boolean(dungeonCleanup)||Boolean(vowCeremony));
   controller.reset();
@@ -519,7 +519,7 @@ async function syncOnlineRace(){
   if(!session){disposeOnlineRace();return;}
   if(sharedRace?.id===session.id)return;
   if(!canEnterOnlineRace()){online.race('leave');return;}
-  const lock=sharedRace={id:session.id,dialog:null,view:null};
+  const lock=sharedRace={id:session.id,dialog:null,view:null,releaseMusic:audio.holdWorldMusic()};
   menu(null);world.clearKeys();world.setPaused(true);
   try{
     const {mountKartRace}=await import('./kart-view.js');
@@ -530,7 +530,7 @@ async function syncOnlineRace(){
     dialog.addEventListener('cancel',event=>event.preventDefault());
     app.append(dialog);dialog.showModal();
     lock.view=mountKartRace(dialog,kartTracks[session.track],session.client.state.player.design,
-      {raceClient:session.client,sound:state.sound,inputBlocked:worldChat.editing,speechPreview:online.chat.preview,
+      {raceClient:session.client,raceOutput:audio.raceOutput,inputBlocked:worldChat.editing,speechPreview:online.chat.preview,
         onResult(){},onExit:()=>online.race('leave')});
     worldChat.mount(dialog);
     requestAnimationFrame(()=>{if(sharedRace===lock)online.race('ready');});
@@ -1440,19 +1440,20 @@ function sleep() {
 async function launchKartCoast(cup){
   if(!active||!world||kartHub||kartOpening||sharedRace||dungeonLoading||dungeonCleanup||vowCeremony||!ownsGameWindow())return;
   kartOpening=true;
+  const releaseMusic=audio.holdWorldMusic();
   menu(null);world.clearKeys();world.setPaused(true);
   try{
     const {openKartCoast}=await import('./kart-hub.js');
     if(!active)return;
-    kartHub=openKartCoast(app,cup,{sound:state.sound,getProgress:()=>state.kart,
+    kartHub=openKartCoast(app,cup,{raceOutput:audio.raceOutput,getProgress:()=>state.kart,
       setProgress:progress=>{state.kart=progress;persist(false);},
-      onClose:()=>{kartHub=null;world?.clearKeys();world?.setPaused(false);}
+      onClose:()=>{kartHub=null;releaseMusic();world?.clearKeys();world?.setPaused(false);}
     });
   }catch(error){
     console.error(error);
     ui.toast('The racing portal could not open','You are back in town.','compass');
   }finally{
-    kartOpening=false;if(!kartHub)world?.setPaused(false);
+    kartOpening=false;if(!kartHub){releaseMusic();world?.setPaused(false);}
   }
 }
 
