@@ -1,7 +1,8 @@
 import {garmentDisplay,paintGarmentArt} from './garment-gallery.js';
-import {findBanditCamp,mapPlacements} from './map-placement.js';
+import {findBanditCamp,footprint,mapPlacements,overlapsFootprint,reserveKartPads} from './map-placement.js';
 import {mountAeriePortalArt} from './aerie-portal-art.js';
 import {installKartPortals} from './kart-portals.js';
+import {kartPadFootprint,kartPortalSites} from './kart-portal-layout.js';
 import * as T from 'three';
 import {animate,buildPiece,creature,person,part,material} from './models.js';
 import {populate,resourceModel,homes,batchStatic,terrainHeight as valleyHeight,walkable as valleyWalkable,lakeValue} from './landscape.js';
@@ -128,7 +129,13 @@ export function createWorld(container,state,callback) {
       light.layers.disable(0);indoorLayers(light);scene.add(light);
     }
   }
-  const placements=mapPlacements(realm);
+  const mapPlacement=mapPlacements(realm);
+  const savedConstruction=state.blocks.filter(block=>(block.realm??homeland)===realm).map(({x,z})=>
+    footprint({x:x*GRID,z:z*GRID,width:GRID,depth:GRID}));
+  const basePlacement={...mapPlacement,clearPortalSite:area=>mapPlacement.clearPortalSite(area)&&
+    savedConstruction.every(block=>!overlapsFootprint(area,block,.5))};
+  const kartSites=kartPortalSites(realm,(x,z)=>walkable(x,z)&&basePlacement.clearSights(x,z),terrainHeight,basePlacement,land?.road);
+  const placements=reserveKartPads(basePlacement,kartSites.map(gate=>kartPadFootprint(gate,0.5)));
   const landscape=valley?populate(scene,placements):populateHorizon(scene,realm,land,state,false,land.places,placements);
   const doorSignals=createDoorSignals(scene);
   const ward=wards[realm];
@@ -282,7 +289,7 @@ export function createWorld(container,state,callback) {
   const labels=document.querySelector('#world-labels');
   let kartGates;
   const safeGround=(x,z)=>walkable(x,z)&&landscape.isClear(x,z)&&!town?.blocks(x,z)&&!caves.some(cave=>caveObstructs(cave,x,z))&&!kartGates?.blocks(x,z);
-  kartGates=installKartPortals(scene,realm,(x,z)=>safeGround(x,z)&&!homestead?.blocks?.(x,z),terrainHeight,placements);
+  kartGates=installKartPortals(scene,realm,(x,z)=>safeGround(x,z)&&!homestead?.blocks?.(x,z),terrainHeight,basePlacement,kartSites,land?.road);
   if(!state.transit&&((southeastRealm&&!safeGround(state.player.x,state.player.z))||
     (walkInRooms.length&&!landscape.isClear(state.player.x,state.player.z))||
     !placements.clearSights(state.player.x,state.player.z)||

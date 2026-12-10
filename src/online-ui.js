@@ -1,6 +1,49 @@
+import {kartCups,kartTracks} from './kart-data.js';
+
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const button=(text,action,style='small-action')=>`<button type="button" class="${style}" data-action="${escape(action)}">${escape(text)}</button>`;
 const tradeSummary=(offer,itemName)=>`They offer ${offer.giveCount} × ${itemName(offer.give)} for ${offer.wantCount} × ${itemName(offer.want)}.`;
+
+function raceLobby(room){
+  if(room.role==='invader')return '';
+  const lobby=room.racing?.lobby,friends=room.peers.filter(peer=>peer.role!=='invader');
+  if(!lobby){
+    return `<section class="online-race-card" aria-labelledby="online-race-title">
+      <h3 id="online-race-title" tabindex="-1">Kart races</h3>
+      <p>Right-click a friend to challenge them to a 1v1.</p>
+      ${friends.length>=2?button('Host group race','online-race:group','primary'):
+        '<small>Group races are available with at least three travelers in the world.</small>'}
+    </section>`;
+  }
+  const leader=lobby.leader===room.id,open=lobby.stage==='open';
+  const heading=lobby.mode==='duel'?'1v1 race':'Group race lobby';
+  const picked=lobby.track?kartTracks[lobby.track]:null;
+  return `<section class="online-race-card" data-race-lobby="${escape(lobby.id)}" aria-labelledby="online-race-title">
+    <h3 id="online-race-title" tabindex="-1">${heading}</h3>
+    <p>${lobby.stage==='waiting'?(leader?'Waiting for your friend to accept.':escape(lobby.leaderName)+' challenged you to a race.'):
+      leader?'You’re organizing this race.':escape(lobby.leaderName)+' is organizing this race.'}</p>
+    <ul class="online-race-roster" aria-label="Racers">${lobby.members.map(member=>`<li>${escape(member.name)}${member.id===room.id?' (you)':''}</li>`).join('')}</ul>
+    ${!lobby.joined&&(open||lobby.stage==='waiting')?
+      `<div class="online-actions">${button(lobby.mode==='duel'?'Accept race':'Join race lobby','online-race:join','primary')}
+      ${lobby.mode==='duel'?button('Decline race','online-race:decline'):''}</div>`:
+      lobby.joined&&open?`${leader?`
+        <fieldset class="online-race-tracks"><legend>Choose a shared track</legend>
+          <small>Only tracks unlocked by every racer appear here.</small>
+          ${kartCups.map(cup=>{
+            const choices=cup.tracks.filter(id=>lobby.pool.includes(id));
+            if(!choices.length)return '';
+            return `<div><strong>${escape(cup.name)}</strong><div class="online-race-track-buttons">${choices.map(id=>
+              `<button type="button" class="small-action" data-action="online-race-track:${escape(id)}"
+                aria-pressed="${id===lobby.track}">${escape(kartTracks[id].name)}</button>`).join('')}</div></div>`;
+          }).join('')}
+        </fieldset>`:`<p><strong>Selected track</strong> ${escape(picked?.name??'Waiting for the organizer')}</p>`}
+        <div class="online-actions">${leader&&lobby.members.length>=2&&picked?button('Start race','online-race:start','primary'):''}
+          ${button(leader?'Cancel race':'Leave race lobby','online-race:leave')}</div>
+        ${lobby.members.length<2?'<small>At least two racers must join before you can start.</small>':''}`:
+      lobby.joined&&lobby.stage==='waiting'?button('Cancel invitation','online-race:leave'):
+        `<small>${lobby.stage==='loading'?'The racers are loading the track.':'A race is in progress.'}</small>`}
+  </section>`;
+}
 
 export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=null,marriage=null}){
   const connected=room.phase==='online';
@@ -25,7 +68,8 @@ export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=
         <button class="small-action online-invade" type="submit" value="invade">Invade world</button></div>
     </form>`:!connected?button('Cancel connection','online-leave'):`
       <small aria-label="World capacity">${room.peers.length+1} / ${room.capacity} players</small>
-      <small>${room.role==='invader'?'Right-click a player in the world to attack.':'Right-click a player in the world to trade, challenge them to a duel, or follow them.'}</small>
+      <small>${room.role==='invader'?'Right-click a player in the world to attack.':'Right-click a player to race, trade, duel, or follow them.'}</small>
+      ${raceLobby(room)}
       ${hosting?`<section class="online-world-code" aria-labelledby="online-world-code-title">
         <h3 id="online-world-code-title">Your world code</h3>
         <div class="online-world-code-row"><code data-world-code>${escape(room.id)}</code>
@@ -98,6 +142,13 @@ export function createOnlineRequests(root,items,act){
         'Accept to exchange your rings and marry at this venue.',
         ['Accept wedding','online-wedding-accept'],['Decline wedding','online-wedding-decline']);
     }
+    if(room.racing?.invitation){
+      const invite=room.racing.invitation,duel=invite.mode==='duel';
+      add('race:'+invite.id,'race',duel?'Race challenge from '+invite.name:invite.name+' is hosting a race',
+        duel?'Race one-on-one on a track you both have unlocked.':'Join their lobby to race with friends from this world.',
+        [duel?'Accept race':'Join race lobby','online-race','join'],
+        [duel?'Decline race':'Dismiss','online-race',duel?'decline':'dismiss']);
+    }
     for(const [id,arrival] of arrivals){
       const invaded=arrival.role==='invader';
       add(id,invaded?'invasion':'arrival',invaded?'World invaded':arrival.name+' joined your world',
@@ -122,7 +173,8 @@ export function createOnlineRequests(root,items,act){
     const card=cards.get(current);
     popup.dataset.requestKind=card.kind;
     const badge=document.createElement('small'),title=document.createElement('h2'),detail=document.createElement('p');
-    const labels={join:'Join request',trade:'Trade offer',duel:'Duel challenge',invasion:'Invasion alert',arrival:'World arrival',wedding:'Wedding invitation'};
+    const labels={join:'Join request',trade:'Trade offer',duel:'Duel challenge',invasion:'Invasion alert',arrival:'World arrival',
+      wedding:'Wedding invitation',race:'Kart Coast'};
     badge.textContent=labels[card.kind];title.id='online-request-title';title.textContent=card.title;
     detail.textContent=card.detail;
     const actions=document.createElement('div'),waiting=document.createElement('small');

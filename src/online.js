@@ -1,8 +1,9 @@
 import {createPeerTransport} from './online-transport.js';
 import {cleanOnlineCompanion} from './online-companions.js';
 import {createOnlineWeddings} from './vowbell-online.js';
+import {createOnlineRacing} from './online-racing.js';
 
-const protocol=5;
+const protocol=6;
 export const onlineCapacity=12;
 const meleeDistance=2.7;
 const bowDistance=13;
@@ -87,6 +88,10 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     profileOf:id=>id===displayId()?game.profile():links.get(id)?.profile,
     send:(id,packet)=>transport.send(id,packet),notice:info,changed:update
   });
+  const racing=createOnlineRacing(game.racing,{
+    players:()=>phase==='online'?participants():[],self:displayId,host:()=>hostId,
+    isHost:()=>role==='host',send:(id,packet)=>transport.send(id,packet),notice:info,changed:update
+  });
 
   function describe(){
     return {
@@ -94,7 +99,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
       peers:participants().filter(peer=>peer.id!==displayId()),
       requests:[...requests.values()].map(({id,name})=>({id,name})),
       trade:incomingTrade,tradeBusy,copy:game.hasVisit(),incomingDuel,duel,challengePending,capacity:onlineCapacity,
-      wedding:weddings?.incoming()??null,weddingBusy:weddings?.busy()??false
+      wedding:weddings?.incoming()??null,weddingBusy:weddings?.busy()??false,
+      racing:racing?.display()??null
     };
   }
   function participants(){
@@ -117,6 +123,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     const link=links.get(id);
     links.delete(id);requests.delete(id);duelHealth.delete(id);
     weddings?.drop(id);
+    racing?.drop(id);
     if(followId===id) followId=null;
     if(link?.role==='invader')duelHealth.clear();
     abortTradesWith(id);
@@ -129,6 +136,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
   function closeLocal(reason){
     clearTimeout(connectionTimer);
     weddings?.reset();
+    racing?.reset();
     const visiting=isRemote();
     session++;phase='offline';role=null;status=reason;hostId=null;followId=null;initiation=null;
     links.clear();requests.clear();invites.clear();duelHealth.clear();cooldowns.clear();
@@ -258,6 +266,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
         duelInput(id,packet);
       }else if(packet.type.startsWith('vow-')&&link.role==='guest'){
         weddings?.receiveHost(id,packet);
+      }else if(packet.type.startsWith('race-')&&link.role==='guest'){
+        racing?.receiveHost(id,packet);
       }else if(packet.type==='leave'){
         transport.disconnect(id);
       }else if(packet.type.startsWith('trade-')&&link.role==='guest'){
@@ -288,6 +298,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
         const ids=game.pendingTrades(tradeHost);
         if(ids.length)send(hostId,'trade-recover',{ids});
         weddings?.recover();
+        racing?.hello();
       }
       info(role==='invader'?'Invasion began':'Joined the world');
       update();return;
@@ -316,6 +327,8 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
       handleDuelNotice(packet);
     }else if(packet.type.startsWith('vow-')&&role==='guest'){
       weddings?.receiveParty(packet);
+    }else if(packet.type.startsWith('race-')&&role==='guest'){
+      racing?.receiveParty(packet);
     }else if(packet.type.startsWith('trade-')&&role==='guest'){
       handleLocalTrade(packet);
     }
@@ -622,6 +635,7 @@ export function createOnlineWorld(game,{makeTransport=createPeerTransport}={}){
     requestDuel,respondToDuel,stopDuel,duelLife:()=>duel?.health,
     weddingGuests:()=>weddings?.guests()??[],requestWedding:id=>weddings?.request(id),
     answerWedding:accept=>weddings?.answer(accept),
+    race:(action,value)=>racing?.command(action,value),raceSession:()=>racing?.session()??null,
     pvpInRange:()=>Boolean(pvpTarget()),following:()=>followId,role:()=>role,
     attack:(kind,encounter)=>isRemote()&&role==='guest'&&send(hostId,'attack',{kind,encounter}),
     shutdown:()=>closeLocal('')

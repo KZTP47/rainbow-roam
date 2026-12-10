@@ -104,17 +104,19 @@ function physicsSeed(seed){
   };
 }
 
-export function createKartRace(track,design,{seed=6047}={}){
+export function createKartRace(track,design,{seed=6047,entrants=null}={}){
   const course=buildKartCourse(track),{length,halfWidth,sample}=course;
   const cupIndex=kartCups.findIndex(cup=>cup.id===track.cup);
   const drivers=kartCups[cupIndex]?.drivers??kartCups[0].drivers;
-  const karts=[newKart(design,null,0,halfWidth),...drivers.map((driver,i)=>newKart(driver.design,driver,i+1,halfWidth))];
+  const karts=entrants?entrants.map((entrant,i)=>newKart(entrant.design,entrant,i,halfWidth)):
+    [newKart(design,null,0,halfWidth),...drivers.map((driver,i)=>newKart(driver.design,driver,i+1,halfWidth))];
   const player=karts[0],finishDistance=track.laps*length,random=physicsSeed(seed);
   const features=course.features.map(feature=>({...feature,available:true,respawn:0,homeLane:feature.lane}));
   const state={phase:'countdown',countdown:3,time:0,lap:1,laps:track.laps,rank:1,result:null,item:null,
     drift:0,boost:0,player,karts,features,events:[]};
   let accumulator=0,queuedItem=false,queuedRecover=false,previousItem=false,previousRecover=false,trapId=0;
   let activeTraps=[];
+  const edges=new Map();
 
   function placeKart(actor,point=sample(actor.progress)){
     actor.x=point.x+Math.cos(point.yaw)*actor.lane;
@@ -163,7 +165,7 @@ export function createKartRace(track,design,{seed=6047}={}){
       activeTraps.push(trap);
     }
     if(item==='spark'){
-      const target=karts.filter(kart=>kart!==actor&&kart.finishAt===null&&kart.progress>actor.progress
+      const target=karts.filter(kart=>kart!==actor&&!kart.withdrawn&&kart.finishAt===null&&kart.progress>actor.progress
         &&kart.progress-actor.progress<53&&Math.abs(kart.lane-actor.lane)<halfWidth*1.25)
         .sort((a,b)=>a.progress-b.progress)[0];
       if(target)strike(target,item);
@@ -285,7 +287,8 @@ export function createKartRace(track,design,{seed=6047}={}){
     if(actor===player&&passed>previousLap&&passed>0&&passed<track.laps)emit('lap',actor,{lap:passed+1});
     if(actor.progress>=finishDistance&&actor.finishAt===null){
       actor.finishAt=state.time-stepSize*(actor.progress-finishDistance)/(actor.progress-oldProgress);
-      if(actor===player){
+      if(entrants)emit('finish',actor);
+      else if(actor===player){
         const ahead=karts.filter(other=>other!==player&&other.finishAt!==null&&other.finishAt<=actor.finishAt).length;
         state.result={place:ahead+1,time:actor.finishAt};
         state.rank=state.result.place;
@@ -341,7 +344,7 @@ export function createKartRace(track,design,{seed=6047}={}){
     for(let i=0;i<karts.length;i++)for(let j=i+1;j<karts.length;j++){
       const a=karts[i],b=karts[j];
       const gap=a.progress-b.progress,lane=a.lane-b.lane;
-      if(a.finishAt!==null||b.finishAt!==null||Math.abs(gap)>2.38||Math.abs(lane)>1.32
+      if(a.withdrawn||b.withdrawn||a.finishAt!==null||b.finishAt!==null||Math.abs(gap)>2.38||Math.abs(lane)>1.32
         ||Math.abs(a.air-b.air)>.6||state.time-Math.max(a.lastBump,b.lastBump)<.42)continue;
       const side=Math.sign(lane||a.index-b.index),close=1.32-Math.abs(lane);
       a.lastBump=b.lastBump=state.time;
@@ -364,6 +367,16 @@ export function createKartRace(track,design,{seed=6047}={}){
     }
     state.time+=stepSize;
     updateFeatures();
+    if(entrants){
+      for(const actor of karts){
+        if(actor.withdrawn||actor.finishAt!==null)continue;
+        const held=input.get(actor.id)??{},edge=edges.get(actor.id);
+        move(actor,{...held,item:edge.item,recover:edge.recover},sample(actor.progress));
+        edge.item=edge.recover=false;
+      }
+      collisions();
+      return;
+    }
     for(const actor of karts.slice(1)){
       if(actor.finishAt!==null)continue;
       const point=sample(actor.progress);
@@ -382,10 +395,20 @@ export function createKartRace(track,design,{seed=6047}={}){
   function update(dt,input={}){
     state.events=[];
     if(!Number.isFinite(dt)||dt<=0||state.phase==='finished')return state;
-    queuedItem||=Boolean(input.item&&!previousItem);
-    queuedRecover||=Boolean(input.recover&&!previousRecover);
-    previousItem=Boolean(input.item);
-    previousRecover=Boolean(input.recover);
+    if(entrants){
+      for(const {id} of karts){
+        const held=input.get(id)??{},edge=edges.get(id)??{item:false,recover:false};
+        edge.item||=Boolean(held.item&&!edge.lastItem);
+        edge.recover||=Boolean(held.recover&&!edge.lastRecover);
+        edge.lastItem=Boolean(held.item);edge.lastRecover=Boolean(held.recover);
+        edges.set(id,edge);
+      }
+    }else{
+      queuedItem||=Boolean(input.item&&!previousItem);
+      queuedRecover||=Boolean(input.recover&&!previousRecover);
+      previousItem=Boolean(input.item);
+      previousRecover=Boolean(input.recover);
+    }
     accumulator+=Math.min(.2,dt);
     while(accumulator+1e-10>=stepSize&&state.phase!=='finished'){
       accumulator-=stepSize;
@@ -393,5 +416,10 @@ export function createKartRace(track,design,{seed=6047}={}){
     }
     return state;
   }
-  return {course,state,update};
+  function withdraw(id){
+    if(!entrants)return;
+    const kart=karts.find(actor=>actor.id===id);
+    if(kart&&kart.finishAt===null)kart.withdrawn=true;
+  }
+  return {course,state,update,withdraw};
 }

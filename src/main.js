@@ -59,6 +59,7 @@ import {southeastGameNames} from './southeast-games.js';
 import {vowbellRealm,vowbellPlaces,vowbellLanterns,weddingRing,weddingVenue,normalizeVows} from './vowbell.js';
 import {vowbellWeddingPanel,vowbellTrailPanel} from './vowbell-ui.js';
 import {playVowbellCeremony} from './vowbell-ceremony.js';
+import {kartTracks} from './kart-data.js';
 import {toggleWeddingRing} from './vowbell-ring.js';
 
 let saveSlot=selectedSaveSlot(),soloBackup=null,onlineTransition=false,onlineGeometry='',onlineCheckpointAt=0,visitLastPosition=null;
@@ -83,6 +84,7 @@ let saveMode,petBattle=null,wildEncounter=null,wildTurn=false;
 let southeastVisit=null;
 let vowCeremony=null;
 let kartHub=null,kartOpening=false;
+let sharedRace=null;
 const ui=createUI(app,state,{start,action,mapHeight:(realm,x,z)=>world?.mapHeight(realm,x,z),
   kartPortals:realm=>realm===state.realm?world?.kartPortalPoints()??[]:[],
   drawGarment:(canvas,id,back)=>world?.drawGarment(canvas,id,back),
@@ -342,8 +344,9 @@ const online=createOnlineWorld({
     delete trade.pending[id];state.inventory[give]+=giveCount;return false;
   },
   finishTrade:finishOnlineTrade,hasVisit,
+  racing:{eligible:canEnterOnlineRace,progress:()=>state.kart},
   wedding:{
-    eligible:()=>active&&!onlineTransition&&!vowCeremony&&!state.vows.marriage&&!state.vows.pending&&state.inventory[weddingRing]>0,
+    eligible:()=>active&&!onlineTransition&&!vowCeremony&&!sharedRace&&!state.vows.marriage&&!state.vows.pending&&state.inventory[weddingRing]>0,
     pending:()=>state.vows.pending,
     reserve(record,host){
       const {pending}=normalizeVows({pending:{...record,host}});
@@ -399,6 +402,7 @@ const online=createOnlineWorld({
     onlineRequests.update(online.describe());
     if(playerMenu.selected()&&!online.peers().some(peer=>peer.id===playerMenu.selected()))playerMenu.close();
     if(ui.opened==='online'||ui.opened==='wedding')ui.refresh();
+    void syncOnlineRace();
   }
 });
 
@@ -426,6 +430,7 @@ function openPlayerMenu(id,event){
     if(room.duel?.opponent===id)actions.push(['stop','End duel']);
     else if(room.incomingDuel?.from===id)actions.push(['accept','Accept duel'],['decline','Decline duel']);
     else if(!room.duel&&!room.incomingDuel&&!room.challengePending)actions.push(['challenge','Challenge to duel']);
+    if(!room.racing?.lobby&&canEnterOnlineRace())actions.push(['race','Challenge to a 1v1 race']);
     actions.push(['follow',room.following===id?'Stop following':'Follow']);
   }
   return playerMenu.open(peer,actions,event.clientX,event.clientY);
@@ -459,6 +464,7 @@ function choosePlayerAction(command,id){
       return;
     }
     case 'challenge':online.requestDuel(id);return;
+    case 'race':online.race('duel',id);openRaceLobby();return;
     case 'wedding':online.requestWedding(id);return;
     case 'accept':online.respondToDuel(true);return;
     case 'decline':online.respondToDuel(false);return;
@@ -477,6 +483,53 @@ function onlineSubmit(form,fields,verb){
   }else if(form.dataset.onlineForm==='trade'){
     online.propose(fields.get('peer'),{give:fields.get('give'),want:fields.get('want'),
       giveCount:Number(fields.get('giveCount')),wantCount:Number(fields.get('wantCount'))});
+  }
+}
+
+function canEnterOnlineRace(){
+  return Boolean(active&&world&&ownsGameWindow()&&!onlineTransition&&!importing&&!dungeonLoading&&!dungeonCleanup&&
+    !state.transit&&!building&&!world.inCombat()&&!vowCeremony&&!kartOpening&&!kartHub&&!sharedRace);
+}
+function openRaceLobby(){
+  if(sharedRace)return;
+  menu('online');
+  const section=document.querySelector('#online-race-title');
+  section?.scrollIntoView({block:'nearest'});
+  section?.focus({preventScroll:true});
+}
+function disposeOnlineRace(){
+  if(!sharedRace)return;
+  const {view,dialog}=sharedRace;sharedRace=null;
+  view?.destroy();dialog?.close();dialog?.remove();
+  world?.clearKeys();
+  world?.setPaused(Boolean(ui.opened)||Boolean(dungeonCleanup)||Boolean(vowCeremony));
+  controller.reset();
+}
+async function syncOnlineRace(){
+  const session=online.raceSession();
+  if(!session){disposeOnlineRace();return;}
+  if(sharedRace?.id===session.id)return;
+  if(!canEnterOnlineRace()){online.race('leave');return;}
+  const lock=sharedRace={id:session.id,dialog:null,view:null};
+  menu(null);world.clearKeys();world.setPaused(true);
+  try{
+    const {mountKartRace}=await import('./kart-view.js');
+    if(sharedRace!==lock||online.raceSession()?.id!==session.id)return;
+    const dialog=document.createElement('dialog');lock.dialog=dialog;
+    dialog.className='kart-shell is-racing';
+    dialog.setAttribute('aria-label','Online kart race');
+    dialog.addEventListener('cancel',event=>event.preventDefault());
+    app.append(dialog);dialog.showModal();
+    lock.view=mountKartRace(dialog,kartTracks[session.track],session.client.state.player.design,
+      {raceClient:session.client,sound:state.sound,onResult(){},onExit:()=>online.race('leave')});
+    requestAnimationFrame(()=>{if(sharedRace===lock)online.race('ready');});
+  }catch(error){
+    console.error(error);
+    if(sharedRace===lock){
+      online.race('leave');
+      disposeOnlineRace();
+      ui.toast('Race unavailable','The track could not open.','compass');
+    }
   }
 }
 
@@ -1373,7 +1426,7 @@ function sleep() {
 }
 
 async function launchKartCoast(cup){
-  if(!active||!world||kartHub||kartOpening||dungeonLoading||dungeonCleanup||vowCeremony||!ownsGameWindow())return;
+  if(!active||!world||kartHub||kartOpening||sharedRace||dungeonLoading||dungeonCleanup||vowCeremony||!ownsGameWindow())return;
   kartOpening=true;
   menu(null);world.clearKeys();world.setPaused(true);
   try{
@@ -1397,6 +1450,15 @@ function action(type,id) {
   }
   switch(type) {
     case 'kart-coast':launchKartCoast(id);return;
+    case 'online-race':
+      online.race(id);
+      if(id==='group'||id==='join')openRaceLobby();
+      return;
+    case 'online-race-track':
+      online.race('track',id);
+      [...document.querySelectorAll('[data-action^="online-race-track:"]')]
+        .find(node=>node.dataset.action==='online-race-track:'+id)?.focus({preventScroll:true});
+      return;
     case 'online':menu(ui.opened==='online'?null:'online');return;
     case 'online-code':void copyOnline(online.describe().id,'World code copied');return;
     case 'online-invite':{
@@ -1907,7 +1969,7 @@ function openControllerTools() {
 }
 
 watchGamepad(input=>{
-  if(kartHub||kartOpening)return;
+  if(kartHub||kartOpening||sharedRace)return;
   if(!input) {useOtherInput();return;}
   const {held,pressed,move,look,used}=input;
   if(used&&!controllerMode) {
@@ -2009,7 +2071,7 @@ window.addEventListener('keydown',event=>{
 ui.view.addEventListener('pointermove',event=>{if(event.movementX||event.movementY) useOtherInput();});
 
 window.addEventListener('keydown',e=>{
-  if(vowCeremony||kartHub||kartOpening)return;
+  if(vowCeremony||kartHub||kartOpening||sharedRace)return;
   if(!active||dungeonLoading||e.ctrlKey||e.altKey||e.metaKey) return;
   const requests=onlineRequests.element;
   if(requests.contains(e.target)){

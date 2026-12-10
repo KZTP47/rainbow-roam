@@ -9,7 +9,7 @@ import {trimHeight} from './overworld.js';
 import {lake,paths,seeded} from './map-data.js';
 import {home as cloverCottage} from './homestead.js';
 import {townsByPlace} from './town-data.js';
-import {footprint,mapPlacements,valleyHouses as homes} from './map-placement.js';
+import {footprint,mapPlacements,valleyHouses as homes,valleyTrailLights} from './map-placement.js';
 export {homes};
 
 const tau = Math.PI*2;
@@ -639,14 +639,12 @@ function districtLandmarks(parent, scene, blockers) {
 export function populate(scene,{clearScenery}=mapPlacements('valley')) {
   const ground=terrain(scene);
   const setDay=sky(scene);
-  const trailLights=[[1.9,8],[-3.6,1],[2.3,-7],[-4.2,-13],[2,-20],[-22,-12],[-35,-15],[14,-5],
-    [-25,56],[60,10],[-55,32],[13,60],[35,-44],[0,34],[-55,-34],[10,-48],[-17,-51],[43,31]];
   const windows=homes.flatMap(([x,z,yaw,roof,wall,s])=>[-1,1].map(side=>{
     const dx=side*1.64*s,dz=2.52*s;
     return [x+dx*Math.cos(yaw)+dz*Math.sin(yaw),terrainHeight(x,z)+s*1.85,
       z+dz*Math.cos(yaw)-dx*Math.sin(yaw),false];
   }));
-  const lightTrails=eveningLights(scene,[...trailLights.map(([x,z])=>[x,terrainHeight(x,z),z]),...windows]);
+  const lightTrails=eveningLights(scene,[...valleyTrailLights.map(([x,z])=>[x,terrainHeight(x,z),z]),...windows]);
   const liquid=water(scene);
   const rand=seeded(3721), staticSet=new T.Group(), trunks=[];
   for(const home of homes) cottage(staticSet,home);
