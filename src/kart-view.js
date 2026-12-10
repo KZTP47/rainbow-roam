@@ -173,7 +173,7 @@ const keys={
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ShiftLeft:'drift',ShiftRight:'drift',
   Space:'item',KeyX:'item',KeyR:'recover'
 };
-export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceClient=null,inputBlocked=()=>false,speechPreview=null}){
+export function mountKartRace(holder,track,design,{onResult,onExit,raceOutput,raceClient=null,inputBlocked=()=>false,speechPreview=null}){
   const race=raceClient??createKartRace(track,design),{course,state}=race;
   const networked=Boolean(raceClient);
   const renderer=renderDevice();configure(renderer);
@@ -243,7 +243,7 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceCli
   const heldKeys=new Set(),pointers=new Map(),press=new Set(),abort=new AbortController();
   const options={signal:abort.signal},capture={...options,capture:true};
   const {signal}=abort;
-  const soundtrack=kartMusic(cup.id,sound);
+  const soundtrack=kartMusic(cup.id,raceOutput?.());
   const sheet=view.querySelector('.kart-race-modal'),count=view.querySelector('.kart-count');
   const resume=sheet.querySelector('[data-resume]');
   let frame,previous=performance.now(),paused=false,finalized=false,snap=true,hudTick=0,stopped=false,padPause=false;

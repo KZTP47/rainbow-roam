@@ -1,6 +1,7 @@
 import {readFile, writeFile} from 'node:fs/promises';
 import {build} from 'vite';
 import {southeastTracks} from '../src/southeast-music.js';
+import {kartMusicTracks} from '../src/kart-music.js';
 
 const htmlPath = new URL('../index.html', import.meta.url);
 const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, friendPictures, evolutionPictures, christmasVillage, christmasPictures, routeFriendPictures, vowbellIsland, vowbellCeremony, vowbellMarket, vowbellChapel, vowbellCathedral, kartGrid, kartRace, kartWorkshop, ...licenses] = await Promise.all([
@@ -23,10 +24,11 @@ const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, frie
   readFile(new URL('../public/kart-grid.webp',import.meta.url),'base64'),
   readFile(new URL('../public/kart-race.webp',import.meta.url),'base64'),
   readFile(new URL('../public/kart-workshop.webp',import.meta.url),'base64'),
-  ...['three', 'fraunces', 'nunito', 'southeast-music', 'peer-online'].map(name =>
+  ...['three', 'fraunces', 'nunito', 'southeast-music', 'kart-music', 'peer-online'].map(name =>
     readFile(new URL('../public/licenses/' + name + '.txt', import.meta.url), 'utf8'))
 ]);
-const music = Object.fromEntries(await Promise.all(Object.keys(southeastTracks).map(async district=>{
+const recordings=[...Object.keys(southeastTracks),...Object.values(kartMusicTracks)];
+const music = Object.fromEntries(await Promise.all(recordings.map(async district=>{
   const contents=await readFile(new URL('../public/music/'+district+'.ogg',import.meta.url),'base64');
   return [district,'data:audio/ogg;base64,'+contents];
 })));

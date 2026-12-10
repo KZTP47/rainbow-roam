@@ -68,6 +68,8 @@ In the **Garage**, build and save up to twelve cars. Chassis, tires, engines, an
 
 To race a friend, right-click their avatar in an online world and choose **Challenge to a 1v1 race**. With at least three travelers online, open **Online → Host group race** so friends can join from the world. The organizer picks from the tracks every joined racer has unlocked. Everyone races in their selected garage kart and sees the same results. Tournament wins and cup unlocks are earned in the Paddock.
 
+Kart Coast features three racing loops by MintoDog, released under CC0 1.0. [Soundtrack credits](public/licenses/kart-music.txt).
+
 | Thimble Cay starting grid | Kart Coast garage |
 | --- | --- |
 | ![Six karts assembled on the starting grid at Jam Jar Junction](public/kart-grid.webp) | ![A blue and gold kart in the garage with its save slots and tuning options](public/kart-workshop.webp) |
