@@ -2,7 +2,9 @@ import * as T from 'three';
 import {part,branch,person,material} from './models.js';
 import {batchStatic,sky} from './landscape.js';
 import {seeded} from './map-data.js';
-import {vowbellPlaces,vowbellPaths,vowbellLanterns} from './vowbell.js';
+import {vowbellPlaces,vowbellPaths,vowbellLanterns,vowbellChurches} from './vowbell.js';
+import {drawVowbellChurch} from './vowbell-venues.js';
+import {vowbellEffects} from './vowbell-effects.js';
 
 const cream='#ffe5af',stone='#dfaa8e',wood='#61354f',pink='#e8449c',gold='#f3b841';
 const leaf='#278b5b';
@@ -242,47 +244,7 @@ export function vowStage(g,x,y,z,theme,block=()=>{}){
   }
   floralArch(g,x,y,z-2.2,2.28,4.0,glass);
   block(x-2.28,z-2.2,.37,.38);block(x+2.28,z-2.2,.37,.38);
-  if(glass){
-    const pane=material('#61d6d1',{transparent:true,opacity:.30,depthWrite:false,roughness:.27,side:T.DoubleSide});
-    for(const s of [-1,1])for(const v of [-1,1]){
-      const xx=x+s*4.62,zz=z-1.6+v*2.05;
-      box(g,cream,xx,y+2.70,zz,.31,5.42,.31);
-      box(g,'#9b69b6',xx,y+.13,zz,.57,.24,.52);
-      box(g,gold,xx,y+4.91,zz,.42,.12,.42);
-      part(g,'diamond','#e68bfb',xx,y+5.51,zz,.24,.39,.24);
-      branch(g,gold,[xx,y+4.32,zz],[xx-s*.65,y+5.12,zz],.048);
-      block(x+s*4.62,z-1.6+v*2.05,.24,.24);
-    }
-    for(const s of [-1,1]){
-      for(let beam=0;beam<5;beam++){
-        const zz=z-3.72+beam*1.07;
-        branch(g,'#8e51ae',[x+s*4.65,y+5.05,zz],[x,y+6.13,zz],.071);
-      }
-      for(let seam=0;seam<4;seam++){
-        const t=(seam+.5)/4,xx=x+s*4.64*t,yy=y+T.MathUtils.lerp(6.11,5.05,t);
-        part(g,'cube',pane,xx,yy,z-1.57,1.20,.045,4.30,0,0,-s*.226);
-        box(g,cream,xx,yy+.06,z-1.57,.061,.084,4.36);
-      }
-      box(g,'#9a4ac5',x+s*4.62,y+5.052,z-1.62,.16,.18,4.50);
-    }
-    box(g,gold,x,y+6.11,z-1.6,.105,.15,4.58);
-    bunting(g,x,y+3.75,z+.34,9.0,['#ffe8ad','#d5caed','#ffe0d7']);
-  }else{
-    floralArch(g,x,y,z+5.0,2.15,3.53);
-    block(x-2.15,z+5,.35,.34);block(x+2.15,z+5,.35,.34);
-    bunting(g,x,y+3.5,z-3.8,9.2);
-    for(const s of [-1,1]){
-      planter(g,x+s*3.96,y,z-4.1,[petals[1],petals[3]]);
-      block(x+s*3.96,z-4.1,1.1,.52);
-      for(let i=0;i<4;i++){
-        const bz=z-3.8+i*1.90;
-        part(g,'cyl','#fff0b5',x+s*5.35,y+.64,bz,.072,1.28,.072);
-        part(g,'diamond',gold,x+s*5.35,y+1.36,bz,.106,.157,.106);
-        if(i>0)branch(g,'#c397a5',[x+s*5.35,y+.73,bz-1.9],[x+s*5.35,y+.73,bz],.052);
-        block(x+s*5.35,bz,.12,.12);
-      }
-    }
-  }
+  bunting(g,x,y+3.46,z-3.68,8.80);
 }
 
 function boutique(g,x,y,z,tint,sign,id){
@@ -405,7 +367,7 @@ export function populateVowbell(scene,land,preview,placement,gateArt){
   }
   terrain.setAttribute('color',new T.BufferAttribute(colors,3));terrain.computeVertexNormals();
   const ground=new T.Mesh(terrain,new T.MeshLambertMaterial({vertexColors:true}));ground.receiveShadow=true;scene.add(ground);
-  const art=new T.Group(),blockers=[];
+  const art=new T.Group(),blockers=[],anchors={};
   const block=(x,z,w,d)=>blockers.push([x,z,w,d]);
   for(const [index,path] of vowbellPaths.entries())pavedPath(art,height,path,2.46,index);
   gateArt(art,height,...vowbellPlaces.vowbellQuay.gate);
@@ -425,8 +387,8 @@ export function populateVowbell(scene,land,preview,placement,gateArt){
     }
     blossomTree(art,s*8.6,height(s*8.6,18.3),18.3,1.10,s+2);
     block(s*8.6,18.3,.57,.45);
-    fountain(art,s*5.7,height(s*5.7,-10.1),-10.1);
-    block(s*5.7,-10.1,1.51,1.51);
+    fountain(art,s*4.7,height(s*4.7,-12.2),-12.2);
+    block(s*4.7,-12.2,1.51,1.51);
     for(const [x,z] of [[4.7,30.2],[5.8,24.3],[9.3,19.5],[6.1,1.9],[5.9,-28.0],[10.6,-34.2]]){
       const xx=x*s;
       for(let i=0;i<10;i++){
@@ -448,9 +410,14 @@ export function populateVowbell(scene,land,preview,placement,gateArt){
   }
   for(const id of ['vowbellChapel','vowbellHall']){
     const {x,z,theme,name}=vowbellPlaces[id],y=height(x,z);
+    anchors[id]=drawVowbellChurch(art,scene,id,y,block);
     vowStage(art,x,y,z,theme,block);
-    label(art,name,x,y+4.05,z+5.18,2.88);
-    for(const s of [-1,1])blossomTree(art,x+s*6.2,y,z-3.6,.88,s+2);
+    label(art,name,x+(theme==='glass'?0:-.78),y+(theme==='glass'?4.99:4.30),z+vowbellChurches[id].front+.42,theme==='glass'?3.18:2.55);
+    for(const s of [-1,1]){
+      const tx=x+s*9.15,tz=z-4.9;
+      blossomTree(art,tx,height(tx,tz),tz,.88,s+2);
+      block(tx,tz,.47,.40);
+    }
     const officiant=person(theme==='glass'?['#b2785a','#7773a2','#432d43']:['#e1aa86','#8b668a','#784957'],false,3);
     officiant.group.position.set(x+2.2,y+.04,z-.67);officiant.group.rotation.y=-.43;
     art.add(officiant.group);block(x+2.2,z-.67,.38,.35);
@@ -514,5 +481,6 @@ export function populateVowbell(scene,land,preview,placement,gateArt){
     }
   }
   batchStatic(scene,art);
-  return {ground,setDay,update(){},isClear:(x,z)=>blockers.every(([px,pz,w,d])=>Math.abs(x-px)>w+.12||Math.abs(z-pz)>d+.12)};
+  return {ground,setDay,update:preview?()=>{}:vowbellEffects(scene,height,anchors),
+    isClear:(x,z)=>blockers.every(([px,pz,w,d])=>Math.abs(x-px)>w+.12||Math.abs(z-pz)>d+.12)};
 }

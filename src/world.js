@@ -53,7 +53,7 @@ import {southeastGameNames} from './southeast-games.js';
 import {isRouteMap,routeMaps} from './southeast-routes.js';
 import {routeCollections,routeFriendFor} from './route-epics.js';
 import {drawSoutheastSign} from './southeast-art.js';
-import {vowbellRealm,vowbellPlaces,vowbellLanterns,weddingVenue} from './vowbell.js';
+import {vowbellRealm,vowbellPlaces,vowbellLanterns,weddingVenue,insideVowbellChurch} from './vowbell.js';
 
 const GRID=1.2;
 const wildEncounterRange=13;
@@ -97,6 +97,7 @@ export function createWorld(container,state,callback) {
   const scene=new T.Scene();
   scene.fog=new T.FogExp2('#c5dce1',southeastRealm ? .0078 : .0108);
   const camera=new T.PerspectiveCamera(56,1,.12,670);
+  if(realm===vowbellRealm)scene.userData.vowbellCamera=camera;
   const hemi=new T.HemisphereLight('#fff3dc','#b0b0bc',2.1);
   scene.add(hemi);
   const sun=new T.DirectionalLight('#ffe6bd',2.23);
@@ -1396,6 +1397,7 @@ export function createWorld(container,state,callback) {
     const inFlight=state.transit?.mode==='fly';
     const shipInterior=coastal&&(p.belowDeck||atStairs(p.x,p.z))&&y<marigold.deck-.48;
     const interior=!inFlight&&(homestead?.inside?.(p.x,p.z)||shipInterior);
+    const churchInterior=realm===vowbellRealm&&!inFlight&&insideVowbellChurch(p.x,p.z);
     const shipDeck=!inFlight&&coastal&&onMarigold(p.x,p.z);
     const fighting=combat.isFighting();
     const opponent=!inFlight&&!building&&elapsed>=freeLookUntil&&!gesture?combat.target:null;
@@ -1404,8 +1406,8 @@ export function createWorld(container,state,callback) {
       const heading=Math.atan2(p.x-opponent.x,p.z-opponent.z);
       p.yaw+=deltaAngle(p.yaw,heading)*Math.min(1,dt*3.85);
     }
-    const camDist=(shipInterior?2.45:interior?1.75:shipDeck?Math.min(distance,5.9):inFlight?distance*1.45:fighting?distance*.88:distance)*(aspect<.83?1.10:1);
-    const angle=interior||shipDeck?Math.min(pitch,.22):building?Math.max(pitch,.37):inFlight?Math.max(pitch,.42):fighting?Math.max(pitch,.34+.13*meleeCamera):pitch;
+    const camDist=(shipInterior?2.45:interior?1.75:churchInterior?Math.min(distance*.49,5.65):shipDeck?Math.min(distance,5.9):inFlight?distance*1.45:fighting?distance*.88:distance)*(aspect<.83?1.10:1);
+    const angle=interior||shipDeck||churchInterior?Math.min(pitch,.22):building?Math.max(pitch,.37):inFlight?Math.max(pitch,.42):fighting?Math.max(pitch,.34+.13*meleeCamera):pitch;
     const horizontal=Math.cos(angle)*camDist;
     const sx=Math.sin(p.yaw),sz=Math.cos(p.yaw);
     const shoulder=shipInterior?.29:interior?0:building?(aspect<.85?1.05:1.93):fighting?.76+2.15*meleeCamera:state.riding?(aspect<.85?2.45:3.74):0;
@@ -1431,7 +1433,7 @@ export function createWorld(container,state,callback) {
     const camX=p.x+sx*horizontal*fraction+sz*shoulder,camZ=p.z+sz*horizontal*fraction-sx*shoulder;
     ideal.set(camX,shipInterior?Math.min(height,marigold.deck-.30):Math.max(height,terrainHeight(camX,camZ)+1.65),camZ);
     const lookAhead=interior?1.35:building?2.35:state.riding?1.45:aspect<.85?1.75:3.25;
-    const lookUp=interior||building||fighting?0:Math.max(0,-pitch)*18;
+    const lookUp=interior||building||fighting?0:Math.max(0,-pitch)*(churchInterior?8:18);
     const lookHeight=(inFlight?-1.5:interior?1.43:building?.68:fighting?1.64:2.08)+lookUp+
       (cityCamera&&!inFlight?1.62*Math.min(1,fraction*2.4):0);
     const leadShoulder=state.riding?shoulder*.18:shoulder;
