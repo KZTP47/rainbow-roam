@@ -59,6 +59,7 @@ import {southeastGameNames} from './southeast-games.js';
 import {vowbellRealm,vowbellPlaces,vowbellLanterns,weddingRing,weddingVenue,normalizeVows} from './vowbell.js';
 import {vowbellWeddingPanel,vowbellTrailPanel} from './vowbell-ui.js';
 import {playVowbellCeremony} from './vowbell-ceremony.js';
+import {toggleWeddingRing} from './vowbell-ring.js';
 
 let saveSlot=selectedSaveSlot(),soloBackup=null,onlineTransition=false,onlineGeometry='',onlineCheckpointAt=0,visitLastPosition=null;
 const visitSave=saveSlot==='visit'?loadGame('visit'):null;
@@ -81,7 +82,9 @@ let puzzleSession=null,puzzleTimer=null;
 let saveMode,petBattle=null,wildEncounter=null,wildTurn=false;
 let southeastVisit=null;
 let vowCeremony=null;
+let kartHub=null,kartOpening=false;
 const ui=createUI(app,state,{start,action,mapHeight:(realm,x,z)=>world?.mapHeight(realm,x,z),
+  kartPortals:realm=>realm===state.realm?world?.kartPortalPoints()??[]:[],
   drawGarment:(canvas,id,back)=>world?.drawGarment(canvas,id,back),
   drawOutfit:(canvas,framing,preview)=>world?.drawOutfit(canvas,framing,preview),sproutPicture:spec=>world?.sproutPicture(spec),
   walkRenderer:()=>world?.renderer,propertyPreview:view=>world?.propertyPreview(view),
@@ -97,7 +100,7 @@ const initialInvite=parseRoomCode(location.hash);
 const initialRoom=initialInvite?initialInvite.id+(initialInvite.invite?'.'+initialInvite.invite:''):'';
 const worldKeys=['homestead','blocks','harvested','roomActivities','dungeons','spirehaven','trails'];
 const profileKeys=['inventory','wallet','look','companions','active','care','petXP','styleSpoils','evolutions','friendAppearances',
-  'petClub','combatGear','protectionOn','jewelry','wornJewels','rideHotbar','bonds','christmas','onlineTrade','vows'];
+  'petClub','combatGear','protectionOn','jewelry','wornJewels','rideHotbar','bonds','christmas','onlineTrade','vows','kart'];
 const dungeonIds=new Set(dungeonEntrances.map(entry=>entry.id));
 const onlineTradable=id=>typeof id==='string'&&id!==weddingRing&&Object.hasOwn(items,id);
 const onlineView=()=>dungeonInput??world;
@@ -364,11 +367,18 @@ const online=createOnlineWorld({
       if(pending?.id!==id)return false;
       const {marriage}=normalizeVows({marriage:record});
       if(record&&(!marriage||!['id','partner','venue','date','name'].every(key=>pending[key]===marriage[key])))return false;
+      const alreadyWearing=state.look.weddingRing===true;
       state.vows.pending=null;
-      if(marriage)state.vows.marriage=marriage;
+      if(marriage){
+        state.vows.marriage=marriage;state.look.weddingRing=true;
+      }
       else gain(weddingRing,1);
-      if(persist(false)==='browser')return marriage;
+      if(persist(false)==='browser'){
+        if(marriage&&!alreadyWearing)world?.updateOutfit();
+        return marriage;
+      }
       state.vows.pending=pending;state.vows.marriage=null;
+      if(!alreadyWearing)delete state.look.weddingRing;
       if(!record)state.inventory[weddingRing]--;
       persist(false);return false;
     },
@@ -376,7 +386,7 @@ const online=createOnlineWorld({
       if(!active)return;
       menu(null);
       world.setPaused(true);
-      vowCeremony=playVowbellCeremony(app,{record,ownName,ownLook:state.look,spouseLook,
+      vowCeremony=playVowbellCeremony(app,{record,ownName,ownLook:state.look,spouseLook:{...(spouseLook??defaultLook),weddingRing:true},
         theme:vowbellPlaces[record.venue].theme,play:kind=>audio.play(kind),onDone(){
           vowCeremony=null;world?.setPaused(Boolean(ui.opened));controller.reset();
           ui.toast('Wedding recorded','You married '+record.name+' on Vowbell Island.','heart');
@@ -1027,6 +1037,7 @@ function interact(challenge=false) {
     if(step.type==='game')openStoryPuzzle(step);
     else advanceTrail(step.token,'field');
   }else if(target.kind==='sleep') sleep();
+  else if(target.kind==='kart-portal') launchKartCoast('thimble');
   else if(target.kind==='wedding-venue') menu('wedding',target.id);
   else if(target.kind==='wedding-salon') menu('wardrobe','hair');
   else if(target.kind==='wedding-studio') menu('wardrobe','appearance');
@@ -1361,11 +1372,31 @@ function sleep() {
   world.syncLighting();menu(null);ui.toast('Good morning','You rested until sunrise.','sun');audio.play('success');refresh();
 }
 
+async function launchKartCoast(cup){
+  if(!active||!world||kartHub||kartOpening||dungeonLoading||dungeonCleanup||vowCeremony||!ownsGameWindow())return;
+  kartOpening=true;
+  menu(null);world.clearKeys();world.setPaused(true);
+  try{
+    const {openKartCoast}=await import('./kart-hub.js');
+    if(!active)return;
+    kartHub=openKartCoast(app,cup,{sound:state.sound,getProgress:()=>state.kart,
+      setProgress:progress=>{state.kart=progress;persist(false);},
+      onClose:()=>{kartHub=null;world?.clearKeys();world?.setPaused(false);}
+    });
+  }catch(error){
+    console.error(error);
+    ui.toast('The racing portal could not open','You are back in town.','compass');
+  }finally{
+    kartOpening=false;if(!kartHub)world?.setPaused(false);
+  }
+}
+
 function action(type,id) {
   if(online.isRemote()&&['homestead-expand','homestead-buy','homestead-plant','homestead-water','homestead-harvest','homestead-decorate','homestead-remove'].includes(type)){
     ui.toast('This is the host’s homestead','Continue offline to change your local copy.','house');return;
   }
   switch(type) {
+    case 'kart-coast':launchKartCoast(id);return;
     case 'online':menu(ui.opened==='online'?null:'online');return;
     case 'online-code':void copyOnline(online.describe().id,'World code copied');return;
     case 'online-invite':{
@@ -1580,7 +1611,9 @@ function action(type,id) {
       }else ui.toast('Find open ground','Move outside and clear of water or combat to mount.','paw');
       return;
     case 'wear-jewel':{
-      if(toggleWornJewel(state,id)){world.updateOutfit();persist();}
+      if(id===weddingRing){
+        if(toggleWeddingRing(state)){world.updateOutfit();refresh();}
+      }else if(toggleWornJewel(state,id)){world.updateOutfit();persist();}
       return;
     }
     case 'equip-combat':{
@@ -1631,7 +1664,7 @@ function action(type,id) {
       return;
     }
     case 'reset-look':
-      state.look={...defaultLook};world.updateOutfit();refresh();return;
+      state.look={...defaultLook,...(state.look.weddingRing===true?{weddingRing:true}:{})};world.updateOutfit();refresh();return;
     case 'track-map':
       if(!world||!mapDestination(id)) return;
       clearTracking();
@@ -1874,6 +1907,7 @@ function openControllerTools() {
 }
 
 watchGamepad(input=>{
+  if(kartHub||kartOpening)return;
   if(!input) {useOtherInput();return;}
   const {held,pressed,move,look,used}=input;
   if(used&&!controllerMode) {
@@ -1975,7 +2009,7 @@ window.addEventListener('keydown',event=>{
 ui.view.addEventListener('pointermove',event=>{if(event.movementX||event.movementY) useOtherInput();});
 
 window.addEventListener('keydown',e=>{
-  if(vowCeremony)return;
+  if(vowCeremony||kartHub||kartOpening)return;
   if(!active||dungeonLoading||e.ctrlKey||e.altKey||e.metaKey) return;
   const requests=onlineRequests.element;
   if(requests.contains(e.target)){

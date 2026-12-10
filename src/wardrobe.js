@@ -41,6 +41,7 @@ export function normalizeLook(look) {
     const id=look?.[slot];
     if(Object.hasOwn(wardrobeStock,id)&&wardrobeStock[id].slot===slot) normalized[slot]=id;
   }
+  if(look?.weddingRing===true) normalized.weddingRing=true;
   return normalized;
 }
 

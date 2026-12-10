@@ -1,0 +1,35 @@
+.wedding-ring-trigger.item-icon {
+  width:49px; height:42px; padding:0; border:1px solid #dcb4b0; cursor:zoom-in;
+  background:radial-gradient(ellipse at 50% 30%,#fff5dc,#edc4bf);
+}
+.wedding-ring-trigger canvas {width:100%;height:auto;transform:scale(1.34);pointer-events:none}
+.wedding-ring-trigger:hover,.wedding-ring-trigger[aria-expanded="true"] {border-color:#b05b76;background-color:#f6ddd9}
+.wedding-ring-trigger:focus-visible {outline:2px solid #a34a6b;outline-offset:3px}
+.wedding-ring-preview {
+  position:fixed; z-index:12; width:min(244px,calc(100vw - 20px)); overflow:hidden; pointer-events:none;
+  border:1px solid #cea98c; border-radius:14px; background:#fff6e8; color:#513749;
+  box-shadow:0 12px 35px #4930464d,0 2px 6px #49304638;
+}
+.wedding-ring-preview[hidden] {display:none}
+.wedding-ring-art {
+  position:relative; isolation:isolate; display:grid; place-items:center; overflow:hidden;
+  aspect-ratio:1.55; background:radial-gradient(ellipse at 46% 52%,#a4578a 0%,#653457 44%,#311b3a 84%);
+}
+.wedding-ring-art::before {
+  position:absolute; inset:9% 12%; content:""; border:1px solid #efb4ae45; border-radius:50%;
+  box-shadow:0 0 0 7px #f0bfac15,0 0 0 15px #f0bfac0c; transform:rotate(-17deg);
+}
+.wedding-ring-art canvas {position:relative;width:100%;height:auto;filter:drop-shadow(0 7px 7px #230d2b88)}
+.wedding-ring-copy {padding:10px 13px 12px}
+.wedding-ring-copy strong {font-weight:850;font-size:15px}
+.wedding-ring-copy h3 {margin:.3em 0;font:700 1.65rem Fraunces,Georgia,serif}
+.wedding-ring-copy p {margin:.33em 0;font-size:12px;line-height:1.42}
+.wedding-ring-card {
+  overflow:hidden; border:1px solid #cfb1a1; border-radius:14px; max-width:32rem;
+  margin:12px 0; color:#513749; background:#fff6e8;
+}
+.wedding-ring-card .wedding-ring-art {aspect-ratio:2}
+.wedding-ring-label {display:inline-flex;align-items:center;gap:6px;color:#8f4562;font-size:13px;font-weight:800}
+.wedding-ring-copy .jewel-wear {margin-top:8px}
+.jewel-workspace.wedding-ring-workspace {grid-template-columns:1fr}
+.wedding-ring-workspace .wedding-ring-card {width:100%;margin-inline:auto}

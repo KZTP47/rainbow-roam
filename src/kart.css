@@ -1,0 +1,187 @@
+.cover-expansions .kart-cover-card {background:#302956;color:#fff4da;border-color:#ffc674}
+.cover-copy .cover-expansions {grid-template-columns:repeat(3,minmax(0,1fr));width:min(680px,100%)}
+.cover-expansions .kart-cover-card:hover {background:#49346d}
+.kart-cover-card>span>span {color:#ffd9c6}
+.kart-cover-card img {width:52px;height:53px;object-fit:cover;border-radius:8px;border:1px solid #ffc674}
+.kart-news .tides-news-content {background:#fff5e3;color:#4b274e;border-color:#e4b7c8}
+.kart-news .tides-news-hero p {color:#683b54}
+.kart-news figure {margin:0;min-width:0}
+.kart-news figure img {display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border:1px solid #d5a5bb;border-radius:13px;background:#d9afcb}
+.kart-news figcaption {margin:7px 0 0;color:#633f55;font-weight:800;font-size:.81rem}
+.kart-news-photos,.kart-news-guide {display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,34px);margin-top:19px}
+.kart-news-guide h2 {margin:0;font:700 25px Fraunces,Georgia,serif}
+.kart-news-guide p {font-size:.92rem;line-height:1.55}
+.world-chart button.kart-chart-pin {background:#fff1cf;border-color:#a86088;font-size:.68rem;gap:3px}
+.world-chart button.kart-chart-pin span {max-width:5.7em}
+.world-chart button.kart-chart-pin[aria-disabled=true] {background:#eddfeb;color:#66506d}
+.regional-map .kart-local-pin {background:#522e60;color:#fff4ab;border:1px solid #fff4ab}
+
+.kart-shell {
+  --paper:#291e43;--panel:#392750;--line:#6b4d79;--yellow:#ffd47d;--text:#fff2dc;--muted:#e5c4db;--pink:#ef79ae;
+  width:min(1050px,calc(100vw - 32px));max-width:none;max-height:min(870px,calc(100dvh - 26px));
+  padding:0;overflow:auto;overscroll-behavior:contain;color:var(--text);background:var(--paper);
+  border:1px solid #c288a8;border-radius:23px;box-shadow:0 24px 85px #21132cba;
+  font:700 15px Nunito,system-ui,sans-serif;scrollbar-color:#916b9f #302042;
+}
+.kart-shell::backdrop {background:#211830ce}
+.kart-shell button,.kart-shell select,.kart-shell input {font:inherit}
+.kart-shell button:focus-visible,.kart-shell select:focus-visible,.kart-shell input:focus-visible {
+  outline:3px solid #8cecdf;outline-offset:3px;
+}
+.kart-shell button {cursor:pointer}
+.kart-top {
+  display:flex;align-items:center;justify-content:space-between;gap:22px;padding:22px clamp(14px,4.2vw,40px) 25px;
+  background:linear-gradient(112deg,#583772,#4d2d69 50%,#802e67);
+  border-bottom:3px solid #ffb973;
+}
+.kart-top h1 {margin:0;font:700 clamp(36px,6vw,65px)/.93 Fraunces,Georgia,serif;letter-spacing:-.034em}
+.kart-eyebrow {color:var(--yellow);font-size:.73rem;font-weight:900;text-transform:uppercase;letter-spacing:.11em;margin:0 0 8px}
+.kart-shell .kart-quiet,.kart-shell .kart-secondary {
+  padding:.55rem .85rem;color:var(--text);background:#50335e;border:1px solid #a87d9f;border-radius:10px;font-weight:900;
+}
+.kart-tabs {
+  display:flex;overflow-x:auto;gap:9px;justify-content:flex-start;padding:12px clamp(14px,4.2vw,40px);
+  background:#332249;border-bottom:1px solid var(--line);white-space:nowrap;
+}
+.kart-tabs button {color:var(--muted);background:#332249;border:1px solid transparent;border-radius:30px;padding:7px 14px}
+.kart-tabs button[aria-current=page] {background:#ffcf77;color:#402143;border-color:#fce5a4;font-weight:900}
+.kart-body {padding:clamp(14px,4vw,36px);padding-top:18px}
+.kart-body h2,.kart-body h3,.kart-race-dialog h2 {margin:0;color:var(--text);font-family:Fraunces,Georgia,serif}
+.kart-body h2 {font-size:clamp(29px,4.4vw,48px);line-height:1}
+.kart-body p {color:var(--muted);margin:7px 0;font-weight:700;line-height:1.46}
+.kart-body .kart-message {background:#443565;border:1px solid #b294b9;padding:10px 14px;border-radius:10px;color:#ffe4ae;margin:0 0 13px}
+.kart-cup-select {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:20px}
+.kart-cup-button,.kart-trophy-choice {
+  display:flex;align-items:center;text-align:left;gap:9px;padding:9px 10px;color:var(--text);
+  border:1px solid var(--line);border-radius:11px;background:#38284f;
+}
+.kart-cup-button.is-current,.kart-trophy-choice.is-current {border-color:#ffca76;background:#593363}
+.kart-cup-button strong,.kart-cup-button small {display:block;line-height:1.2}
+.kart-cup-button small {color:var(--muted);font-size:.73rem;margin-top:3px}
+.kart-cup-chip,.kart-cup-medal {
+  display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:33%;
+  background:var(--cup);color:#32223d;border:1px solid #ffdcaa;font-size:.88rem;
+}
+.kart-island-grid {display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1fr);gap:clamp(12px,3vw,29px)}
+.kart-island-main {min-width:0}
+.kart-island-main .kart-eyebrow {color:var(--yellow);margin:0 0 8px}
+.kart-model {background:#2f2247;border:1px solid #82578c;border-radius:14px;min-height:290px;height:clamp(290px,32vw,365px);overflow:hidden}
+.kart-model canvas {display:block;width:100%;height:100%}
+.kart-model.is-locked canvas {filter:grayscale(.76) brightness(.77)}
+.kart-island-model {margin-top:12px;height:265px;min-height:265px}
+.kart-course-list {display:grid;gap:8px}
+.kart-course {
+  display:grid;grid-template-columns:32px minmax(0,1fr) max-content;gap:9px;align-items:center;
+  background:#39284f;border:1px solid var(--line);border-radius:11px;padding:10px 11px;
+}
+.kart-course h3 {font-size:1.17rem;line-height:1.14}
+.kart-course p {margin:3px 0;font-size:.77rem;line-height:1.27}
+.kart-course small {font-size:.72rem;color:#ffc989}
+.kart-course-index {display:grid;place-items:center;background:var(--track);color:#26173b;width:27px;height:27px;border-radius:7px;font-weight:900}
+.kart-shell .kart-primary,.kart-race-dialog button {
+  padding:.47rem .85rem;color:#412245;background:#ffd17a;border:1px solid #fff0ab;border-radius:9px;font-weight:900;
+}
+.kart-shell .kart-primary:hover,.kart-race-dialog button:hover {background:#ffe5a7}
+.kart-pit-crew {margin-top:24px}
+.kart-pit-crew h3 {font-size:1.5rem;margin-bottom:9px}
+.kart-pit-crew>div {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.kart-pit-crew article {display:flex;align-items:flex-start;gap:7px;background:#39284f;border:1px solid var(--line);padding:8px;border-radius:9px}
+.kart-rival-badge {display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--driver);border:2px solid var(--trim);color:#fff3dc}
+.kart-pit-crew strong,.kart-pit-crew article div span {display:block;font-size:.79rem;line-height:1.2}
+.kart-pit-crew article div span {font-size:.70rem;color:var(--muted);text-transform:capitalize}
+.kart-pit-crew p {font-size:.74rem;line-height:1.25;color:#eeccde}
+.kart-garage-grid,.kart-award-grid {display:grid;grid-template-columns:1.10fr .90fr;gap:clamp(12px,3vw,29px)}
+.kart-garage-form {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kart-garage-form label {display:grid;align-content:start;gap:3px;color:#ffe7c1}
+.kart-garage-form input,.kart-garage-form select {width:100%;min-width:0;padding:7px;color:var(--text);
+  border:1px solid #966da0;border-radius:7px;background:#4b345f}
+.kart-garage-actions,.kart-garage-form small {grid-column:1/-1}
+.kart-garage-actions {display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.kart-garage-form small {color:var(--muted)}
+.kart-garage-preview [data-kart-stats] {display:grid;gap:8px;margin-top:12px}
+.kart-garage-preview label {display:grid;align-items:center;grid-template-columns:110px 1fr 20px;gap:4px;font-size:.79rem}
+.kart-garage-preview meter {width:100%;height:14px;accent-color:#ffd272}
+.kart-garage-preview meter::-webkit-meter-optimum-value,.kart-race-charge meter::-webkit-meter-optimum-value {background:#ffc66d}
+.kart-podium {display:flex;gap:9px;margin-bottom:17px}
+.kart-trophy-choice {flex:1;flex-wrap:wrap}
+.kart-trophy-choice>span:last-child {width:100%;color:#e5c7de;font-size:.72rem}
+.kart-award-copy .kart-course {grid-template-columns:31px minmax(0,1fr)}
+.kart-award-copy>p {margin-bottom:12px}
+.kart-confirm button {margin:7px 7px 0 0}
+.kart-controls-guide {max-width:620px}
+.kart-controls-guide dt {color:#ffd590;font-weight:900}
+.kart-controls-guide dd {margin:2px 0 12px;color:#f0d7e8}
+
+.kart-shell.is-racing {width:100vw;height:100dvh;max-height:none;inset:0;border:none;border-radius:0;overflow:hidden}
+.kart-race {position:absolute;inset:0;color:white;background:#2b2042;isolation:isolate}
+.kart-race-canvas,.kart-race-canvas canvas {position:absolute;inset:0;display:block;width:100%;height:100%}
+.kart-race-hud {position:absolute;top:15px;left:15px;right:15px;display:grid;grid-template-columns:1fr max-content 48px;align-items:start;gap:10px}
+.kart-race-track,.kart-race-status,.kart-race-item,.kart-race-charge,.kart-race-note {
+  width:max-content;max-width:100%;border:1px solid #e8bbd6a0;background:#2e1d47ed;
+  color:#fff1d2;box-shadow:0 3px 12px #2118325c;border-radius:11px;padding:7px 11px;
+}
+.kart-race-track strong,.kart-race-track span {display:block}
+.kart-race-track strong {font:700 clamp(14px,3.8vw,22px) Fraunces,Georgia,serif}
+.kart-race-track span {font-size:.71rem;color:#ffd691}
+.kart-race-status {display:flex;gap:13px;font-size:.76rem;font-weight:900}
+.kart-pause {width:43px;height:40px;border-radius:9px;border:1px solid #e8bbd6;background:#2d1f45;color:#ffe9b6;font-size:1.05rem}
+.kart-race-item {position:absolute;top:83px;left:15px;display:grid;min-width:100px;gap:3px}
+.kart-race-item span,.kart-race-charge span {font-size:.63rem;letter-spacing:.1em;color:#ffdc91}
+.kart-race-item small {font-size:.72rem;color:#edc7d9}
+.kart-race-item .kart-item-touch {display:none}
+.kart-race-charge {display:grid;position:absolute;left:15px;bottom:53px;min-width:103px}
+.kart-race-charge meter {width:90px}
+.kart-minimap {
+  position:absolute;right:15px;bottom:48px;width:clamp(88px,13vw,160px);height:auto;aspect-ratio:1;
+  border-radius:14px;border:1px solid #efd0e19c;background:#32224cbd;
+}
+.kart-race-note {position:absolute;left:50%;bottom:9px;transform:translateX(-50%);white-space:nowrap;font:.72rem Nunito,system-ui,sans-serif}
+.kart-count {
+  position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);font:800 clamp(66px,15vw,177px)/1 Fraunces,Georgia,serif;
+  color:#ffec96;text-shadow:-3px -3px #8e3967,3px -3px #8e3967,3px 3px #8e3967,0 8px 29px #29143b;
+  pointer-events:none;
+}
+.kart-race-modal {position:absolute;inset:0;display:grid;place-items:center;background:#3523488e}
+.kart-race-modal[hidden] {display:none}
+.kart-race-dialog {padding:25px;border:1px solid #d195bb;background:#352249;color:#ffe9c6;border-radius:15px}
+.kart-race-dialog p {margin:8px 0 17px}
+.kart-race-dialog button+button {margin-left:7px}
+.kart-touch {display:none}
+@media (pointer:coarse) {
+  .kart-touch {position:absolute;left:12px;right:12px;bottom:12px;display:grid;grid-template-columns:55px 55px 1fr 55px 55px 55px;gap:6px;touch-action:none}
+  .kart-touch button {min-width:0;min-height:48px;border:1px solid #d7a3d2;border-radius:11px;background:#3a254dda;color:#fff3c6}
+  .kart-touch button[data-pressed=true] {background:#f4b65b;color:#3a2440}
+  .kart-touch [data-input=drift] {justify-self:end;width:55px}
+  .kart-race-note {display:none}
+  .kart-race-item .kart-item-key {display:none}
+  .kart-race-item .kart-item-touch {display:initial}
+  .kart-race-charge,.kart-minimap {bottom:72px}
+}
+@media (max-width:800px) {
+  .kart-cover-card img {display:none}
+  .kart-pit-crew>div {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:640px) {
+  .cover-copy .cover-expansions {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kart-shell {width:calc(100vw - 14px);max-height:calc(100dvh - 12px);border-radius:15px}
+  .kart-top {gap:8px;padding:16px 13px}
+  .kart-top .kart-quiet {padding:.37rem .44rem;font-size:.74rem}
+  .kart-tabs {gap:1px;padding:8px 6px}
+  .kart-tabs button {padding:6px 9px;font-size:.79rem}
+  .kart-cup-button {padding:6px;gap:5px}
+  .kart-cup-button strong {font-size:.74rem}
+  .kart-cup-button small {font-size:.65rem}
+  .kart-cup-chip {width:20px;height:21px;font-size:.64rem}
+  .kart-news-photos,.kart-news-guide,.kart-island-grid,.kart-garage-grid,.kart-award-grid {grid-template-columns:1fr}
+  .kart-pit-crew>div {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kart-island-model {height:175px;min-height:175px}
+  .kart-race-hud {top:8px;left:8px;right:8px;grid-template-columns:minmax(100px,1fr) max-content 38px;gap:4px}
+  .kart-race-status {gap:4px;flex-direction:column;text-align:center;padding:4px 6px;font-size:.64rem}
+  .kart-pause {width:37px;height:36px}
+  .kart-race-item {top:75px;left:8px}
+  .kart-race-note {display:none}
+}
+@media (max-width:400px) {
+  .kart-touch {grid-template-columns:42px 42px 1fr 48px 48px 48px;gap:5px}
+  .kart-touch [data-input=drift] {width:48px}
+}

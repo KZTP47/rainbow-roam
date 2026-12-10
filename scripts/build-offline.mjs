@@ -3,7 +3,7 @@ import {build} from 'vite';
 import {southeastTracks} from '../src/southeast-music.js';
 
 const htmlPath = new URL('../index.html', import.meta.url);
-const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, friendPictures, evolutionPictures, christmasVillage, christmasPictures, routeFriendPictures, vowbellIsland, vowbellCeremony, vowbellMarket, vowbellChapel, vowbellCathedral, ...licenses] = await Promise.all([
+const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, friendPictures, evolutionPictures, christmasVillage, christmasPictures, routeFriendPictures, vowbellIsland, vowbellCeremony, vowbellMarket, vowbellChapel, vowbellCathedral, kartGrid, kartRace, kartWorkshop, ...licenses] = await Promise.all([
   readFile(htmlPath, 'utf8'),
   readFile(new URL('../public/roam-cover.webp', import.meta.url), 'base64'),
   readFile(new URL('../public/roam.svg', import.meta.url), 'base64'),
@@ -20,6 +20,9 @@ const [source, cover, favicon, fieldPictures, itemPictures, wantedPictures, frie
   readFile(new URL('../public/vowbell-market.webp',import.meta.url),'base64'),
   readFile(new URL('../public/vowbell-petal-chapel.webp',import.meta.url),'base64'),
   readFile(new URL('../public/vowbell-pearlglass.webp',import.meta.url),'base64'),
+  readFile(new URL('../public/kart-grid.webp',import.meta.url),'base64'),
+  readFile(new URL('../public/kart-race.webp',import.meta.url),'base64'),
+  readFile(new URL('../public/kart-workshop.webp',import.meta.url),'base64'),
   ...['three', 'fraunces', 'nunito', 'southeast-music', 'peer-online'].map(name =>
     readFile(new URL('../public/licenses/' + name + '.txt', import.meta.url), 'utf8'))
 ]);
@@ -49,6 +52,9 @@ const bundle = await build({
     __ROAM_VOWBELL_MARKET__:JSON.stringify('data:image/webp;base64,'+vowbellMarket),
     __ROAM_VOWBELL_CHAPEL__:JSON.stringify('data:image/webp;base64,'+vowbellChapel),
     __ROAM_VOWBELL_CATHEDRAL__:JSON.stringify('data:image/webp;base64,'+vowbellCathedral),
+    __ROAM_KART_GRID__:JSON.stringify('data:image/webp;base64,'+kartGrid),
+    __ROAM_KART_RACE__:JSON.stringify('data:image/webp;base64,'+kartRace),
+    __ROAM_KART_WORKSHOP__:JSON.stringify('data:image/webp;base64,'+kartWorkshop),
     __ROAM_FIELD_PICTURES__:JSON.stringify('data:image/webp;base64,'+fieldPictures),
     __ROAM_ITEM_PICTURES__:JSON.stringify('data:image/webp;base64,'+itemPictures),
     __ROAM_WANTED_PICTURES__:JSON.stringify('data:image/webp;base64,'+wantedPictures)

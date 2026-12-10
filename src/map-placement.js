@@ -6,7 +6,7 @@ import {wards} from './city-wards.js';
 import {home,exteriorSpots,gardenOffsetX,homesteadLayout,porchRoofBounds} from './homestead.js';
 import {aeriePortalsIn} from './aerie-portals.js';
 import {realmRegions} from './horizons.js';
-import {vowbellRealm,vowbellFootprints} from './vowbell.js';
+import {vowbellBounds,vowbellRealm,vowbellFootprints} from './vowbell.js';
 import {dungeonEntrances} from './dungeons.js';
 import {isSoutheast,jakartaBridges,southeast,southeastSightsIn,southeastStructures,southeastTrails} from './southeast.js';
 import {sightApproach} from './southeast-discoveries.js';
@@ -125,7 +125,10 @@ function safeZones(realm){
   if(realm==='sky') for(const [,{x,z}] of realmRegions(realm)) zones.push(rectangle(x-6,z-8,x+6,z+5));
   if(realm==='holly') zones.push([[-30,-14],[-4,-27],[7,-28],[24,-6],[24,12],[-28,23],[-31,18]]);
   if(realm==='hogwarts') zones.push([[-26,-30],[23,-30],[24,8],[6,22],[-13,22],[-28,7]]);
-  if(realm===vowbellRealm) zones.push(rectangle(-56,-53,56,53));
+  if(realm===vowbellRealm){
+    const {rx,rz}=vowbellBounds;
+    zones.push(rectangle(-rx,-rz,rx,rz));
+  }
   townZones.set(realm,zones);
   return zones;
 }
