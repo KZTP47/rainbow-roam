@@ -15,7 +15,8 @@ import {landmarkPoint,newRegions,regionalPath} from './new-regions.js';
 import {isSoutheast,southeast,southeastLandmarks,southeastLinks,southeastRoads,southeastTrails} from './southeast.js';
 import {routeDistricts,routeMaps} from './southeast-routes.js';
 import {beachApproach} from './tides-atlas.js';
-import {vowbellRealm,vowbellPaths} from './vowbell.js';
+import {vowbellRealm,vowbellPaths,vowbellBounds} from './vowbell.js';
+import {kartCups} from './kart-data.js';
 
 export const campusLandmarks=[
   ['Great Hall',0,-18,'hall'],['Clock Tower',-12,21,'hall'],['Covered Bridge',-42,11,'bridge'],
@@ -53,6 +54,7 @@ const colorways={
 const paletteFor=id=>colorways[id]??newRegions[id]?.palette??geography[id]?.palette??[geography[id].tone,'#d8c990','#749585','#6db8bd'];
 export const isWorldChartRealm=id=>!isSoutheast(id)||beachApproach.includes(id);
 export const chartHandoff=[92,95];
+export const kartAtlasPins={thimble:[14.3,73.9],fizzbreak:[10.3,85.0],prismwake:[5.6,94.2]};
 const beachChartDrop={sunwash:1.55,coralsteps:5.25,tideglass:7.55};
 const lands=Object.entries(surfaceGeography).filter(([id])=>id!=='sky'&&isWorldChartRealm(id));
 const chartBounds={
@@ -80,7 +82,7 @@ export const localPlaces=(realm)=>realm==='valley'
 
 export function localFrame(realm,id){
   const place=regions[id];
-  if(realm===vowbellRealm)return {x:0,z:0,rx:52,rz:49};
+  if(realm===vowbellRealm)return {x:0,z:0,...vowbellBounds};
   if(isSoutheast(realm)){
     const {rx,rz}=geography[realm];
     return {x:0,z:0,rx:rx+2,rz:rz+2};
@@ -268,6 +270,21 @@ export function paintWorldChart(canvas){
     smoothPath(c,[[a.x,a.z],[a.x+x,a.z+z],[b.x+u,b.z+v],[b.x,b.z]],point);
     c.strokeStyle='#ffedbd';c.lineWidth=4.2*ratio;c.stroke();
     c.strokeStyle='#875956';c.lineWidth=1.5*ratio;c.setLineDash([4*ratio,4*ratio]);c.stroke();c.setLineDash([]);
+  }
+  c.strokeStyle='#fff0cd';c.lineWidth=2.1*ratio;c.setLineDash([4*ratio,5*ratio]);
+  c.beginPath();kartCups.forEach((cup,i)=>{
+    const [x,y]=skyPoint(kartAtlasPins[cup.id]);c[i?'lineTo':'moveTo'](x,y);
+  });c.stroke();c.setLineDash([]);
+  for(const [i,cup] of kartCups.entries()){
+    const [x,y]=skyPoint(kartAtlasPins[cup.id]),radius=ratio*(30+i*1.4);
+    c.beginPath();
+    for(let j=0;j<20;j++){
+      const a=j/20*Math.PI*2,edge=radius*(1+Math.sin(a*3+1)*.12+Math.cos(a*7)*.07);
+      c[j?'lineTo':'moveTo'](x+Math.cos(a)*edge,y+Math.sin(a)*edge*.51);
+    }
+    c.closePath();c.fillStyle=cup.color;c.fill();c.strokeStyle='#ffe2a2';c.lineWidth=4*ratio;c.stroke();
+    c.beginPath();c.ellipse(x,y,radius*.61,radius*.27,-.08,0,Math.PI*2);
+    c.strokeStyle='#fff7ce';c.lineWidth=1.9*ratio;c.setLineDash([2*ratio,2*ratio]);c.stroke();c.setLineDash([]);
   }
   const [handoffX,handoffY]=skyPoint(chartHandoff),[beachX,beachY]=skyPoint(chartPins.tideglass);
   c.beginPath();c.moveTo(beachX,beachY);c.quadraticCurveTo(handoffX-28*ratio,beachY+17*ratio,handoffX,handoffY);

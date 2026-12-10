@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {paintJewel} from './jewel-art.js';
 import {jewelMetals,jewelsById} from './jewelry.js';
-import {branch,part} from './models.js';
+import {branch,material,part} from './models.js';
 
 // Head anchors are local to the animated head, and hand anchors to the animated arm.
 const humanFit={
@@ -22,6 +22,22 @@ const fits=[
 const plaque=new T.PlaneGeometry(1,1);
 const motifs=new Map();
 const TAU=Math.PI*2;
+const weddingBandGeometry=new T.TorusGeometry(1,.087,10,40).rotateX(Math.PI/2);
+const weddingInlayGeometry=new T.TorusGeometry(1,.035,8,40).rotateX(Math.PI/2);
+const ringRose=material('#e8a07b',{metalness:.56,roughness:.28,emissive:'#975a42',emissiveIntensity:.31});
+const ringPale=material('#ffdaa8',{metalness:.45,roughness:.24,emissive:'#99672e',emissiveIntensity:.42});
+const ringSilver=material('#fff3e8',{metalness:.40,roughness:.25,emissive:'#b0929e',emissiveIntensity:.36});
+const ringPink=material('#fa6ba9',{metalness:.26,roughness:.26,emissive:'#b23779',emissiveIntensity:.54});
+const ringGem=material('#ffdcee',{metalness:.22,roughness:.30,emissive:'#e775af',emissiveIntensity:.44});
+const ringGlint=new T.MeshBasicMaterial({color:'#fff8dd',transparent:true,opacity:.91});
+const weddingFits=[
+  [.014,-.525,.022,.063,.050,1],
+  [.014,-.525,.022,.063,.050,1],
+  [.014,-.525,.022,.063,.050,1],
+  [.092,-.443,.032,.123,.110,1.43],
+  [.090,-.368,.008,.077,.075,1.14],
+  [.014,-.525,.022,.063,.050,1],
+];
 function crest(root,jewel,x,y,z,width,angle=0){
   if(!motifs.has(jewel.id)){
     const canvas=document.createElement('canvas');
@@ -97,6 +113,53 @@ function headpiece(avatar,jewel,fit,metal,comb,stacked){
   }
 }
 
+function attachWeddingBand(avatar,morph){
+  const [x,y,z,rx,rz,size]=weddingFits[morph]??weddingFits[0];
+  const root=new T.Group();
+  root.name='worn-wedding-band';
+  root.position.set(x,y,z);
+  avatar.arms[1].add(root);
+  const belt=new T.Mesh(weddingBandGeometry,ringRose);
+  belt.scale.set(rx,.082*size,rz);
+  root.add(belt);
+  for(const s of [-1,1]){
+    const trim=new T.Mesh(weddingInlayGeometry,s===1?ringPale:ringSilver);
+    trim.scale.set(rx*1.012,.076*size,rz*1.012);
+    trim.position.y=s*.005*size;
+    root.add(trim);
+  }
+  for(const side of [-1,1])for(let i=1;i<=3;i++){
+    const a=side*i*.24;
+    const dot=.006*size;
+    part(root,'diamond',ringSilver,rx*Math.sin(a),.002,rz*Math.cos(a)+.002,dot,dot,dot);
+  }
+  part(root,'fine',ringPale,0,0,rz+.007,.023*size,.023*size,.012*size);
+  for(let i=0;i<5;i++){
+    const a=i/5*TAU;
+    part(root,'diamond',i%2===0?ringGem:ringSilver,Math.sin(a)*.016*size,-Math.cos(a)*.016*size,rz+.020*size,
+      .008*size,.012*size,.006*size,0,0,a);
+  }
+  const gem=part(root,'diamond',ringPink,0,0,rz+.023*size,.015*size,.015*size,.011*size,0,0,Math.PI/4);
+  gem.name='worn-wedding-sapphire';
+  const twinkles=[[-.023,.014],[.017,-.018]].map(([xx,yy])=>{
+    const sparkle=new T.Group();
+    sparkle.position.set(xx*size,yy*size,rz+.036*size);root.add(sparkle);
+    part(sparkle,'diamond',ringGlint,0,0,0,.002,.013,.002).castShadow=false;
+    part(sparkle,'diamond',ringGlint,0,0,0,.009,.002,.002).castShadow=false;
+    return sparkle;
+  });
+  const clothEffect=avatar.garmentEffect;
+  const calm=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+  avatar.garmentEffect=time=>{
+    clothEffect?.(time);
+    for(const [i,sparkle] of twinkles.entries()){
+      const pulse=calm?.45:Math.max(0,Math.cos(time*2.7+i*2.07))**8;
+      sparkle.scale.setScalar(size*(.14+pulse));
+      sparkle.visible=pulse>.06;
+    }
+  };
+}
+
 export function wearJewels(avatar,look,equipped){
   const fit=fits[look.morph]??humanFit;
   const garmentDepth=avatar.garmentPin?Math.max(.022,avatar.garmentPin[2]-fit.chest[2]+.008):0;
@@ -126,5 +189,6 @@ export function wearJewels(avatar,look,equipped){
       case 'comb': headpiece(avatar,jewel,fit,metal,true,Boolean(equipped.tiara));break;
     }
   }
+  if(look.weddingRing===true)attachWeddingBand(avatar,look.morph);
   return avatar;
 }

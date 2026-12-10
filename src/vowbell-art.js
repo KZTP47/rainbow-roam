@@ -2,7 +2,7 @@ import * as T from 'three';
 import {part,branch,person,material} from './models.js';
 import {batchStatic,sky} from './landscape.js';
 import {seeded} from './map-data.js';
-import {vowbellPlaces,vowbellPaths,vowbellLanterns,vowbellChurches} from './vowbell.js';
+import {vowbellBounds,vowbellPlaces,vowbellPaths,vowbellLanterns,vowbellChurches} from './vowbell.js';
 import {drawVowbellChurch} from './vowbell-venues.js';
 import {vowbellEffects} from './vowbell-effects.js';
 
@@ -13,13 +13,26 @@ const petalAccents=['#ffc338','#ff6d9d','#9e67eb','#f74e78','#6f76df'];
 const blossomColors=['#ed3ba5','#ff70b6','#f52d85','#a744cc','#f889c5'];
 const ta=Math.PI*2;
 const smooth=T.MathUtils.smoothstep;
-const coast=(x,z)=>Math.hypot(x/49,z/46)+.026*Math.sin(x*.19+z*.10)+.03*Math.cos(z*.27);
+const coast=(x,z)=>Math.hypot(x/69,z/62)+.026*Math.sin(x*.19+z*.10)+.03*Math.cos(z*.27);
+const harborCove=(x,z)=>1-smooth(Math.hypot((Math.abs(x-30)-5.25)/3.65,(z-48.15)/8),.49,1);
+const levelSites=['vowbellPavilion','vowbellPromenade','vowbellSweets','vowbellPortraits','vowbellOverlook']
+  .map(id=>vowbellPlaces[id]);
 
 export function vowbellTerrain(places){
-  const height=(x,z)=>{
+  const relief=(x,z)=>{
     const r=coast(x,z);
-    const hills=smooth(Math.abs(x),22,48)*(.60+.25*Math.cos(x*.17+z*.24));
-    return T.MathUtils.lerp(1.48+hills,-1.7,smooth(r,.84,1.10));
+    const hills=smooth(Math.abs(x),22,56)*(.38+.24*Math.cos(x*.17+z*.24));
+    const headland=smooth(-z,34,52)*(.50+.15*Math.sin(x*.14));
+    return T.MathUtils.lerp(1.48+hills+headland,-1.7,smooth(r,.84,1.10));
+  };
+  const levels=levelSites.map(({x,z})=>[x,z,relief(x,z)]);
+  const height=(x,z)=>{
+    let ground=relief(x,z);
+    for(const [px,pz,level] of levels){
+      const gap=Math.max(Math.abs(x-px),Math.abs(z-pz));
+      if(gap<9)ground=T.MathUtils.lerp(level,ground,smooth(gap,6.45,9));
+    }
+    return T.MathUtils.lerp(ground,-.62,harborCove(x,z));
   };
   return {places,height,level:()=>1.48,waterLine:.43,walkable:(x,z)=>height(x,z)>.64};
 }
@@ -32,7 +45,7 @@ function slab(g,color,x,y,z,width,depth){
   box(g,color,x,y+.012,z,width,.064,depth);
 }
 
-function label(g,text,x,y,z,width=3.0){
+function label(g,text,x,y,z,width=3.0,direction=1){
   if(typeof document==='undefined')return;
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=112;
@@ -43,8 +56,8 @@ function label(g,text,x,y,z,width=3.0){
   ctx.fillText(text,256,57,478);
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
   const board=new T.Mesh(new T.PlaneGeometry(width,width*112/512),new T.MeshBasicMaterial({map}));
-  board.position.set(x,y,z);board.name='vowbell sign';g.add(board);
-  box(g,wood,x,y,z-.045,width,width*112/512,.082);
+  board.position.set(x,y,z);board.rotation.y=direction<0?Math.PI:0;board.name='vowbell sign';g.add(board);
+  box(g,wood,x,y,z-direction*.045,width,width*112/512,.082);
 }
 
 function bunch(g,x,y,z,scale,tint){
@@ -188,7 +201,8 @@ const roofTiles={
   vowbellAtelier:['#ce2573','#ec3789','#f9659f'],
   vowbellSalon:['#703fa9','#8850be','#a865d4'],
   vowbellStudio:['#087f9a','#24a6be','#52c1c6'],
-  vowbellGifts:['#a93d56','#d8535d','#ec7669']
+  vowbellGifts:['#a93d56','#d8535d','#ec7669'],
+  vowbellSweets:['#ac3870','#df5196','#ff79b1']
 };
 const emblemRing=new T.TorusGeometry(1,.098,8,36);
 function goldRing(g,x,y,z,r,rotation=0){
@@ -290,6 +304,14 @@ function boutique(g,x,y,z,tint,sign,id){
       part(g,'soft',cloth,x+s*1.1,y+2.29,z-.20,.15,.23,.09);
       box(g,cream,x+s*1.1,y+2.17,z-.11,.28,.044,.032);
     }
+  }else if(id==='vowbellSweets'){
+    displayCake(g,x-.89,y+1.66,z+.09,.60);
+    displayCake(g,x+1.13,y+1.66,z+.27,.37);
+    for(let i=0;i<5;i++){
+      const xx=x-.34+i*.29;
+      part(g,'cyl','#ce756b',xx,y+1.73,z+.24,.11,.14,.11);
+      part(g,'soft',petals[i%4],xx,y+1.854,z+.24,.105,.087,.11);
+    }
   }else{
     for(let i=0;i<8;i++){
       const offset=(i-3.5)*.32;
@@ -297,6 +319,225 @@ function boutique(g,x,y,z,tint,sign,id){
       box(g,gold,x+offset,y+1.98+(i%2)*.059,z+.02,.055,.027,.29);
     }
   }
+}
+
+function displayCake(g,x,y,z,size){
+  part(g,'cyl',gold,x,y+.087*size,z,size*.77,.17*size,size*.77);
+  for(let tier=0;tier<3;tier++){
+    const step=.23*tier,r=(.63-step)*size,base=y+(.24+tier*.33)*size;
+    part(g,'cyl',petals[tier],x,base,z,r,.32*size,r);
+    part(g,'cyl',cream,x,base+.126*size,z,r+.016,.080*size,r+.016);
+    for(let i=0;i<12;i++){
+      const a=i/12*ta;
+      part(g,'soft',i%2?'#f9a5c3':'#fff4c9',x+r*Math.cos(a),base+.047*size,z+r*Math.sin(a),.046*size,.064*size,.046*size);
+    }
+  }
+  goldRing(g,x-.10*size,y+1.22*size,z,.133*size,.31);
+  goldRing(g,x+.10*size,y+1.23*size,z+.023,.113*size,-.30);
+}
+
+function column(g,x,y,z,height,color=cream){
+  box(g,'#cb849c',x,y+.10,z,.62,.20,.62);
+  box(g,cream,x,y+.24,z,.46,.095,.46);
+  part(g,'cyl',gold,x,y+.30,z,.18,.08,.18);
+  const shaft=height-.56;
+  part(g,'cyl',color,x,y+.33+shaft/2,z,.135,shaft,.135);
+  box(g,gold,x,y+height-.21,z,.43,.115,.43);
+  box(g,cream,x,y+height-.09,z,.60,.14,.60);
+}
+
+function heartMosaic(g,x,y,z,width,count=36){
+  for(let i=0;i<count;i++){
+    const a=ta*i/count;
+    const s=Math.sin(a),d=(13*Math.cos(a)-5*Math.cos(a*2)-2*Math.cos(a*3)-Math.cos(a*4))/17;
+    part(g,'diamond',petals[i%4],x+width*s*s*s,y,z-d*width,.12,.02,.12,0,-a);
+  }
+}
+
+function moonblossom(g,x,y,z,height,block){
+  part(g,'cyl','#7245b3',x,y+.014,z,5.25,.080,5.25);
+  part(g,'cyl','#fbe3ab',x,y+.061,z,5,.029,5);
+  part(g,'cyl','#d36aab',x,y+.086,z,4.78,.024,4.78);
+  heartMosaic(g,x,y+.112,z+.83,1.82);
+  for(let i=0;i<20;i++){
+    const a=ta*i/20;part(g,'diamond',i%2?cream:gold,x+Math.sin(a)*4.66,y+.117,z+Math.cos(a)*4.66,.15,.020,.15,0,-a);
+  }
+  const stage=z-3.22;
+  box(g,'#9673c7',x,y+.15,stage,8.4,.29,2.4);
+  box(g,cream,x,y+.30,stage,8.1,.10,2.27);
+  block(x,stage,4.20,1.2);
+  floralArch(g,x,y,stage-1.11,4.65,4.72,true);
+  for(const s of [-1,1]){
+    const xx=x+s*4.85;
+    column(g,xx,y,z+1.4,4.63,'#d4a0f4');
+    column(g,xx,y,stage-1.06,4.63,'#d4a0f4');
+    block(xx,z+1.4,.35,.35);block(xx,stage-1.06,.40,.39);
+    planter(g,x+s*5.60,height(x+s*5.60,z+3.03),z+3.03,['#d84bbd',cream]);block(x+s*5.60,z+3.03,1.12,.51);
+    branch(g,cream,[xx,y+4.48,z+1.45],[xx,y+4.55,stage-1.11],.14);
+    for(let i=0;i<4;i++){
+      const zz=z+1.25-i*1.52;
+      branch(g,i%2?gold:'#f392d4',[xx,y+4.51,zz],[x,y+5.02,zz],.082);
+      if(i%2===0)part(g,'diamond','#fffbb4',x+s*3.35,y+4.0,zz,.17,.34,.17);
+    }
+  }
+  bunting(g,x,y+4.43,z+1.4,9.5,['#fca6d4','#753fba','#ffcd67']);
+  branch(g,cream,[x-4.85,y+4.59,z+1.42],[x+4.85,y+4.59,z+1.42],.105);
+  label(g,'Moonblossom Pavilion',x,y+4.65,z+1.56,3.83);
+}
+
+function reflectingPool(g,x,y,z,block){
+  box(g,'#ca6eb0',x,y+.14,z,3.54,.28,5.42);
+  box(g,'#317c9c',x,y+.30,z,3.25,.032,5.14);
+  box(g,'#59d3c8',x,y+.326,z,2.98,.022,4.93);
+  for(const side of [-1,1]){
+    box(g,cream,x+side*1.66,y+.35,z,.20,.16,5.45);
+    box(g,cream,x,y+.35,z+side*2.59,3.49,.16,.18);
+  }
+  for(let i=0;i<7;i++){
+    const xx=x+Math.sin(i*2.4)*1.13,zz=z+Math.cos(i*2.4)*1.96;
+    part(g,'soft','#5cb866',xx,y+.354,zz,.32,.022,.28,0,i*1.3);
+    bunch(g,xx,y+.425,zz,.13,petals[i%4]);
+    branch(g,'#a8faed',[xx-.26,y+.345,zz+.31],[xx+.19,y+.345,zz+.37],.011);
+  }
+  block(x,z,1.78,2.73);
+}
+
+function promisePromenade(g,x,y,z,height,block){
+  slab(g,'#e5afc6',x,y,z,13.2,9.1);
+  heartMosaic(g,x,y+.074,z-2.6,.81,26);
+  for(const side of [-1,1]){
+    const px=x+side*4.07;
+    reflectingPool(g,px,y,z-1.31,block);
+    for(const dir of [-1,1]){
+      const xx=x+side*5.75,zz=z+dir*4.18,ground=height(xx,zz);
+      column(g,xx,ground,zz,3.77,'#cd83c4');
+      block(xx,zz,.37,.37);
+      for(let i=0;i<3;i++)bunch(g,xx+(i-1)*.24,ground+3.77+(i%2)*.11,zz,.20,petals[(i+2)%4]);
+    }
+    branch(g,gold,[x+side*5.75,y+3.70,z-4.18],[x+side*5.75,y+3.70,z+4.18],.08);
+    planter(g,x+side*4.58,y,z+3.66,[petals[0],'#aa72f1']);
+    block(x+side*4.58,z+3.66,1.13,.53);
+  }
+  for(let i=0;i<5;i++){
+    const zz=z-3.6+i*1.85,dip=.39-i%2*.16;
+    branch(g,'#f8d4a4',[x-5.73,y+3.75,zz],[x,y+3.75-dip,zz],.028);
+    branch(g,'#f8d4a4',[x,y+3.75-dip,zz],[x+5.73,y+3.75,zz],.028);
+    part(g,'soft','#ffd387',x,y+3.53-dip,zz,.17,.23,.17);
+    part(g,'diamond','#ec9bda',x,y+3.31-dip,zz,.071,.11,.071);
+  }
+  branch(g,'#f8d4a4',[x-5.75,y+3.74,z+4.18],[x+5.75,y+3.74,z+4.18],.081);
+  label(g,'Promise Promenade',x,y+3.82,z+4.29,3.81);
+}
+
+function portraitGarden(g,x,y,z,height,block){
+  part(g,'cyl','#f1c7d7',x,y+.017,z,5.85,.073,5.85);
+  part(g,'cyl','#e8a9d8',x,y+.060,z,4.63,.024,4.63);
+  const backdrop=z-2.39;
+  floralArch(g,x,y,backdrop,3.45,4.31,true);
+  for(const side of [-1,1]){
+    const xx=x+side*2.23;
+    box(g,'#9863bf',xx,y+1.53,backdrop,.26,3.04,.22);
+    box(g,gold,xx-side*.19,y+1.5,backdrop+.09,.09,2.84,.12);
+    block(xx,backdrop,.26,.23);block(x+side*3.45,backdrop,.40,.39);
+    for(let i=0;i<6;i++)bunch(g,xx+(i%2)*side*.21,y+.27+i*.42,backdrop+.24,.20,petals[(i+1)%4]);
+    const gx=x+side*4.97;
+    blossomTree(g,gx,height(gx,z-2.01),z-2.01,1.10,side+2);
+    block(gx,z-2.01,.57,.53);
+    planter(g,x+side*4.48,y,z+2.67,[petals[0],cream]);block(x+side*4.48,z+2.67,1.12,.53);
+  }
+  for(const [dy,w,h] of [[.070,4.21,.13],[3.07,4.46,.23]]){
+    box(g,'#9b69bf',x,y+dy,backdrop,w,h,.24);
+    box(g,gold,x,y+dy+h*.35,backdrop+.14,w+.04,.05,.07);
+  }
+  heartMosaic(g,x,y+.093,z+.70,1.97);
+  const cx=x+2.48,cz=z+3.16,cy=height(cx,cz);
+  for(let i=0;i<3;i++){
+    const a=ta*i/3;
+    branch(g,wood,[cx,cy+1.55,cz],[cx+Math.sin(a)*.47,cy,cz+Math.cos(a)*.47],.038);
+  }
+  box(g,'#754264',cx,cy+1.53,cz,.51,.30,.32);
+  part(g,'cyl','#d5a5d5',cx,cy+1.55,cz-.20,.15,.22,.15,Math.PI/2);
+  part(g,'cyl','#42b3b8',cx,cy+1.55,cz-.32,.121,.064,.121,Math.PI/2);
+  block(cx,cz,.45,.43);
+  label(g,'Starlace Portrait Garden',x,y+3.38,backdrop+.13,3.68);
+}
+
+function lanternOverlook(g,x,y,z,height,block){
+  slab(g,'#e0ad90',x,y,z,12.88,7.36);
+  const edge=z-3.13;
+  for(const side of [-1,1]){
+    for(const distance of [2.4,5.23]){
+      const xx=x+side*distance;
+      column(g,xx,y,edge,4.25,'#f0aa9a');
+      block(xx,edge,.38,.38);
+      part(g,'diamond','#ffe082',xx,y+4.45,edge,.23,.44,.23);
+    }
+    bench(g,x+side*3.1,y,z-.87);block(x+side*3.1,z-.87,1.14,.33);
+    planter(g,x+side*4.95,height(x+side*4.95,z+2.6),z+2.6,[petals[0],cream]);
+    block(x+side*4.95,z+2.6,1.14,.53);
+  }
+  for(let i=0;i<15;i++){
+    const xx=x+(i-7)*.75;
+    part(g,'cyl',cream,xx,y+.48,edge,.065,.96,.065);
+    if(i%2===0)part(g,'diamond','#ffe9b0',xx,y+1.14,edge,.093,.14,.093);
+  }
+  box(g,gold,x,y+.92,edge,11.50,.12,.21);block(x,edge,5.75,.18);
+  bunting(g,x,y+4.15,edge,10.48,[cream,pink,'#b783d2']);
+  label(g,'Lanternveil Overlook',x,y+4.36,edge+.28,3.31);
+}
+
+function weddingBoat(x,z,side){
+  const boat=new T.Group();
+  boat.name='Moored Vowbell wedding sailboat';
+  boat.position.set(x,.43,z);
+  boat.rotation.y=side*.16;
+  part(boat,'soft',side>0?'#ab69cf':'#f46b9f',0,.1,0,.66,.28,1.72);
+  part(boat,'soft','#ffcf86',0,.277,0,.585,.092,1.50);
+  for(const dz of [-.61,.64])box(boat,'#b57b83',0,.34,dz,.93,.091,.18);
+  const mast=[0,2.17,-.13];
+  branch(boat,cream,[0,.29,-.13],mast,.043);
+  for(let i=0;i<16;i++){
+    const t=i/16,yy=.52+t*1.59,depth=(1-t)*1.12;
+    box(boat,i%3===0?'#ffebc1':side>0?'#c298ef':'#ffc5d4',0,yy,-.13+depth/2,.055,.107,depth);
+  }
+  part(boat,'diamond',gold,...mast,.079,.12,.079);
+  return boat;
+}
+
+function harbor(g,x,y,z,height,block){
+  const boats=[];
+  const entrance=z-2.42;
+  const gateHeight=y+3.42;
+  for(let i=0;i<12;i++){
+    const zz=z+(i-4)*.52;
+    box(g,i%2?'#c46e68':'#de9582',x,height(x,zz)+.04,zz,3.56,.075,.49);
+  }
+  for(const side of [-1,1]){
+    for(let i=0;i<5;i++){
+      const zz=z-1.8+i*1.48,px=x+side*1.86,ground=height(px,zz);
+      box(g,wood,px,ground+.45,zz,.17,.90,.17);
+      part(g,'diamond',cream,px,ground+.96,zz,.083,.15,.083);
+      block(px,zz,.17,.15);
+      if(i>0){
+        const last=zz-1.48;
+        branch(g,'#d8a980',[px,height(px,last)+.67,last],[px,ground+.67,zz],.042);
+        block(px,zz-.74,.12,.74);
+      }
+    }
+    boats.push(weddingBoat(x+side*5.25,z+7.13,side));
+    branch(g,'#f4bc93',[x+side*1.88,height(x+side*1.88,z+4.14)+.46,z+4.14],
+      [x+side*5.15,.72,z+5.81],.024);
+    const bx=x+side*4.2,bz=z-.77;
+    bench(g,bx,height(bx,bz),bz);block(bx,bz,1.12,.34);
+    const tx=x+side*2.77,ground=height(tx,entrance);
+    column(g,tx,ground,entrance,gateHeight-ground,'#7fc5c3');
+    block(tx,entrance,.34,.33);
+    part(g,'diamond',gold,tx,gateHeight+.25,entrance,.14,.31,.14);
+  }
+  branch(g,cream,[x-2.77,gateHeight-.05,entrance],[x+2.77,gateHeight-.05,entrance],.095);
+  label(g,'Honeymoon Harbor',x,gateHeight+.12,entrance-.12,3.52,-1);
+  bunting(g,x,gateHeight-.15,entrance,5.55,['#f8b7d2','#fae2ad','#63daca']);
+  return boats;
 }
 
 function pavedPath(g,height,points,wide,layer){
@@ -354,7 +595,8 @@ function fountain(g,x,y,z){
 export function populateVowbell(scene,land,preview,placement,gateArt){
   const setDay=preview?()=>{}:sky(scene,{colors:['#278dcf','#6cddd8','#ffd693'],rainbow:true});
   const height=land.height;
-  const terrain=new T.PlaneGeometry(112,106,112,106).rotateX(-Math.PI/2);
+  const wide=vowbellBounds.rx*2,deep=vowbellBounds.rz*2;
+  const terrain=new T.PlaneGeometry(wide,deep,wide,deep).rotateX(-Math.PI/2);
   const positions=terrain.attributes.position,colors=new Float32Array(positions.count*3);
   const grass=new T.Color('#70b93b'),freshGrass=new T.Color('#48a648');
   const sand=new T.Color('#f6b977'),heather=new T.Color('#bd6dc8'),mix=new T.Color();
@@ -368,6 +610,7 @@ export function populateVowbell(scene,land,preview,placement,gateArt){
   terrain.setAttribute('color',new T.BufferAttribute(colors,3));terrain.computeVertexNormals();
   const ground=new T.Mesh(terrain,new T.MeshLambertMaterial({vertexColors:true}));ground.receiveShadow=true;scene.add(ground);
   const art=new T.Group(),blockers=[],anchors={};
+  const boats=[];
   const block=(x,z,w,d)=>blockers.push([x,z,w,d]);
   for(const [index,path] of vowbellPaths.entries())pavedPath(art,height,path,2.46,index);
   gateArt(art,height,...vowbellPlaces.vowbellQuay.gate);
@@ -398,7 +641,7 @@ export function populateVowbell(scene,land,preview,placement,gateArt){
       }
     }
   }
-  for(const id of ['vowbellRings','vowbellAtelier','vowbellSalon','vowbellStudio','vowbellGifts']){
+  for(const id of ['vowbellRings','vowbellAtelier','vowbellSalon','vowbellStudio','vowbellGifts','vowbellSweets']){
     const {x,z,color,name}=vowbellPlaces[id],y=height(x,z);
     boutique(art,x,y,z,color,name,id);
     block(x,z-.89,3.66,1.36);
@@ -457,16 +700,33 @@ export function populateVowbell(scene,land,preview,placement,gateArt){
       bench(art,x,y,z-1.6);block(x,z-1.6,1.23,.32);
     }
   }
+  for(const [id,draw] of Object.entries({
+    vowbellPavilion:moonblossom,vowbellPromenade:promisePromenade,vowbellPortraits:portraitGarden,
+    vowbellOverlook:lanternOverlook,vowbellHarbor:harbor
+  })){
+    const {x,z}=vowbellPlaces[id];
+    const newBoats=draw(art,x,height(x,z),z,height,block);
+    if(newBoats)boats.push(...newBoats);
+  }
+  for(const [x,z] of [[-42.3,-18],[-39,25.35],[-3.85,-43.9],[40,-16],[39,18],[17,35.86],[26,38]]){
+    lamp(art,x,height(x,z),z,1.15);
+    block(x,z,.24,.23);
+  }
   vowbellLanterns.forEach(([x,z])=>{lamp(art,x,height(x,z),z,1.08);block(x,z,.22,.22);});
   const random=seeded(49701);
-  for(let i=0;i<610;i++){
-    const x=(random()-.5)*94,z=(random()-.5)*83;
-    const tree=i%8===0&&Math.abs(x)>21&&i<490;
+  const pathSegments=vowbellPaths.flatMap(path=>path.slice(1).map(([bx,bz],index)=>{
+    const [x,z]=path[index],dx=bx-x,dz=bz-z;
+    return {x,z,dx,dz,lengthSquared:dx*dx+dz*dz};
+  }));
+  for(let i=0;i<1410;i++){
+    const outer=i>=610;
+    const x=(random()-.5)*(outer?wide-4:94),z=(random()-.5)*(outer?deep-4:83);
+    if(outer&&Math.abs(x)<44&&Math.abs(z)<40)continue;
+    const tree=i%(outer?10:8)===0&&Math.abs(x)>21;
     if(!land.walkable(x,z)||!placement.clearScenery(x,z,tree?3.8:.65))continue;
-    if(vowbellPaths.some(path=>{
-      const [[ax,az],[bx,bz]]=path,dx=bx-ax,dz=bz-az;
-      const t=T.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1);
-      return Math.hypot(x-ax-dx*t,z-az-dz*t)<(tree?4.7:1.64);
+    if(pathSegments.some(({x:a,z:b,dx,dz,lengthSquared})=>{
+      const t=T.MathUtils.clamp(((x-a)*dx+(z-b)*dz)/lengthSquared,0,1);
+      return Math.hypot(x-a-dx*t,z-b-dz*t)<(tree?4.7:1.64);
     }))continue;
     const y=height(x,z),scale=.60+random()*.72;
     if(tree){
@@ -481,6 +741,18 @@ export function populateVowbell(scene,land,preview,placement,gateArt){
     }
   }
   batchStatic(scene,art);
-  return {ground,setDay,update:preview?()=>{}:vowbellEffects(scene,height,anchors),
+  scene.add(...boats);
+  const weather=preview?null:vowbellEffects(scene,height,anchors);
+  const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+  function update(time,player){
+    if(!weather)return;
+    weather(time,player);
+    if(!reduced)for(const [i,boat] of boats.entries()){
+      const gust=time*1.15+i*2.35;
+      boat.position.y=.43+Math.sin(gust)*.043;
+      boat.rotation.z=Math.cos(gust)*.038;
+    }
+  }
+  return {ground,setDay,update,
     isClear:(x,z)=>blockers.every(([px,pz,w,d])=>Math.abs(x-px)>w+.12||Math.abs(z-pz)>d+.12)};
 }

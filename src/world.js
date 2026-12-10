@@ -1,6 +1,7 @@
 import {garmentDisplay,paintGarmentArt} from './garment-gallery.js';
 import {findBanditCamp,mapPlacements} from './map-placement.js';
 import {mountAeriePortalArt} from './aerie-portal-art.js';
+import {installKartPortals} from './kart-portals.js';
 import * as T from 'three';
 import {animate,buildPiece,creature,person,part,material} from './models.js';
 import {populate,resourceModel,homes,batchStatic,terrainHeight as valleyHeight,walkable as valleyWalkable,lakeValue} from './landscape.js';
@@ -54,6 +55,7 @@ import {isRouteMap,routeMaps} from './southeast-routes.js';
 import {routeCollections,routeFriendFor} from './route-epics.js';
 import {drawSoutheastSign} from './southeast-art.js';
 import {vowbellRealm,vowbellPlaces,vowbellLanterns,weddingVenue,insideVowbellChurch} from './vowbell.js';
+import {vowbellPerformance,vowbellRoutine} from './vowbell-residents.js';
 
 const GRID=1.2;
 const wildEncounterRange=13;
@@ -278,7 +280,9 @@ export function createWorld(container,state,callback) {
   const edgeLines=new T.LineSegments(new T.EdgesGeometry(parcelGeometry),new T.LineBasicMaterial({color:'#fff2ca',transparent:true,opacity:.8,depthWrite:false}));
   edgeLines.visible=false;scene.add(edgeLines);
   const labels=document.querySelector('#world-labels');
-  const safeGround=(x,z)=>walkable(x,z)&&landscape.isClear(x,z)&&!town?.blocks(x,z)&&!caves.some(cave=>caveObstructs(cave,x,z));
+  let kartGates;
+  const safeGround=(x,z)=>walkable(x,z)&&landscape.isClear(x,z)&&!town?.blocks(x,z)&&!caves.some(cave=>caveObstructs(cave,x,z))&&!kartGates?.blocks(x,z);
+  kartGates=installKartPortals(scene,realm,(x,z)=>safeGround(x,z)&&!homestead?.blocks?.(x,z),terrainHeight,placements);
   if(!state.transit&&((southeastRealm&&!safeGround(state.player.x,state.player.z))||
     (walkInRooms.length&&!landscape.isClear(state.player.x,state.player.z))||
     !placements.clearSights(state.player.x,state.player.z)||
@@ -437,15 +441,16 @@ export function createWorld(container,state,callback) {
   }
   const agents=residents.map((data,i)=>{
     const look=data.portrait?human(data.colors,data.portrait):person(data.colors,false,i);
-    const name=makeLabel(labels,data.name,i===0?'!':'·');
+    const name=makeLabel(labels,data.name,data.weddingStops?'✦':i===0?'!':'·');
     scene.add(look.group);
     look.group.scale.setScalar(data.id==='hagrid'?1.47:1.01+(i%3)*.05);
     // A table host stays with their game while neighbors use the existing daily schedules.
     const stops=data.game?Array.from({length:4},()=>({x:data.x,z:data.z,activity:'Hosting '+southeastGameNames[data.game]})):
-      residentRoutine(data,realm,i,safeGround);
+      data.weddingStops?vowbellRoutine(data):residentRoutine(data,realm,i,safeGround);
     const start=stops[dailyActivity(state.time)];
     const localWorker=localTracks?.residents.includes(data)&&!data.game;
-    return {data,look,name,stops,tools:workTools(look),x:start.x,z:start.z,activity:start.activity,seed:i*1.35,localWorker};
+    const performance=data.weddingStops?vowbellPerformance(look,data):null;
+    return {data,look,name,stops,tools:workTools(look),x:start.x,z:start.z,activity:start.activity,seed:i*1.35,localWorker,performance};
   });
   const santaActors=[];
   let christmasActive=false;
@@ -1480,6 +1485,7 @@ export function createWorld(container,state,callback) {
       animate(look,t+seed,moving);
       look.head.rotation.x=0;
       workPose(actor,moving,t+seed);
+      actor.performance?.(t+seed,moving,near);
     }
     for(const animal of [...wild,...locals]) {
       const {id,look,shadow,seed,radius,homeX,homeZ,playmate,ambient}=animal;
@@ -1599,6 +1605,8 @@ export function createWorld(container,state,callback) {
       return candidates.sort((a,b)=>a.d-b.d)[0]??null;
     }
     const candidates=[];
+    if(grounded&&!state.transit&&!state.riding&&kartGates.near(p.x,p.z))
+      candidates.push({d:.25,kind:'kart-portal',label:'Enter the Kart Coast portal',hint:'Island tournaments and racing garage'});
     if(realm===vowbellRealm&&grounded&&!state.transit){
       const venue=weddingVenue({...p,realm,grounded:true});
       if(venue&&distance(vowbellPlaces[venue].x,vowbellPlaces[venue].z)<2.95)
@@ -2027,6 +2035,7 @@ export function createWorld(container,state,callback) {
       lootArt.update(elapsed,p,camera,combat.isFighting());
       updateItemTrail(elapsed);
       landscape.update(elapsed,p,state.time);
+      kartGates.update(elapsed);
       portalArt.update(elapsed);
       stream.update(state.time,elapsed);
       updateEffects(elapsed);
@@ -2224,6 +2233,7 @@ export function createWorld(container,state,callback) {
     furniturePicture:gift=>figurePicture(homesteadItem(gift.id),gift.color),
     syncLighting(){updateLighting();needsRender=true;},
     canWalk:safeGround,setChristmasActive,
+    kartPortalPoints:()=>kartGates.gates.map(({id,x,z})=>({id,x,z})),
     southeastFlightReady:()=>!course||flightGate===course.gates.length,
     southeastWork:workHere,takeLocalRide,
     nearNpc(id){return !state.transit&&agents.some(actor=>actor.data.id===id&&Math.hypot(actor.x-state.player.x,actor.z-state.player.z)<3.15);},

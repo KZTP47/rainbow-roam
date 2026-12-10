@@ -1,18 +1,19 @@
 import {icon} from './icons.js';
 import {paintJewels} from './jewel-art.js';
 import {jewels,jewelKinds,jewelMetals,jewelStones,jewelSources} from './jewelry.js';
+import {weddingRingCard} from './vowbell-ring.js';
 
 export const jewelShortcut={label:'Shift+J',badge:'⇧J',matches:event=>event.shiftKey&&event.key.toLowerCase()==='j'};
 
 const pageSize=9;
-const categories=[['all','All pieces'],...Object.entries(jewelKinds)];
+const categories=[['all','All pieces'],['wedding','Wedding ring'],...Object.entries(jewelKinds)];
 const kindNames={necklace:'Necklace',earrings:'Earrings',ring:'Ring',bracelet:'Bracelet',
   brooch:'Brooch',tiara:'Tiara',comb:'Hair comb'};
 const sourceIcons={pet:'paw',dungeon:'mountain',bandit:'sword',christmas:'gift'};
 const stoneTint=jewel=>jewelStones[jewel.stone][2];
 const jewelCanvas=(id,size)=>`<canvas width="${size}" height="${Math.round(size*173/246)}" data-jewel-art="${id}" aria-hidden="true"></canvas>`;
 
-function particles(total,burst=false){
+export function jewelParticles(total,burst=false){
   return `<span class="jewel-particles${burst?' jewel-burst':''}" aria-hidden="true">${Array.from({length:total},(_,i)=>{
     const a=i*2.39996;
     const spread=25+(i*19)%72;
@@ -36,6 +37,7 @@ export function createJewelBox(state,onWear){
   function mount(host){
     function render(){
       const own=new Set(state.jewelry);
+      const wedding=kind==='wedding';
       const filtered=jewels.filter(jewel=>(kind==='all'||jewel.kind===kind)&&(!foundOnly||own.has(jewel.id)));
       const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));
       page=Math.min(page,pageCount-1);
@@ -44,8 +46,8 @@ export function createJewelBox(state,onWear){
       selected=jewel?.id??null;
       const isOwned=jewel&&own.has(jewel.id);
       const worn=isOwned&&state.wornJewels?.[jewel.kind]===jewel.id;
-      const details=jewel?`<div class="jewel-stage" style="--gem-tint:${stoneTint(jewel)}">
-        <div class="jewel-orbit" aria-hidden="true"></div>${jewelCanvas(jewel.id,600)}${particles(19)}
+      const details=wedding?weddingRingCard(state,jewelParticles,true):jewel?`<div class="jewel-stage" style="--gem-tint:${stoneTint(jewel)}">
+        <div class="jewel-orbit" aria-hidden="true"></div>${jewelCanvas(jewel.id,600)}${jewelParticles(19)}
       </div>
       <div class="jewel-caption">
         <span class="jewel-kind">${icon(isOwned?'check':'sparkle',14)} ${kindNames[jewel.kind]} · ${isOwned?'Collected':'Catalog preview'}</span>
@@ -63,10 +65,11 @@ export function createJewelBox(state,onWear){
         <select class="jewel-category-menu" aria-label="Jewelry type" data-jewel-menu>
           ${categories.map(([id,label])=>`<option value="${id}" ${kind===id?'selected':''}>${label}</option>`).join('')}
         </select>
-        <button type="button" class="jewel-owned" data-jewel-owned aria-pressed="${foundOnly}">${icon('check',16)} Collected</button>
+        ${wedding?'':`<button type="button" class="jewel-owned" data-jewel-owned aria-pressed="${foundOnly}">${icon('check',16)} Collected</button>`}
       </div>
-      <div class="jewel-workspace">
-        <section class="jewel-feature" aria-label="Selected jewelry">${details}</section>
+      <div class="jewel-workspace${wedding?' wedding-ring-workspace':''}">
+        <section class="jewel-feature" aria-label="${wedding?'Wedding ring':'Selected jewelry'}">${details}</section>
+        ${wedding?'':`
         <section class="jewel-catalog" aria-label="Jewelry catalog">
           <div class="jewel-catalog-head"><span>Collection</span><strong aria-live="polite">${own.size} <span>/ ${jewels.length} collected</span></strong></div>
           <div class="jewel-grid">${visible.map(piece=>{
@@ -82,7 +85,7 @@ export function createJewelBox(state,onWear){
             <span>Page ${page+1} of ${pageCount}</span>
             <button type="button" data-jewel-page="1" aria-label="Next page" ${page+1>=pageCount?'disabled':''}>${icon('arrow-right',16)}</button>
           </div>
-        </section>
+        </section>`}
       </div>
       <footer class="jewel-sources" aria-label="Where to find jewelry">
         ${Object.entries(jewelSources).map(([id,{label,hint}])=>`<div>${icon(sourceIcons[id],20)}<span><strong>${label}</strong><small>${hint}</small></span></div>`).join('')}
@@ -132,7 +135,7 @@ export function createJewelReveal(host){
     clear();
     const context={pet:'Battle victory',dungeon:'Dungeon treasure',bandit:'Bandit spoils'}[source];
     host.innerHTML=`<div class="jewel-reward" style="--gem-tint:${stoneTint(jewel)}">
-      <div class="jewel-reward-art">${jewelCanvas(jewel.id,340)}${particles(26,true)}</div>
+      <div class="jewel-reward-art">${jewelCanvas(jewel.id,340)}${jewelParticles(26,true)}</div>
       <div class="jewel-reward-copy"><small>${context}</small><strong>${jewel.name}</strong><span>Added to your Jewel Box</span></div>
     </div>`;
     paintJewels(host);

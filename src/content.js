@@ -10,6 +10,7 @@ import {newDungeons} from './dungeons.js';
 import {newPetClub} from './pet-club.js';
 import {christmasPets,christmasTreats} from './christmas.js';
 import {routeItems,routeFurniture,routeFriends,routeFriendHomes,epicVillagers} from './route-epics.js';
+import {normalizeKartProgress} from './kart-data.js';
 
 export const SAVE_KEY = 'rainbow-roam-celshade-v1';
 export const restTimes={sunrise:6.35,sunset:18.05,night:22.15};
@@ -140,7 +141,7 @@ export function newGame() {
   return {
     version:1, realm:homeland, transit:null, stamp:{}, care:{}, magic:{house:null,known:[],mastered:{}}, look:{...defaultLook}, player:{...START}, inventory:{ treat:1, wood:4, berry:2 }, bonds:{},
     companions:[], petCurve:petCurveVersion, petXP:{}, styleSpoils:{}, riding:null, rideHotbar:false, stories:{}, evolutions:{}, friendAppearances:{}, petClub:newPetClub(), combatGear:{}, protectionOn:false, jewelry:[], wornJewels:{}, christmas:{}, active:null, quests:{poppy:'active'}, crafted:{}, placed:{}, blocks:[],
-    vows:{marriage:null,pending:null,decisions:{},trail:0},
+    vows:{marriage:null,pending:null,decisions:{},trail:0},kart:normalizeKartProgress(),
     wallet:{coins:30,badges:0},homestead:newHomestead(),loot:[],townLife:newTownLife(),bounties:{target:null,captured:{},abducted:null,raidClock:0},
     spirehaven:{dials:{},aligned:false},roomActivities:{},trails:{},dungeons:newDungeons(),health:5,
     southeastLife:{activities:{},games:{}},

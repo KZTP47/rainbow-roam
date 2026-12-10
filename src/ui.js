@@ -13,13 +13,15 @@ import {ableToCarryRider,adventureQuickSlots,fitToRide,petProgress,wardrobeSlots
 import {wardWorkshops} from './ward-workshops.js';
 import {movableHotbar} from './hotbar-layout.js';
 import {icon} from './icons.js';
-import {createJewelBox,createJewelReveal,jewelDialog,jewelShortcut} from './jewel-ui.js';
+import {createJewelBox,createJewelReveal,jewelDialog,jewelShortcut,jewelParticles} from './jewel-ui.js';
 import {paintJewels} from './jewel-art.js';
+import {createWeddingRingPreview,weddingRingCard,ownsWeddingRing} from './vowbell-ring.js';
+import './vowbell-ring.css';
 import {christmasCalendar} from './christmas-ui.js';
 import {christmasPets,christmasPetDays,christmasTreats} from './christmas.js';
 import {items, recipes, species, villagers, regions, regionAt, canAfford, recipeAvailable, questReady} from './content.js';
 import {wardrobe,supportsFacialHair} from './wardrobe.js';
-import {chartHandoff,chartPins,isWorldChartRealm,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
+import {chartHandoff,chartPins,kartAtlasPins,isWorldChartRealm,localPlaces,mapPinStyle,paintRegion,mapFeatures,paintWorldChart} from './cartography.js';
 import {geography,groundRealmAt,surfaceGeography,worldPoint} from './overworld.js';
 import {mapItemRoute,mapTrackingCard} from './map-item-route.js';
 import {atlas,homeland,houses,spells,realmRegions} from './horizons.js';
@@ -47,6 +49,9 @@ import './tides-atlas.css';
 import {vowbellTitleCard,vowbellNewsPage} from './vowbell-ui.js';
 import {vowbellRealm} from './vowbell.js';
 import './vowbell.css';
+import {kartTitleCard,kartNewsPage} from './kart-news.js';
+import {kartCups,isKartCupOpen} from './kart-data.js';
+import './kart.css';
 
 const panels={
   online:['compass','Online worlds'],
@@ -214,11 +219,12 @@ export function createUI(root, state, actions, hasSave) {
         <div class="cover-save">${action('Import progress','import-save','cloud-check','','small-action')}
           <p id="title-import-status" role="status"></p></div>
         <div class="cover-controls"><span class="keyboard-label">Keyboard, touch or PS5 controller</span><span class="controller-label"><kbd>×</kbd> Select <kbd>D-pad</kbd> Move selection</span></div>
-        <div class="cover-expansions">${vowbellTitleCard()}${tidesTitleCard()}</div>
+        <div class="cover-expansions">${kartTitleCard()}${vowbellTitleCard()}${tidesTitleCard()}</div>
       </div>
       <div class="cover-bottom"><span>${icon('pin',16)} BLOSSOM VALLEY</span><span class="cover-note">FAR HORIZONS ${icon('sparkles',12)}</span></div>
       ${tidesNewsPage()}
       ${vowbellNewsPage()}
+      ${kartNewsPage()}
     </main>
     <div id="hud" hidden>
       <div id="location"><span class="location-mark">${logo()}</span><div><small id="region-note"></small><strong id="region"></strong></div></div>
@@ -285,7 +291,7 @@ export function createUI(root, state, actions, hasSave) {
     closeSoutheastTable?.();
     closeSoutheastTable=null;southeastTable=null;
   }
-  const welcome=el('welcome'),newsPages=['vowbell-news','tides-news'];
+  const welcome=el('welcome'),newsPages=['vowbell-news','tides-news','kart-news'];
   let titleNews=null;
   function showTitleNews(id,focus=true){
     if(!id&&!titleNews)return false;
@@ -304,6 +310,7 @@ export function createUI(root, state, actions, hasSave) {
   }
   const jewelBox=createJewelBox(state,id=>actions.action('wear-jewel',id));
   const jewelReveal=createJewelReveal(el('jewel-reveal'));
+  const weddingPreview=createWeddingRingPreview(overlay,{paint:paintJewels,particles:jewelParticles});
   let opened=null, detail=null, returnFocus=null,wildPlayback=null;
   let saveMessage='',saveMessageKind='',propertyCleanup=null,entryPreviews={};
   const frontier=frontierPanels(state,{action,itemBadge,trackItem,propertyPreview:view=>entryPreviews[view]??=(actions.propertyPreview?.(view)??''),wantedBadge:id=>portrait(id,'wanted')});
@@ -672,12 +679,19 @@ export function createUI(root, state, actions, hasSave) {
         ${isSoutheast(id)?'class="southeast-chart-pin"':''}
         ${state.realm===id?'aria-current="location"':''} style="--wx:${x}%;--wy:${y}%;--realm:${atlas[id].colors?.[0]??'#c8bf94'}">
         ${icon(stamp[id]??'compass',16)}<span>${atlas[id].name}</span></button>`).join('')}
+      ${kartCups.map(cup=>{
+        const [x,y]=kartAtlasPins[cup.id],open=isKartCupOpen(state.kart,cup.id);
+        return `<button type="button" class="kart-chart-pin" data-action="kart-coast:${cup.id}" aria-label="${cup.name}${open?' racing portal':' tournament locked'}"
+          ${open?'':'aria-disabled="true"'} style="--wx:${x}%;--wy:${y}%">
+          ${icon(open?'compass':'lock',13)}<span>${cup.name}</span></button>`;
+      }).join('')}
       <button type="button" class="tides-map-handoff" data-action="open-tides-atlas" aria-label="Open ${tidesName} atlas"
         title="${tidesName} atlas" style="--wx:${chartHandoff[0]}%;--wy:${chartHandoff[1]}%">
         <span>Island atlas</span>${icon('arrow-right',18)}</button>
       </div>${routeKey}
       <p class="map-travel-note">Visit a place to unlock fast travel on the map.</p>
-      <div class="atlas-quick-links">${mapTravel('vowbellQuay','Teleport to Vowbell Island','small-action')}
+      <div class="atlas-quick-links">${action('Race at Kart Coast','kart-coast:thimble','compass','','small-action')}
+        ${mapTravel('vowbellQuay','Teleport to Vowbell Island','small-action')}
         ${mapTravel(atlas.hogwarts.entry,'Visit Hogwarts','small-action')}
         ${mapTravel(atlas.sky.entry,'Visit the floating islands','small-action')}</div>
       <div class="atlas-index"><h3>World regions</h3>
@@ -740,6 +754,12 @@ export function createUI(root, state, actions, hasSave) {
       <div class="regional-map">
         <canvas id="bigmap" width="1050" height="660" aria-label="Map of ${title}"></canvas>
         ${mapItemRoute(journey,tracking,mapRealm,mapPlace)}
+        ${actions.kartPortals?.(mapRealm).map(portal=>{
+          const pin=mapPinStyle(mapRealm,portal,mapPlace);
+          if(pin.x<3||pin.x>97||pin.y<3||pin.y>97)return '';
+          return `<span class="aerie-map-pin kart-local-pin" role="img" aria-label="Kart Coast racing portal" title="Kart Coast racing portal"
+            style="--mx:${pin.x}%;--my:${pin.y}%">${icon('compass',16)}</span>`;
+        }).join('')??''}
         ${workPin?`<span class="cave-map-pin southeast-work-pin" style="--mx:${workPin.x}%;--my:${workPin.y}%"
           title="${workSite.step.label}">${icon('sparkles',15)}<span>${workSite.step.label}</span></span>`:''}
         ${portals.map(portal=>{
@@ -1011,7 +1031,7 @@ export function createUI(root, state, actions, hasSave) {
               `<span class="gear-sample" style="--cloth:${item.color};--trim:${item.trim}"></span>`}
             <strong>${item.name}</strong>${owned?'':`<small>${icon('lock',13)} Collect to wear</small>`}</button>${isClothing?fashionReferenceCard(id,item,true)+'</article>':''}`;
         }).join('')}</div></fieldset>`;
-    }).join('');
+    }).join('')+(ownsWeddingRing(state)?weddingRingCard(state,jewelParticles):'');
   }
 
   function premiumWardrobe(){
@@ -1104,6 +1124,7 @@ export function createUI(root, state, actions, hasSave) {
   }
 
   function showPanel(id, info=null) {
+    weddingPreview.close();
     if(info?.table!==southeastTable)clearSoutheastTable();
     if(id==='wardrobe'&&['appearance','hair','collection'].includes(info)) wardrobeTab=info;
     if(id==='wardrobe'&&Object.hasOwn(premiumClothes,info?.premium)){
@@ -1150,6 +1171,7 @@ export function createUI(root, state, actions, hasSave) {
   }
 
   function drawPanel() {
+    weddingPreview.close();
     propertyCleanup?.();propertyCleanup=null;
     if(opened==='wildEncounter'&&detail.battle){
       if(overlay.querySelector('.wild-arena-interface')) updateWildBattle();
@@ -1224,6 +1246,8 @@ export function createUI(root, state, actions, hasSave) {
       <div class="panel-body">${views[opened]()}</div></aside>`;
     overlay.querySelector('.panel-body').scrollTop=oldScroll;
     paintRouteArtwork(overlay);
+    if(opened==='market')weddingPreview.mount(state);
+    if(opened==='wardrobe'&&wardrobeTab==='collection')paintJewels(overlay);
     if(expansionOpen){
       const expansion=overlay.querySelector('.property-expansion');
       if(expansion) expansion.open=true;
@@ -1426,6 +1450,9 @@ export function createUI(root, state, actions, hasSave) {
     }
   });
   overlay.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&weddingPreview.close()){
+      event.preventDefault();event.stopPropagation();return;
+    }
     if(event.key!=='Tab') return;
     const focusable=[...overlay.querySelectorAll('button:not(:disabled),a[href],summary,select,input:not([hidden])')]
       .filter(element=>element.getClientRects().length);

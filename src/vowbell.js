@@ -1,4 +1,5 @@
 export const vowbellRealm='vowbell';
+export const vowbellBounds={rx:76,rz:69};
 export const weddingRing='vowbellBand';
 export const weddingClothes={
   vowbellGown:{name:'Pearlblossom wedding dress',slot:'clothing',color:'#fff0df',trim:'#dd95ae',cut:'vowgown',detail:'pearl'},
@@ -21,7 +22,13 @@ export const vowbellPlaces={
   vowbellEast:{name:'Satin Meadow',x:33,z:13,color:'#d9bcef',note:'Tall flowers beside the sea'},
   vowbellGrove:{name:'Mulberry Grove',x:-34,z:-12,color:'#9888c0',note:'Shaded trails and gathering'},
   vowbellOrchard:{name:'Bellplum Grove',x:34,z:-12,color:'#c592c7',note:'Blossoming trees and a shore lookout'},
-  vowbellGames:{name:'Maypole Green',x:0,z:-36,color:'#b5dbac',note:'A lantern trail through the island'}
+  vowbellGames:{name:'Maypole Green',x:0,z:-36,color:'#b5dbac',note:'A lantern trail through the island'},
+  vowbellPavilion:{name:'Moonblossom Pavilion',x:-47,z:-24,color:'#c38bf1',note:'A seaside dance floor and wedding musicians'},
+  vowbellPromenade:{name:'Promise Promenade',x:47,z:-23,color:'#eaa5e4',note:'Reflecting pools along a shaded garden walk'},
+  vowbellSweets:{name:'Sugarplum Bakery',x:-44,z:21,color:'#ff8dac',note:'Wedding cakes and little treats'},
+  vowbellPortraits:{name:'Starlace Portrait Garden',x:45,z:22,color:'#b689f0',note:'A portrait arch dressed in roses'},
+  vowbellOverlook:{name:'Lanternveil Overlook',x:-10,z:-51,color:'#f2b27a',note:'A lantern colonnade facing the sea'},
+  vowbellHarbor:{name:'Honeymoon Harbor',x:30,z:41,color:'#68d4d7',note:'Moored wedding boats and a quiet promenade'}
 };
 for(const place of Object.values(vowbellPlaces)){
   place.realm=vowbellRealm;
@@ -32,7 +39,8 @@ export const vowbellVendors={
   vowbellRings:{point:[-13,12.9],goods:[[weddingRing,12]]},
   vowbellAtelier:{point:[13,12.9],goods:[['vowbellGown',18],['vowbellSuit',18],['vowbellWrap',10]]},
   vowbellGifts:{point:[15,-.1],goods:[['pearlBrooch',8],['lantern',7],['petal',2]]},
-  vowbellTable:{point:[16,-29.1],goods:[['berryCompote',5],['honeyStew',8],['treat',4]]}
+  vowbellTable:{point:[16,-29.1],goods:[['berryCompote',5],['honeyStew',8],['treat',4]]},
+  vowbellSweets:{point:[-44,22.9],goods:[['berryCompote',7],['honeyStew',7],['treat',4]]}
 };
 
 export const vowbellChurches={
@@ -55,13 +63,18 @@ export const vowbellFootprints=[
   [-14,-9.6,4.0,4], [14,-9.6,4.4,4],
   [-4.7,-12.2,4.4,4.4], [4.7,-12.2,4.4,4.4],
   [0,11.8,29,3.8], [0,-.8,34,3.8], [0,-8.25,70,3.2], [0,-29.5,33,3.9],
-  [-25,13,17,3.6], [25,13,17,3.6], [-26,-11,19,3.4], [26,-11,19,3.4]
+  [-25,13,17,3.6], [25,13,17,3.6], [-26,-11,19,3.4], [26,-11,19,3.4],
+  [-47,-24,14.4,11.8], [47,-23,14.5,12], [-44,20,11,8.5],
+  [45,22,14.4,12.8], [-10,-51,14.7,9.3], [30,41,14.9,13.4]
 ];
 export const vowbellPaths=[
   [[0,36],[0,-36]], [[-32,13],[33,13]], [[-15,-.85],[15,-.85]],
   [[-34,-8.25],[34,-8.25]], [[-17,-30],[16,-30]],
   [[-14,-8.25],[-14,-12]], [[14,-8.25],[14,-12]],
-  [[-32,13],[-34,-12]], [[33,13],[34,-12]]
+  [[-32,13],[-34,-12]], [[33,13],[34,-12]],
+  [[-34,-12],[-42,-15],[-47,-20]], [[34,-12],[42,-15],[47,-19]],
+  [[-32,13],[-37,18],[-38,24],[-44,24]], [[33,13],[37,18],[37,26.1],[45,26.1],[45,22]],
+  [[-.75,-37],[-5,-42],[-10,-48]], [[2,31],[15,34],[21,34.8],[29,36.8],[30,39],[30,42]]
 ];
 export const vowbellLanterns=[
   [-5,-29],[-17,-25],[-27,-12],[-24,13],[0,18],[25,13],[29,-12],[14,-26]

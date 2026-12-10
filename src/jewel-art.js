@@ -1,4 +1,5 @@
 import {jewelMetals,jewelStones,jewelsById} from './jewelry.js';
+import {weddingJewel} from './vowbell-ring.js';
 
 const tau=Math.PI*2;
 const fanPath='M0,-18 C-3,-7 -13,6 -23,12 Q0,38 23,12 C13,6 3,-7 0,-18 Z';
@@ -381,6 +382,19 @@ export function paintJewel(canvas,jewel,motifOnly=false){
       metalLine('M23,-18 Q8,-17 -5,-3',6.2);
       row(5,t=>[22-17*t,-18+8*t],(x,y)=>stud(x,y,1.45));
       stud(0,-4,4.2,stone);
+    },
+    vowblossom(){
+      for(let i=0;i<5;i++){
+        const a=i*tau/5;
+        at(Math.sin(a)*13,-Math.cos(a)*13,.59,a,()=>{
+          inset('M0,-21 Q17,-21 15,-7 Q13,3 0,14 Q-13,3 -15,-7 Q-17,-21 0,-21Z',i%2===0?stone:jewelStones.opal,20,true,1.9);
+          line('M-7,-11 L0,-16 L7,-11',.6,metal[4]);
+        });
+        const offset=a+tau/10;
+        point(Math.sin(offset)*20,-Math.cos(offset)*20,1.8);
+      }
+      stud(0,0,9.3,stone);
+      glint(3,-4,4.6);
     }
   };
 
@@ -400,7 +414,24 @@ export function paintJewel(canvas,jewel,motifOnly=false){
   }
   function studs(count,points,r,p=diamond){row(count,points,(x,y)=>stud(x,y,r,p));}
 
-  if(jewel.kind==='earrings'){
+  if(jewel.id===weddingJewel.id){
+    at(0,5,1.11,-.16,()=>{
+      const pearl=jewelMetals.platinum;
+      metalLine(oval(0,14,57,31,0),9.2);
+      metalLine(oval(0,7,59,32,0),8.6);
+      metalLine(oval(0,11,57,31,0,.03,Math.PI*.98),3.7,pearl);
+      metalLine('M-58,7 C-58,-13 -35,-24 -20,-27 M58,7 C58,-13 35,-24 20,-27',4.4);
+      for(const side of [-1,1]){
+        metalLine(`M${side*56},9 Q${side*45},-5 ${side*23},-12 M${side*48},10 Q${side*42},4 ${side*27},-2`,2.5);
+        row(7,t=>[side*(25+31*t),-22+21*t*t],(x,y,a,i)=>stud(x,y,2.4-i*.19));
+        row(4,t=>[side*(28+22*t),3+5*t],(x,y)=>point(x,y,1.24,pearl));
+        at(side*43,-1,.22,side*.6,()=>inset(marquisePath,jewelStones.pearl,24,true,2.2));
+      }
+      metalLine('M-20,-26 Q0,-39 20,-26 M-22,-14 Q0,-27 22,-14',4);
+      facing(0,-29,1.11);
+      glint(-43,-14,5.6);glint(37,34,4.4);glint(53,5,6.6);
+    });
+  }else if(jewel.kind==='earrings'){
     for(const s of [-1,1]){
       const x=s*48,y=s===1?10:-7;
       at(x,y,.99,s*.095,()=>{
@@ -564,7 +595,8 @@ export function paintJewel(canvas,jewel,motifOnly=false){
 
 export function paintJewels(container){
   container.querySelectorAll('canvas[data-jewel-art]').forEach(canvas=>{
-    const jewel=jewelsById[canvas.dataset.jewelArt];
+    const id=canvas.dataset.jewelArt;
+    const jewel=id===weddingJewel.id?weddingJewel:jewelsById[id];
     if(!jewel) return;
     const key=jewel.id+'/'+canvas.width;
     let art=caches.get(key);

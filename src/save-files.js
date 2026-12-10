@@ -20,6 +20,7 @@ import {normalizeChristmas} from './christmas.js';
 import {canTrackFriend,mapDestination} from './quest-tracking.js';
 import {normalizeEpics,routeCurves,routeItemDetails} from './route-epics.js';
 import {normalizeVows} from './vowbell.js';
+import {normalizeKartProgress} from './kart-data.js';
 
 const format='rainbow-roam-save';
 const checkpointKey='rainbowRoamCheckpoint';
@@ -82,7 +83,8 @@ export function normalizeSave(saved){
   const mount=saved.transit?.mount;
   const townLife=normalizeTownLife(saved.townLife,regions,species,companions);
   const active=companions.includes(saved.active)&&saved.active!==bounties.abducted?.pet&&saved.active!==townLife.trip?.pet?saved.active:null;
-  const look=normalizeLook(saved.look);
+  const look=normalizeLook(saved.look),vows=normalizeVows(saved.vows);
+  if(!(saved.inventory.vowbellBand>0)&&!vows.pending&&!vows.marriage)delete look.weddingRing;
   for(const slot of wardrobeSlots) if(!(saved.inventory[look[slot]]>0)) delete look[slot];
   const petXP=Object.fromEntries(companions.map(id=>{
     const xp=counter(saved.petXP?.[id]);
@@ -131,7 +133,7 @@ export function normalizeSave(saved){
     roomActivities:normalizeRoomActivities(saved.roomActivities),
     southeastLife:normalizeSoutheastLife(saved.southeastLife),
     onlineTrade:normalizeOnlineTrade(saved.onlineTrade,itemIds),
-    vows:normalizeVows(saved.vows),
+    vows,kart:normalizeKartProgress(saved.kart),
     onlineEncounter:isRecord(saved.onlineEncounter)&&
       ['surface','dungeon'].includes(saved.onlineEncounter.kind)&&
       typeof saved.onlineEncounter.scope==='string'&&saved.onlineEncounter.scope.length<=160&&

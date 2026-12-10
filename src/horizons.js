@@ -13,6 +13,7 @@ import {southeast,southeastPlaces,southeastSpecies,southeastVillagers,southeastW
 import {routeMaps,routePlaces,routeResources} from './southeast-routes.js';
 import {routeResidents} from './route-scene-plans.js';
 import {vowbellRealm,vowbellPlaces,weddingRing} from './vowbell.js';
+import {vowbellResidents} from './vowbell-residents.js';
 
 export const homeland='valley';
 
@@ -101,7 +102,7 @@ export const atlas={
     tagline:'Spirehaven · '+w.landmark,colors:w.colors,food:'berry',material:'wood'}])),
   silverrun,
   silvercoast,
-  [vowbellRealm]:{name:'Vowbell Island',entry:'vowbellQuay',tagline:'Teleport anytime · seaside shops, two wedding venues and a lantern trail',
+  [vowbellRealm]:{name:'Vowbell Island',entry:'vowbellQuay',tagline:'Teleport anytime · wedding venues, dance pavilion and harbor',
     colors:['#efb590','#edd8a5','#7ebd9f','#ba87bf'],height:1.55,material:'petal',food:'berryCompote'},
   ...Object.fromEntries(Object.entries({...southeast,...routeMaps}).map(([id,realm])=>[id,{
     name:realm.name,entry:realm.entry,tagline:realm.note,colors:realm.palette,height:2.18,material:'wood',food:'treat'
@@ -115,13 +116,14 @@ export const horizonRegions={...southeastPlaces,...routePlaces,...vowbellPlaces}
 export const horizonSpecies={...southeastSpecies,
   ...Object.fromEntries(Object.entries(hollyPets).map(([id,pet])=>[id,{...pet,place:'Santa’s Workshop'}]))};
 export const horizonWildlife=[...hollyWildlife,...southeastWildlife];
-export const horizonVillagers=[...southeastVillagers,...routeResidents];
+export const horizonVillagers=[...southeastVillagers,...routeResidents,...vowbellResidents];
 export const horizonItems=Object.fromEntries(Object.values(wardWorkshops).map(({reward:[id,name,icon]})=>[id,[name,icon]]));
 horizonItems[weddingRing]=['Vowbell wedding ring','gem','ochre'];
 export const horizonRecipes={};
 export const horizonResources={...routeResources,holly:[['wood',-11,6],['petal',6,10],['berry',9,12],['crystal',-4,-18]]};
 horizonResources[vowbellRealm]=[['berry',-34,16],['petal',-28,16],['petal',34,16],['berry',30,16],
-  ['wood',-34,-15],['petal',-32,-16],['wood',34,-15],['crystal',29,-16]];
+  ['wood',-34,-15],['petal',-32,-16],['wood',34,-15],['crystal',29,-16],
+  ['berry',-39,27],['petal',-41,25.9],['petal',52.8,15.2],['wood',-50,-18],['crystal',-13.2,-44]];
 for(const realm of Object.keys(southeast)){
   horizonResources[realm]=[['wood',-5,4],['wood',-4,10],['stone',-7,1],['stone',7,4],['berry',2,5],
     ['petal',-5,-3],['petal',3,-7],['crystal',11,4],['crystal',-5,12]];

@@ -44,17 +44,29 @@ Travelers who know a live world code can attempt an invasion. If they enter, the
 
 ## Vowbell Island
 
-Open **Voyage Atlas → Vowbell Island** to teleport to Ribbon Quay, even on a new save. Follow the lanes to the ring shop, formalwear atelier, salon, color studio, gift garden, two ceremony venues, a reception terrace, meadows, groves, and the Maypole lantern trail. The whole island is walkable as one map.
+Open **Voyage Atlas → Vowbell Island** to teleport to Ribbon Quay, even on a new save. Walk from the wedding shops and ceremony venues to the Moonblossom Pavilion, portrait garden, bakery, and Honeymoon Harbor. Meet the island's wedding crew, visit the reception terrace, or follow the Maypole lantern trail.
 
 Buy a Vowbell wedding ring at **Knot & Pearl**. Shop at **Rosewater Atelier** and use **Wardrobe → Collection** to wear your wedding clothes. Host or join an online world and meet your partner at **Petal Chapel** or **Pearlglass Cathedral**. Each traveler brings a ring. Accept the wedding invitation to exchange rings and see the ceremony on both screens. Your marriage is recorded in your browser save.
 
 Cherry blossom petals drift through the lanes. Both venues have walk-in aisles, stained-glass windows, candlelit altars, and animated sparkles.
+
+Hover, focus, or tap the ring at **Knot & Pearl** to see a close-up. Equip it in **Jewel Box → Wedding ring**. It has its own slot and appears on your avatar alongside ordinary jewelry.
 
 | Petal Chapel | Pearlglass Cathedral |
 | --- | --- |
 | ![Petal Chapel with a rose-colored roof and bell tower](public/vowbell-petal-chapel.webp) | ![Pearlglass Cathedral with twin spires and a gilded entrance](public/vowbell-pearlglass.webp) |
 
 The **Vowbell Island** card on the title screen shows screenshots and directions.
+
+## Kart Coast
+
+Take a racing portal from town or select **Thimble Cay** in the southwest of the **World Atlas**. Win first place on each island's four courses to earn its cup. Clear Thimble Cay to open **Fizzbreak Isle**, then clear Fizzbreak Isle to reach **Prismwake Atoll**. The islands host their own rivals and cheering crowds. Race through orchard switchbacks, coastal causeways, a lantern market, and the crystal summit.
+
+In the **Garage**, build and save up to twelve cars. Chassis, tires, engines, and spoilers change how a car drives. Paint, trim, and decals change its appearance. Use **WASD** or the arrow keys to drive, **Shift** to charge a drift boost, **Space** to use an item, and **R** to recover. Touch and controller controls are available. See your earned cups in the **Trophy room**.
+
+| Thimble Cay starting grid | Kart Coast garage |
+| --- | --- |
+| ![Six karts assembled on the starting grid at Jam Jar Junction](public/kart-grid.webp) | ![A blue and gold kart in the garage with its save slots and tuning options](public/kart-workshop.webp) |
 
 ## Santa’s Christmas Calendar
 
