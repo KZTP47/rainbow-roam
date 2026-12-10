@@ -140,6 +140,7 @@ export function newGame() {
   return {
     version:1, realm:homeland, transit:null, stamp:{}, care:{}, magic:{house:null,known:[],mastered:{}}, look:{...defaultLook}, player:{...START}, inventory:{ treat:1, wood:4, berry:2 }, bonds:{},
     companions:[], petCurve:petCurveVersion, petXP:{}, styleSpoils:{}, riding:null, rideHotbar:false, stories:{}, evolutions:{}, friendAppearances:{}, petClub:newPetClub(), combatGear:{}, protectionOn:false, jewelry:[], wornJewels:{}, christmas:{}, active:null, quests:{poppy:'active'}, crafted:{}, placed:{}, blocks:[],
+    vows:{marriage:null,pending:null,decisions:{},trail:0},
     wallet:{coins:30,badges:0},homestead:newHomestead(),loot:[],townLife:newTownLife(),bounties:{target:null,captured:{},abducted:null,raidClock:0},
     spirehaven:{dials:{},aligned:false},roomActivities:{},trails:{},dungeons:newDungeons(),health:5,
     southeastLife:{activities:{},games:{}},

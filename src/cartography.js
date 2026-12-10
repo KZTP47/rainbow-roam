@@ -15,6 +15,7 @@ import {landmarkPoint,newRegions,regionalPath} from './new-regions.js';
 import {isSoutheast,southeast,southeastLandmarks,southeastLinks,southeastRoads,southeastTrails} from './southeast.js';
 import {routeDistricts,routeMaps} from './southeast-routes.js';
 import {beachApproach} from './tides-atlas.js';
+import {vowbellRealm,vowbellPaths} from './vowbell.js';
 
 export const campusLandmarks=[
   ['Great Hall',0,-18,'hall'],['Clock Tower',-12,21,'hall'],['Covered Bridge',-42,11,'bridge'],
@@ -79,6 +80,7 @@ export const localPlaces=(realm)=>realm==='valley'
 
 export function localFrame(realm,id){
   const place=regions[id];
+  if(realm===vowbellRealm)return {x:0,z:0,rx:52,rz:49};
   if(isSoutheast(realm)){
     const {rx,rz}=geography[realm];
     return {x:0,z:0,rx:rx+2,rz:rz+2};
@@ -112,6 +114,7 @@ function locator(canvas,frame){
 }
 
 export function routeLines(realm){
+  if(realm===vowbellRealm)return vowbellPaths;
   if(isSoutheast(realm)) return southeastRoads(realm);
   if(realm==='starward')return [...wardRoads,...southeastRoads(realm)];
   if(wards[realm]) return wardRoads;

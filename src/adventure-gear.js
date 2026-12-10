@@ -1,7 +1,9 @@
 import {premiumClothes} from './premium-clothes.js';
 import {routeCurves,routeWearables} from './route-epics.js';
+import {weddingClothes} from './vowbell.js';
 
 export const wardrobeStock = {
+  ...weddingClothes,
   ...premiumClothes,
   ...routeWearables,
   trailCape: {name:'Kingfisher mantle', slot:'clothing', price:20, color:'#176e80', trim:'#efd47e', cut:'mantle'},

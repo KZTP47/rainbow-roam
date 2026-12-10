@@ -4,6 +4,8 @@ import {celMaterial} from './cel.js';
 import {atlas,houses,spells,horizonRegions,realmRegions} from './horizons.js';
 import {seeded} from './map-data.js';
 import {mapPlacements} from './map-placement.js';
+import {vowbellRealm} from './vowbell.js';
+import {vowbellTerrain,populateVowbell} from './vowbell-art.js';
 import {hollyVillage} from './holly-village.js';
 import {batchStatic,sky} from './landscape.js';
 import {castleAnnex,blackLake,campusPlantClear,houseCrest} from './castle.js';
@@ -100,6 +102,7 @@ export function horizonTerrain(realm){
   const data=atlas[realm];
   const floating=realm==='sky';
   const places=realmRegions(realm).map(([,place])=>place);
+  if(realm===vowbellRealm)return vowbellTerrain(places);
   const level=place=>data.height+(place.lift??0);
   if(isSoutheast(realm))return {places,level,...southeastTerrain(realm)};
   function height(x,z,bridgeDeck=true){
@@ -882,6 +885,7 @@ function schoolGrounds(g,scene,land,blockers,clearScenery){
 
 const creamColor='#f0e0cf';
 export function populateHorizon(scene,realm,land,state,preview=false,visiblePlaces=land.places,placement=mapPlacements(realm)){
+  if(realm===vowbellRealm)return populateVowbell(scene,land,preview,placement,travelArch);
   const {clearScenery,clearSights}=placement;
   const profile=townProfiles[realm];
   const southeastStyle=southeastRegion(realm)?.style;

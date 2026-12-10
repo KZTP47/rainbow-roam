@@ -101,12 +101,16 @@ const selections={
 };
 
 export function fashionReference(id,item){
-  const [example,brand,url]=products[selections[id]??byCut[item.cut]];
+  const product=products[selections[id]??byCut[item.cut]];
+  if(!product)return null;
+  const [example,brand,url]=product;
   return {example,brand,url};
 }
 
 export function fashionReferenceCard(id,item,compact=false){
-  const {example,brand,url}=fashionReference(id,item);
+  const reference=fashionReference(id,item);
+  if(!reference)return '';
+  const {example,brand,url}=reference;
   const link=`<a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="View ${example} at ${brand} (opens in a new tab)">View at ${brand} <span aria-hidden="true">↗</span></a>`;
   return `<div class="fashion-reference${compact?' compact':''}">
     <div>${compact?'':'<small>Similar real-world garment</small>'}<span>${example}</span></div>${link}</div>`;

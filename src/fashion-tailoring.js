@@ -103,6 +103,16 @@ export function tailorGarment(root,item,{point,line,panel,band,tones,collar}){
 
   band(.974,.004,-3.11,3.11,edge);
   band(.943,.0019,-3.11,3.11,seam);
+  if(cut==='vowgown'){
+    const sash=.50;
+    band(sash,.011,-3.12,3.12,silk);
+    band(sash+.022,.003,-3.12,3.12,edge);
+    for(let i=0;i<16;i++){
+      const angle=Math.PI*i/8;
+      mount('diamond',.888,angle,.012,.014,.006);
+      line(silk,[[.92,angle-.10],[.898,angle],[.92,angle+.10]],.0025,.020);
+    }
+  }
   for(const sign of [-1,1]){
     seamLine([[.28,sign*1.52],[.51,sign*1.50],[.76,sign*1.48],[.94,sign*1.49]]);
   }

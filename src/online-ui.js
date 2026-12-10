@@ -2,7 +2,7 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<'
 const button=(text,action,style='small-action')=>`<button type="button" class="${style}" data-action="${escape(action)}">${escape(text)}</button>`;
 const tradeSummary=(offer,itemName)=>`They offer ${offer.giveCount} × ${itemName(offer.give)} for ${offer.wantCount} × ${itemName(offer.want)}.`;
 
-export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=null}){
+export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=null,marriage=null}){
   const connected=room.phase==='online';
   const hosting=connected&&room.role==='host';
   const friends=room.peers.filter(peer=>peer.role!=='invader');
@@ -14,6 +14,7 @@ export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=
   const option=id=>`<option value="${escape(id)}">${escape(itemName(id))}</option>`;
   return `<div class="online-panel">
     <strong>${label}</strong>
+    ${marriage?`<p class="vow-marriage-record">Married to <strong>${escape(marriage.name)}</strong> on Vowbell Island</p>`:''}
     ${room.status&&!hosting?`<p class="muted" role="status">${escape(room.status)}</p>`:''}
     ${room.phase==='offline'?`<form class="online-fields" data-online-form="connect">
       <label>Traveler name<input name="name" maxlength="24" autocomplete="nickname" placeholder="Traveler"></label>
@@ -91,6 +92,12 @@ export function createOnlineRequests(root,items,act){
       add('duel:'+duel.id,'duel','Duel challenge from '+duel.name,'Fight a friendly duel with a separate five-heart health bar.',
         ['Accept duel','online-duel-accept'],['Decline duel','online-duel-decline']);
     }
+    if(room.wedding){
+      const invite=room.wedding;
+      add('wedding:'+invite.id,'wedding','Wedding invitation from '+invite.name,
+        'Accept to exchange your rings and marry at this venue.',
+        ['Accept wedding','online-wedding-accept'],['Decline wedding','online-wedding-decline']);
+    }
     for(const [id,arrival] of arrivals){
       const invaded=arrival.role==='invader';
       add(id,invaded?'invasion':'arrival',invaded?'World invaded':arrival.name+' joined your world',
@@ -115,7 +122,7 @@ export function createOnlineRequests(root,items,act){
     const card=cards.get(current);
     popup.dataset.requestKind=card.kind;
     const badge=document.createElement('small'),title=document.createElement('h2'),detail=document.createElement('p');
-    const labels={join:'Join request',trade:'Trade offer',duel:'Duel challenge',invasion:'Invasion alert',arrival:'World arrival'};
+    const labels={join:'Join request',trade:'Trade offer',duel:'Duel challenge',invasion:'Invasion alert',arrival:'World arrival',wedding:'Wedding invitation'};
     badge.textContent=labels[card.kind];title.id='online-request-title';title.textContent=card.title;
     detail.textContent=card.detail;
     const actions=document.createElement('div'),waiting=document.createElement('small');

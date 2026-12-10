@@ -19,6 +19,7 @@ import {normalizeJewels,normalizeWornJewels} from './jewelry.js';
 import {normalizeChristmas} from './christmas.js';
 import {canTrackFriend,mapDestination} from './quest-tracking.js';
 import {normalizeEpics,routeCurves,routeItemDetails} from './route-epics.js';
+import {normalizeVows} from './vowbell.js';
 
 const format='rainbow-roam-save';
 const checkpointKey='rainbowRoamCheckpoint';
@@ -130,6 +131,7 @@ export function normalizeSave(saved){
     roomActivities:normalizeRoomActivities(saved.roomActivities),
     southeastLife:normalizeSoutheastLife(saved.southeastLife),
     onlineTrade:normalizeOnlineTrade(saved.onlineTrade,itemIds),
+    vows:normalizeVows(saved.vows),
     onlineEncounter:isRecord(saved.onlineEncounter)&&
       ['surface','dungeon'].includes(saved.onlineEncounter.kind)&&
       typeof saved.onlineEncounter.scope==='string'&&saved.onlineEncounter.scope.length<=160&&

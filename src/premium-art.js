@@ -15,7 +15,7 @@ export const premiumCuts={
   rugby:[.04,.89,1.07,'point','long'],wraptop:[.12,.77,1.05,'wrap','wide'],halter:[.08,.76,1.01,'halter','bare'],
   cowl:[.14,.86,1.03,'drape','short'],oneshoulder:[.05,.82,1.02,'asym','bare'],mesh:[.06,.96,1.19,'drape','short'],
   bustier:[.26,.78,1.00,'sweetheart','bare'],shrug:[.01,.60,1.06,'round','short'],peplum:[.09,1.00,1.28,'crew','rolled'],
-  cape:[-.01,.73,1.25,'cape','bare']
+  cape:[-.01,.73,1.25,'cape','bare'],vowgown:[.13,1.77,1.48,'sweetheart','short']
 };
 
 const necklines={lapel:.15,shawl:.12,v:.17,wrap:.15,halter:.18,cape:.076,point:.075,hood:.08,drape:.20,round:.09,crew:.09};
@@ -150,7 +150,7 @@ export function buildPremiumGarment(avatar,look,item){
   const section=torsoSection(morph,morph===0&&look.beard===2);
   const collar=item.hood?'hood':defaultCollar;
   const longCoat=['trench','pea','shawl','swing','wrapcoat'].includes(item.cut);
-  const fitted=['wraptop','bustier','oneshoulder','halter','peplum'].includes(item.cut);
+  const fitted=['wraptop','bustier','oneshoulder','halter','peplum','vowgown'].includes(item.cut);
   const quilted=['puffer','puffvest','liner'].includes(item.cut);
   const cape=collar==='cape';
   const compact=morph===3||morph===4;
@@ -171,7 +171,7 @@ export function buildPremiumGarment(avatar,look,item){
     const shoulder=sleeve==='bare'?0:side**4*shoulderDrop;
     const hemWave=longCoat?.014*Math.cos(angle*2)*t**4:0;
     const y=T.MathUtils.lerp(high+(low-high)*upper-shoulder,high+(low-high)*hem,t)+hemWave;
-    const [width,depth,z]=section(y);
+    const [width,depth,z=0]=section(y);
     const drape=(collar==='drape'||item.detail==='drape')?.017*Math.sin(angle*5+t*18)*(1-t)**2:0;
     const quilt=quilted?.013*(.5+.5*Math.sin(t*35)):0;
     const fold=quilt+Math.sin(angle*8+t*4)*.004+drape;
