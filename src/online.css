@@ -36,5 +36,17 @@
 .online-player-menu strong {padding:5px 9px;border-bottom:1px solid #d5c9b0;overflow-wrap:anywhere}
 .online-player-menu button {border:0;border-radius:5px;background:none;padding:6px 9px;text-align:left}
 .online-player-menu button:hover,.online-player-menu button:focus-visible {background:#e5efdb}
+.online-race-card {display:grid;gap:8px;padding:13px;border:1px solid #c693ad;border-radius:12px;background:#fff0eb}
+.online-race-card h3 {margin:0;color:#663758;font-size:1.16rem}
+.online-race-card p {margin:0;color:#583b52;font-size:.88rem}
+.online-race-roster {display:flex;flex-wrap:wrap;gap:5px;list-style:none;padding:0;margin:0}
+.online-race-roster li {padding:4px 9px;border:1px solid #ddbdc8;border-radius:16px;background:#fffaf0;color:#563751;
+  overflow-wrap:anywhere;max-width:100%;font-size:.77rem;font-weight:800}
+.online-race-tracks {display:grid;gap:7px;min-width:0;margin:0;padding:7px;border:1px solid #d5adc1;border-radius:8px}
+.online-race-tracks legend,.online-race-tracks strong {color:#693d5e;font-weight:850;font-size:.82rem}
+.online-race-track-buttons {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:4px;margin-top:3px}
+.online-race-track-buttons button {text-align:left;min-height:36px}
+.online-race-track-buttons button[aria-pressed=true] {background:#69415f;color:#fff4d8;border-color:#69415f}
+.online-request[data-request-kind=race] {border-left-color:#8c4973}
 .dungeon-mode #overlay:has([data-panel=online]) {z-index:44}
 @media (max-width:680px) {#field-links {max-width:calc(100% - 24px);flex-wrap:wrap}}

@@ -3,7 +3,7 @@ import {part,branch,material,creature,animate} from './models.js';
 import {celMaterial} from './cel.js';
 import {atlas,houses,spells,horizonRegions,realmRegions} from './horizons.js';
 import {seeded} from './map-data.js';
-import {mapPlacements} from './map-placement.js';
+import {aerieSailPosts,horizonTrailLights,mapPlacements} from './map-placement.js';
 import {vowbellRealm} from './vowbell.js';
 import {vowbellTerrain,populateVowbell} from './vowbell-art.js';
 import {hollyVillage} from './holly-village.js';
@@ -947,9 +947,7 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
     }
     if(floating){
       cliff(scene,place,land,index);
-      if(index===0) for(let i=0;i<6;i++){
-        const a=i*2.4;
-        const x=place.x+Math.cos(a)*9.4,z=place.z+Math.sin(a)*8.1;
+      if(index===0)for(const [i,[x,z]] of aerieSailPosts(place).entries()){
         const size=3.2+i%3*.44,y=land.height(x,z);
         branch(group,'#9b8485',[x,y,z],[x,y+size+.2,z],.078);
         const geometry=new T.PlaneGeometry(1,1,12,9);
@@ -1047,11 +1045,8 @@ export function populateHorizon(scene,realm,land,state,preview=false,visiblePlac
     routeArt?.update(t);
     for(const [i,water] of waterfalls.entries()) water.scale.x=1+Math.sin(t*2.15+i)*.13;
   }};
-  const trailLights=land.places.flatMap(place=>{
-    if(campus) return [[-3,12],[3,4],[-4,-5],[7,-3],[15,9],[-18,7]];
-    return [[place.x+2.6,place.z+7],[place.x-4,place.z+2],[place.x+2.7,place.z-5]]
-      .filter(([x,z])=>isClear(x,z)&&land.walkable(x,z));
-  });
+  const trailLights=horizonTrailLights(realm,land.places)
+    .filter(([x,z])=>campus||isClear(x,z)&&land.walkable(x,z));
   const lightTrails=eveningLights(scene,trailLights.map(([x,z])=>[x,land.height(x,z),z]));
   const pollenCount=floating?114:76;
   const coords=new Float32Array(pollenCount*3);

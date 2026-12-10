@@ -171,8 +171,9 @@ const keys={
   ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ShiftLeft:'drift',ShiftRight:'drift',
   Space:'item',KeyX:'item',KeyR:'recover'
 };
-export function mountKartRace(holder,track,design,{onResult,onExit,sound}){
-  const race=createKartRace(track,design),{course,state}=race;
+export function mountKartRace(holder,track,design,{onResult,onExit,sound,raceClient=null}){
+  const race=raceClient??createKartRace(track,design),{course,state}=race;
+  const networked=Boolean(raceClient);
   const renderer=renderDevice();configure(renderer);
   const scene=new T.Scene();scene.background=new T.Color(track.colors.sky);
   scene.fog=new T.FogExp2(track.colors.fog||track.colors.sky,.009);light(scene);
@@ -201,7 +202,23 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound}){
   renderer.domElement.setAttribute('role','img');
   const cup=kartCups.find(entry=>entry.id===track.cup);
   view.querySelector('.kart-race-track strong').textContent=track.name;
-  view.querySelector('.kart-race-track span').textContent=cup.name;
+  view.querySelector('.kart-race-track span').textContent=networked?'Online race · '+cup.name:cup.name;
+  const pauseButton=view.querySelector('[data-pause]');
+  const exitButton=view.querySelector('[data-exit]');
+  let liveStatus=null;
+  const badges=new Map();
+  if(networked){
+    pauseButton.setAttribute('aria-label','Race options');
+    exitButton.textContent='Leave race';
+    const labels=document.createElement('div');labels.className='kart-racer-labels';labels.setAttribute('aria-hidden','true');
+    view.append(labels);
+    for(const kart of state.karts)if(kart!==state.player){
+      const badge=document.createElement('span');badge.className='kart-racer-label';
+      badge.textContent=kart.driver.name;badge.hidden=true;labels.append(badge);badges.set(kart.id,badge);
+    }
+    liveStatus=document.createElement('p');liveStatus.className='kart-online-status';
+    liveStatus.setAttribute('role','status');view.append(liveStatus);
+  }
   const visuals=state.karts.map(kart=>{const model=kartModel(kart.design??design,kart.driver);scene.add(model);return model;});
   const shadowGeo=new T.CircleGeometry(1,24).rotateX(-Math.PI/2);
   const shadowInk=new T.MeshBasicMaterial({color:'#261636',transparent:true,opacity:.27,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
@@ -222,15 +239,15 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound}){
   const resume=sheet.querySelector('[data-resume]');
   let frame,previous=performance.now(),paused=false,finalized=false,snap=true,hudTick=0,stopped=false,padPause=false;
   const startTime=previous;
-  const nextCamera=new T.Vector3(),target=new T.Vector3(),cameraTarget=new T.Vector3();
+  const nextCamera=new T.Vector3(),target=new T.Vector3(),cameraTarget=new T.Vector3(),labelPoint=new T.Vector3();
   function showPause(){
     if(finalized)return;
     paused=!paused;sheet.hidden=!paused;
     soundtrack.pause(paused);
     controls.clear();press.clear();
     if(paused){
-      sheet.querySelector('h2').textContent='Race paused';
-      sheet.querySelector('p').textContent='Your position is saved until you resume.';
+      sheet.querySelector('h2').textContent=networked?'Race options':'Race paused';
+      sheet.querySelector('p').textContent=networked?'The race continues while this menu is open.':'Your position is saved until you resume.';
       resume.focus();
     }else view.querySelector('[data-pause]').focus();
   }
@@ -268,18 +285,22 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound}){
     const pad=Array.from(navigator.getGamepads?.()??[]).find(value=>value);
     const axis=pad?.axes[0]??0,button=i=>pad?.buttons[i]?.pressed??false;
     if(button(9)&&!padPause)showPause();padPause=button(9);
-    if(paused)return;
+    if(paused&&!networked)return;
     const boost=controls.get('throttle')||button(0)||button(7);
     const steer=Number(!!controls.get('right')||button(15))-Number(!!controls.get('left')||button(14));
+    const acceptingInput=!paused&&state.player.finishAt==null;
     if(!finalized)race.update(dt,{throttle:Number(boost),brake:!!controls.get('brake')||button(1)||button(6),
       steer:steer||(Math.abs(axis)>.16?axis:0),drift:!!controls.get('drift')||button(4)||button(5),
-      item:press.has('item')||button(2),recover:press.has('recover')||button(3)});
+      item:press.has('item')||button(2),recover:press.has('recover')||button(3),
+      ...(!acceptingInput&&{throttle:0,brake:false,steer:0,drift:false,item:false,recover:false})});
     press.clear();
     for(const [i,kart] of state.karts.entries()){
       const model=visuals[i],yaw=kart.yaw;
+      model.visible=!kart.withdrawn;
       model.position.set(kart.x,kart.y+.07,kart.z);
       model.rotation.set(0,yaw,kart.lean??0,'YXZ');
       const shade=shadows[i],ground=course.sample(kart.progress);
+      shade.visible=!kart.withdrawn;
       shade.position.set(kart.x,ground.y+.039,kart.z);
       shade.rotation.y=yaw;shade.scale.set(1.13,1,1.31);
       for(const wheel of model.userData.hubs)wheel.rotation.x+=dt*kart.speed*2.7;
@@ -319,6 +340,16 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound}){
     camera.position.lerp(nextCamera,snap?1:1-Math.exp(-dt*7));
     target.set(p.x+dx*4.6,p.y+1.29,p.z+dz*4.6);
     cameraTarget.lerp(target,snap?1:1-Math.exp(-dt*11));camera.lookAt(cameraTarget);snap=false;
+    camera.updateMatrixWorld();
+    for(const kart of state.karts){
+      const badge=badges.get(kart.id);
+      if(!badge)continue;
+      labelPoint.set(kart.x,kart.y+1.94,kart.z).project(camera);
+      badge.hidden=kart.withdrawn||Math.abs(kart.progress-p.progress)>21||labelPoint.z<0||labelPoint.z>1||
+        Math.abs(labelPoint.x)>.90||Math.abs(labelPoint.y)>.78;
+      badge.style.left=((labelPoint.x+1)*50)+'%';
+      badge.style.top=((1-labelPoint.y)*50)+'%';
+    }
     sparks.update(dt,camera);renderer.render(scene,camera);
     if(now>hudTick){
       hudTick=now+75;
@@ -327,15 +358,32 @@ export function mountKartRace(holder,track,design,{onResult,onExit,sound}){
       view.querySelector('[data-speed]').textContent=Math.round(Math.abs(p.speed)*3.6)+' KM/H';
       view.querySelector('.kart-race-item strong').textContent=kartItems[state.item]?.name??'—';
       view.querySelector('meter').value=state.drift??0;
-      count.textContent=state.phase==='countdown'?Math.max(1,Math.ceil(state.countdown)):state.time<.9?'GO!':'';
-      minimap(state.karts);
+      count.textContent=state.phase==='countdown'?Math.max(1,Math.ceil(state.countdown)):state.phase==='racing'&&state.time<.9?'GO!':'';
+      minimap(state.karts.filter(kart=>!kart.withdrawn));
+      if(liveStatus){
+        const status=state.phase==='loading'?'Waiting for racers to load…':
+          networked&&p.finishAt!=null&&state.phase!=='finished'?'Finished. Waiting for the other racers…':'';
+        if(liveStatus.textContent!==status)liveStatus.textContent=status;
+      }
     }
     if(state.phase==='finished'&&!finalized){
       finalized=true;soundtrack.pause(true);sheet.hidden=false;resume.hidden=true;controls.clear();
-      const {place,time}=state.result;
-      sheet.querySelector('h2').textContent=place===1?'First place!':'Race complete';
-      sheet.querySelector('p').textContent='Place '+place+' · '+time.toFixed(2)+' seconds';
-      sheet.querySelector('[data-exit]').focus();
+      const {place,time,standings}=state.result;
+      sheet.querySelector('h2').textContent=networked?'Race results':place===1?'First place!':'Race complete';
+      const summary=sheet.querySelector('p');
+      summary.textContent=time==null?(place===1?'You won. The other racers left.':'You did not finish.'):
+        'Place '+place+' · '+time.toFixed(2)+' seconds';
+      if(standings){
+        const rows=document.createElement('ul');rows.className='kart-online-results';
+        for(const row of standings){
+          const entry=document.createElement('li'),rank=document.createElement('strong'),name=document.createElement('span'),clock=document.createElement('small');
+          rank.textContent=row.place??'—';name.textContent=row.name+(row.id===p.id?' (you)':'');
+          clock.textContent=row.withdrawn?'Left':row.time!=null?row.time.toFixed(2)+' s':row.place?'Won by forfeit':'DNF';
+          entry.append(rank,name,clock);rows.append(entry);
+        }
+        summary.after(rows);exitButton.textContent='Back to world';
+      }
+      exitButton.focus();
       onResult(state.result);
     }
   }

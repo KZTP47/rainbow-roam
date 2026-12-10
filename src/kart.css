@@ -146,6 +146,17 @@
 .kart-race-dialog {padding:25px;border:1px solid #d195bb;background:#352249;color:#ffe9c6;border-radius:15px}
 .kart-race-dialog p {margin:8px 0 17px}
 .kart-race-dialog button+button {margin-left:7px}
+.kart-racer-labels {position:absolute;inset:0;pointer-events:none}
+.kart-racer-label {position:absolute;transform:translate(-50%,-50%);white-space:nowrap;max-width:11em;overflow:hidden;text-overflow:ellipsis;
+  color:#fff5dd;background:#42224ce8;border:1px solid #e8abbd;padding:2px 6px;border-radius:7px;font-size:.73rem;font-weight:900}
+.kart-online-status {position:absolute;top:24%;left:50%;transform:translateX(-50%);padding:9px 16px;
+  background:#342043ea;border:1px solid #e6b2cf;border-radius:10px;color:#ffefb6;text-align:center;max-width:90%}
+.kart-online-status:empty {display:none}
+.kart-race-dialog:has(.kart-online-results) {max-height:88dvh;overflow:auto;width:min(410px,calc(100vw - 24px))}
+.kart-online-results {display:grid;gap:5px;list-style:none;padding:0;margin:0 0 15px}
+.kart-online-results li {display:grid;grid-template-columns:2em minmax(0,1fr) max-content;gap:8px;align-items:center;
+  padding:6px;border-radius:5px;background:#4f355d;color:#fff3dc;overflow-wrap:anywhere}
+.kart-online-results small {color:#f2c99e}
 .kart-touch {display:none}
 @media (pointer:coarse) {
   .kart-touch {position:absolute;left:12px;right:12px;bottom:12px;display:grid;grid-template-columns:55px 55px 1fr 55px 55px 55px;gap:6px;touch-action:none}

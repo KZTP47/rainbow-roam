@@ -12,6 +12,16 @@ import {isSoutheast,jakartaBridges,southeast,southeastSightsIn,southeastStructur
 import {sightApproach} from './southeast-discoveries.js';
 import {routeMaps} from './southeast-routes.js';
 
+export const valleyTrailLights=[[1.9,8],[-3.6,1],[2.3,-7],[-4.2,-13],[2,-20],[-22,-12],
+  [-35,-15],[14,-5],[-25,56],[60,10],[-55,32],[13,60],[35,-44],[0,34],[-55,-34],[10,-48],[-17,-51],[43,31]];
+export function horizonTrailLights(realm,places){
+  if(realm==='hogwarts')return [[-3,12],[3,4],[-4,-5],[7,-3],[15,9],[-18,7]];
+  return places.flatMap(({x,z})=>[[x+2.6,z+7],[x-4,z+2],[x+2.7,z-5]]);
+}
+export function aerieSailPosts({x,z}){
+  return Array.from({length:6},(_,i)=>[x+Math.cos(i*2.4)*9.4,z+Math.sin(i*2.4)*8.1]);
+}
+
 export const valleyHouses=[
   [-8,-15,.1,'#aa788f','#ffe0a4',1.07],
   [7,-17,-.22,'#cc817d','#f9dcac',.91],
@@ -193,10 +203,20 @@ export function mapPlacements(realm){
   const scenery=[...surfaces,...paved,...sights.map(entry=>entry.sightline)];
   return {
     portals,trails,sights,
+    clearPortalSite:area=>scenery.every(solid=>!overlapsFootprint(area,solid,.43)),
     clearBuildings:(x,z,margin=0)=>!buildings.some(area=>containsFootprint(area,x,z,margin)),
     clearSights:(x,z)=>sights.every(({solid})=>!containsFootprint(solid,x,z)),
     clearScenery:(x,z,margin=.30)=>!scenery.some(area=>containsFootprint(area,x,z,margin)),
     clearPortal:(x,z,margin=0)=>!portals.some(({area})=>containsFootprint(area,x,z,margin)),
     clearConstruction:(x,z,size)=>!surfaces.some(area=>overlapsFootprint(footprint({x,z,width:size,depth:size}),area,.12))
+  };
+}
+
+export function reserveKartPads(placement,areas){
+  return {...placement,
+    clearScenery:(x,z,margin=.3)=>placement.clearScenery(x,z,margin)&&
+      areas.every(area=>!containsFootprint(area,x,z,margin+.12)),
+    clearConstruction:(x,z,size)=>placement.clearConstruction(x,z,size)&&areas.every(area=>
+      !overlapsFootprint(footprint({x,z,width:size,depth:size}),area,.12))
   };
 }
