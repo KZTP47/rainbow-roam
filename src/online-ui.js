@@ -1,5 +1,6 @@
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const button=(text,action,style='small-action')=>`<button type="button" class="${style}" data-action="${escape(action)}">${escape(text)}</button>`;
+const tradeSummary=(offer,itemName)=>`They offer ${offer.giveCount} × ${itemName(offer.give)} for ${offer.wantCount} × ${itemName(offer.want)}.`;
 
 export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=null}){
   const connected=room.phase==='online';
@@ -43,7 +44,7 @@ export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=
         <div class="online-actions">${button('Accept duel','online-duel-accept')}${button('Decline duel','online-duel-decline')}</div></section>`
         :room.duel?button('End duel','online-duel-stop'):room.challengePending?'<p role="status">Waiting for the duel reply…</p>':''}
       ${tradeChoice?`<section class="online-entry" data-online-incoming-trade><strong>Trade offer from ${escape(tradeChoice.name)}</strong>
-        <p>They offer ${tradeChoice.giveCount} × ${escape(itemName(tradeChoice.give))} for ${tradeChoice.wantCount} × ${escape(itemName(tradeChoice.want))}.</p>
+        <p>${escape(tradeSummary(tradeChoice,itemName))}</p>
         <div class="online-actions">${button('Accept trade','online-trade-accept')}${button('Decline trade','online-trade-decline')}</div></section>`
         :room.tradeBusy?'<p role="status">Waiting for trade confirmation…</p>':friends.length&&owned.length&&room.role!=='invader'?`
         <form class="online-fields" data-online-form="trade"><strong>Trade items</strong>
@@ -57,6 +58,85 @@ export function onlinePanel(room,{items,stock,tradable,initialCode='',tradePeer=
       ${button('Continue offline','online-leave')}`}
     ${room.copy&&room.phase==='offline'?button('Return to my original world','online-return'):''}
   </div>`;
+}
+
+export function createOnlineRequests(root,items,act){
+  const popup=document.createElement('section'),announcement=document.createElement('div');
+  popup.className='online-request';
+  popup.setAttribute('aria-labelledby','online-request-title');
+  popup.setAttribute('aria-keyshortcuts','Shift+N');
+  popup.hidden=true;
+  announcement.className='online-request-announcement';
+  announcement.setAttribute('role','status');
+  root.append(announcement,popup);
+  const cards=new Map(),arrivals=new Map();
+  let current=null,latestRoom;
+
+  function update(room){
+    latestRoom=room;
+    for(const [id,entry] of arrivals)if(!room.peers.some(peer=>peer.id===entry.id))arrivals.delete(id);
+    const offers=new Map();
+    const add=(id,kind,title,detail,primary,secondary)=>offers.set(id,{kind,title,detail,primary,secondary});
+    for(const request of room.requests){
+      add('join:'+request.id,'join',request.name+' wants to join','Let this traveler visit your world?',
+        ['Accept join','online-accept',request.id],['Decline join','online-deny',request.id]);
+    }
+    if(room.trade){
+      const offer=room.trade;
+      add('trade:'+offer.id,'trade','Trade offer from '+offer.name,tradeSummary(offer,id=>items[id]?.[0]??id),
+        ['Accept trade','online-trade-accept'],['Decline trade','online-trade-decline']);
+    }
+    if(room.incomingDuel){
+      const duel=room.incomingDuel;
+      add('duel:'+duel.id,'duel','Duel challenge from '+duel.name,'Fight a friendly duel with a separate five-heart health bar.',
+        ['Accept duel','online-duel-accept'],['Decline duel','online-duel-decline']);
+    }
+    for(const [id,arrival] of arrivals){
+      const invaded=arrival.role==='invader';
+      add(id,invaded?'invasion':'arrival',invaded?'World invaded':arrival.name+' joined your world',
+        invaded?arrival.name+' entered your world. Right-click their avatar to attack.':'They arrived using your invite link.',
+        ['Dismiss',null]);
+    }
+    for(const id of cards.keys())if(!offers.has(id))cards.delete(id);
+    for(const [id,card] of offers)if(!cards.has(id))cards.set(id,card);
+    const invasion=[...arrivals].find(([id,entry])=>entry.role==='invader'&&offers.has(id));
+    const first=invasion?.[0]??cards.keys().next().value??null;
+    if(first===current){
+      const waiting=popup.querySelector('[data-request-waiting]');
+      if(waiting)waiting.textContent=waitingText();
+      return;
+    }
+    const focused=popup.contains(document.activeElement);
+    current=first;
+    popup.replaceChildren();
+    popup.hidden=!current;
+    announcement.textContent='';
+    if(!current)return;
+    const card=cards.get(current);
+    popup.dataset.requestKind=card.kind;
+    const badge=document.createElement('small'),title=document.createElement('h2'),detail=document.createElement('p');
+    const labels={join:'Join request',trade:'Trade offer',duel:'Duel challenge',invasion:'Invasion alert',arrival:'World arrival'};
+    badge.textContent=labels[card.kind];title.id='online-request-title';title.textContent=card.title;
+    detail.textContent=card.detail;
+    const actions=document.createElement('div'),waiting=document.createElement('small');
+    actions.className='online-actions';
+    waiting.dataset.requestWaiting='';waiting.textContent=waitingText();
+    for(const [label,action,id] of [card.secondary,card.primary].filter(Boolean)){
+      const option=document.createElement('button');
+      option.type='button';option.className=action&&label.startsWith('Accept')?'primary':'small-action';
+      option.textContent=label;
+      option.addEventListener('click',()=>{
+        if(action)act(action,id);
+        else{arrivals.delete(first);update(latestRoom);}
+      });
+      actions.append(option);
+    }
+    popup.append(badge,title,detail,actions,waiting);
+    announcement.textContent=card.title+'. '+card.detail;
+    if(focused)actions.firstElementChild.focus({preventScroll:true});
+  }
+  const waitingText=()=>cards.size>1?`${cards.size-1} more ${cards.size===2?'request or alert':'requests or alerts'}`:'';
+  return {update,element:popup,arrival:entry=>arrivals.set('arrival:'+entry.id,entry)};
 }
 
 export function createPlayerMenu(root,select){

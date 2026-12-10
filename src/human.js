@@ -136,8 +136,8 @@ export function human(colorset,look,lead=false){
   const feminine=morph===1, strong=beard===2;
   const group=new T.Group(),model=new T.Group(), head=new T.Group();
   const legs=[],arms=[];
-  const skirt=feminine&&[1,3].includes(outfit);
-  const robes=outfit===4;
+  const skirt=!look.atelier&&feminine&&[1,3].includes(outfit);
+  const robes=!look.atelier&&outfit===4;
   const shoulders=(feminine?.248:.278)+(strong?.045:0);
   const waist=(feminine?.157:.184)+(strong?.025:0);
   const legWidth=feminine?.088:.103;

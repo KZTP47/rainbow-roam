@@ -20,14 +20,66 @@ export const premiumCuts={
 
 const necklines={lapel:.15,shawl:.12,v:.17,wrap:.15,halter:.18,cape:.076,point:.075,hood:.08,drape:.20,round:.09,crew:.09};
 
-const fit=[
-  [1.50,.95,.27,.188,.29,0,.101],
-  [1.50,.98,.249,.180,.267,0,.098],
-  [1.50,.99,.269,.182,.284,0,.101],
-  [1.16,.65,.460,.402,.431,.059,.172],
-  [1.08,.51,.359,.303,.337,.056,.106],
-  [1.50,1.10,.248,.181,.268,0,.098]
+const torsoLengths=[
+  [1.525,.96,.095], [1.525,.98,.093], [1.525,.99,.095],
+  [1.18,.66,.044], [1.055,.56,.054], [1.525,1.09,.093]
 ];
+const sleeveLengths=[
+  [.167,.437], [.167,.437], [.167,.437], [.196,.391], [.153,.315], [.167,.437]
+];
+const armRings=[
+  [-.45,.059,.059,.015],[-.383,.066,.061,.016],[-.266,.072,.069],
+  [-.198,.086,.081],[-.075,.098,.090],[.019,.092,.081],[.073,.039,.042]
+];
+
+function sectionAt(rings,y){
+  const end=rings.length-1;
+  if(y<=rings[0][0])return rings[0].slice(1);
+  if(y>=rings[end][0])return rings[end].slice(1);
+  const index=rings.findIndex(ring=>y<ring[0]);
+  const [a,...base]=rings[index-1], [b,...above]=rings[index];
+  return [0,1,2].map(i=>T.MathUtils.lerp(base[i]??0,above[i]??0,(y-a)/(b-a)));
+}
+
+function torsoSection(morph,fullBeard){
+  if(morph===3||morph===4){
+    const [center,height,width,depth]=morph===3?[.82,.57,.43,.32]:[.77,.47,.34,.26];
+    return y=>{
+      const ratio=Math.sqrt(1-Math.min(.94,Math.abs((y-center)/height))**2);
+      return [width*ratio,depth*ratio,0];
+    };
+  }
+  const feminine=morph===1||morph===5;
+  const shoulder=(feminine?.248:.278)+(fullBeard?.045:0);
+  const waist=(feminine?.157:.184)+(fullBeard?.025:0);
+  const hem=morph===5
+    ?[[.94,.220,.174,-.013],[1.022,.207,.161,-.005]]
+    :[[.60,feminine?.273:.289,.251],[.81,feminine?.247:.259,.208],[.92,.224,.170,-.005]];
+  const rings=[...hem,[1.108,waist+.013,.139],[1.256,shoulder-.051,.146,.009],
+    [1.407,shoulder,.151],[1.49,shoulder-.054,.115],[1.525,.095,.086],[1.60,.085,.081]];
+  return y=>sectionAt(rings,y);
+}
+
+function sleeveSection(morph,side,y){
+  if(morph!==3&&morph!==4){
+    const [width,depth,z]=sectionAt(armRings,y);
+    return [0,width,depth,z??0];
+  }
+  // The plush and moonling arms are tilted ellipsoids. Solve their cross section
+  // in arm-local coordinates, so the fabric follows the same shape in every pose.
+  const bear=morph===3;
+  const xRadius=bear?.157:.098,yRadius=bear?.32:.25,zRadius=bear?.152:.095;
+  const angle=side*(bear?.13:.15),cos=Math.cos(angle),sin=Math.sin(angle);
+  const dy=y+(bear?.185:.19);
+  const xr=xRadius**2,yr=yRadius**2,variance=sin*sin*xr+cos*cos*yr;
+  const scale=Math.sqrt(Math.max(.04,1-dy*dy/variance));
+  const x=side*.065+sin*cos*(xr-yr)*dy/variance;
+  const width=xRadius*yRadius/Math.sqrt(variance)*scale;
+  if(!bear)return [x,width,zRadius*scale,0];
+  const paw=Math.sqrt(Math.max(0,1-((y+.34)/.112)**2));
+  const front=Math.max(zRadius*scale,.109+.045*paw);
+  return [x,width,(front+zRadius*scale)/2,(front-zRadius*scale)/2];
+}
 const brightPatterns=new Set(['sequin','mesh','pearl','lace','petal']);
 const mod=(n,d)=>(n%d+d)%d;
 
@@ -46,7 +98,7 @@ function fabric(root,mat,point,offset=0){
   data.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   data.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   data.setIndex(indices);data.computeVertexNormals();data.userData.avatarOwned=true;
-  const mesh=new T.Mesh(data,mat);mesh.castShadow=true;root.add(mesh);
+  const mesh=new T.Mesh(data,mat);mesh.name='garment fabric';mesh.castShadow=true;root.add(mesh);
 }
 
 const sparkPixels=new Uint8Array(24*24*4);
@@ -93,42 +145,42 @@ function sparks(root,item,point){
 
 export function buildPremiumGarment(avatar,look,item){
   const [cutTop,cutHem,sweep,defaultCollar,sleeve]=premiumCuts[item.cut];
-  const [high,low,width,depth,shoulder,sleeveOffset,armWidth]=fit[look.morph]??fit[0];
+  const morph=look.morph??0;
+  const [high,low,shoulderDrop]=torsoLengths[morph];
+  const section=torsoSection(morph,morph===0&&look.beard===2);
   const collar=item.hood?'hood':defaultCollar;
   const longCoat=['trench','pea','shawl','swing','wrapcoat'].includes(item.cut);
   const fitted=['wraptop','bustier','oneshoulder','halter','peplum'].includes(item.cut);
-  const narrow=['halter','bustier','oneshoulder','knitvest'].includes(item.cut);
   const quilted=['puffer','puffvest','liner'].includes(item.cut);
   const cape=collar==='cape';
-  const chest=shoulder+(look.morph===0&&look.beard===2?.042:0);
+  const compact=morph===3||morph===4;
   const root=new T.Group();root.name='garment-'+item.cut;avatar.model.add(root);
   const smooth=T.MathUtils.smoothstep,tones=fashionTones(item);
   const cloth=garmentCloth(item);
 
   function point(t,angle,offset=0){
+    const side=Math.abs(Math.sin(angle));
     const front=Math.max(0,Math.cos(angle));
     const asymmetry=collar==='asym'?Math.sin(angle)*.18:0;
     const neckline=necklines[collar]??0;
     const sweet=collar==='sweetheart'?.14*front**13-.042*Math.exp(-55*(Math.abs(angle)-.55)**2):0;
     const upper=cutTop+asymmetry+front**(collar==='drape'?1.5:5)*neckline+sweet;
-    const loweredTail=longCoat?.10*Math.abs(Math.sin(angle)):0;
-    const lower=look.morph===5?Math.min(cutHem,1.05+loweredTail):look.morph===3||look.morph===4?Math.min(cutHem,1.20):cutHem;
-    const drape=(collar==='drape'||item.detail==='drape')?.034*Math.sin(angle*5+t*18)*(1-t)**2:0;
-    const quilt=quilted?.010*(.5+.5*Math.sin(t*35)):0;
-    const fold=quilt+Math.sin(angle*8+t*4)*(.005+Math.max(0,t-.65)*(sweep-1)*.056)+drape;
-    const fittedWidth=look.morph===3||look.morph===4?1:.94;
-    const waist=fitted?fittedWidth-.065*Math.sin(t*3.6)**6:1;
+    const maxHem=morph===5?1.07:morph===3?1.13:morph===4?1.04:Infinity;
+    const lower=Math.min(cutHem,maxHem);
+    const hem=cape?lower*(.30+.7*(1-side**5))-.055*front:lower;
+    const shoulder=sleeve==='bare'?0:side**4*shoulderDrop;
+    const hemWave=longCoat?.014*Math.cos(angle*2)*t**4:0;
+    const y=T.MathUtils.lerp(high+(low-high)*upper-shoulder,high+(low-high)*hem,t)+hemWave;
+    const [width,depth,z]=section(y);
+    const drape=(collar==='drape'||item.detail==='drape')?.017*Math.sin(angle*5+t*18)*(1-t)**2:0;
+    const quilt=quilted?.013*(.5+.5*Math.sin(t*35)):0;
+    const fold=quilt+Math.sin(angle*8+t*4)*.004+drape;
+    const ease=(fitted?.026:.034)+quilt+Math.max(-.010,fold-quilt)+offset;
     const flare=smooth(t,.54,1);
-    const topWidth=chest*(narrow?.88:1);
-    const halfWidth=cape?chest*(.44+.93*smooth(t,0,.52)):
-      T.MathUtils.lerp(topWidth,width,smooth(t,0,.49))*(1+(sweep-1)*flare)*waist;
-    const halfDepth=cape?depth*(.62+.58*smooth(t,.06,.65)):
-      depth*(.86+.15*Math.sin(Math.PI*Math.min(1,.17+t*.62)));
-    const hemWave=longCoat?.020*Math.cos(angle*2)*t**4:cape?.087*Math.cos(angle)*t**3:0;
-    const collarLift=cape?(look.morph===3||look.morph===4?.055:.105)*(1-t)**1.8:0;
+    const halfWidth=width*(1+(sweep-1)*flare);
+    const halfDepth=depth*(1+(sweep-1)*flare*.72);
     return [
-      Math.sin(angle)*(halfWidth+offset+fold),high+(low-high)*T.MathUtils.lerp(upper,lower,t)+hemWave+collarLift,
-      Math.cos(angle)*(halfDepth+offset+fold)
+      Math.sin(angle)*(halfWidth+ease),y,Math.cos(angle)*(halfDepth+ease)+z
     ];
   }
   fabric(root,cloth,point);
@@ -179,12 +231,14 @@ export function buildPremiumGarment(avatar,look,item){
     }
   }else if(collar==='hood'){
     const [,,z]=point(0,Math.PI);
-    const fabricHood=part(root,'fine',tones.shade,0,high+.022,z*.85,chest*.71,.128,depth*.76,-.22);
+    const [width,depth]=section(high-.09);
+    const hoodHeight=compact?.086:.108;
+    const fabricHood=part(root,'fine',tones.shade,0,high-.060,z-.061,width*.74,hoodHeight,depth*.70,-.22);
     fabricHood.castShadow=false;
-    const hoodCenter=[0,high+.039,z*1.35];
+    const hoodCenter=[0,high-.078,z-.109];
     const hoodEdge=Array.from({length:14},(_,i)=>{
       const a=i/13*Math.PI;
-      return [Math.cos(a)*chest*.58,hoodCenter[1]+Math.sin(a)*.095,hoodCenter[2]+Math.sin(a)*.06];
+      return [Math.cos(a)*width*.59,hoodCenter[1]+Math.sin(a)*hoodHeight,hoodCenter[2]+Math.sin(a)*.041];
     });
     garmentStroke(root,tones.edge,hoodEdge,.006);
     band(.056,.008,-1.62,1.62);
@@ -194,11 +248,13 @@ export function buildPremiumGarment(avatar,look,item){
   }
 
   if(collar==='halter'||collar==='asym'){
+    const [width]=section(high-.09);
+    const rise=compact?.011:.028;
     for(const side of collar==='asym'?[-1]:[-1,1]){
       const [x,y,z]=point(.018,side*.77,.011);
       const back=point(.018,side*(Math.PI-.77),.011);
-      const strap=[[x,y,z],[side*width*.55,high+.047,z*.71],[side*width*.40,high+.087,.01],
-        [side*width*.57,high+.043,-z*.72],back];
+      const strap=[[x,y,z],[side*width*.70,high+rise,z*.83],[side*width*.84,high+rise*1.4,.01],
+        [side*width*.71,high+rise,-z*.83],back];
       garmentStroke(root,tones.silk,strap,collar==='asym'?.017:.011);
       garmentStroke(root,tones.edge,strap.map(([a,b,c])=>[a+side*.010,b,c+.004]),.003);
     }
@@ -206,15 +262,17 @@ export function buildPremiumGarment(avatar,look,item){
 
   if(sleeve!=='bare'){
     avatar.arms?.forEach((arm,i)=>{
-      const side=i===0?-1:1,bear=look.morph===3,small=look.morph===4;
+      const side=i===0?-1:1;
       const short=sleeve==='short'||sleeve==='rolled',wide=sleeve==='wide'||sleeve==='padded';
-      const reach=short?(bear?.23:.162):bear?.425:small?.354:.454;
-      const radius=armWidth*(wide?1.26:1.04);
+      const [shortReach,longReach]=sleeveLengths[morph];
+      const reach=short?shortReach:longReach;
+      const top=morph===3?.106:morph===4?.055:.065;
       function sleevePoint(t,angle,offset=0){
-        const scale=(.57+.47*smooth(t,0,.20))*(1-(wide?.21:.35)*smooth(t,.34,1));
-        const padded=wide?.007*Math.sin(t*27):0;
-        return [sleeveOffset*side+Math.sin(angle)*(radius*scale+offset+padded)+side*.040*t*t,
-          .068-(reach+.068)*t, Math.cos(angle)*(radius*scale*.94+offset+padded)+.020*t];
+        const y=T.MathUtils.lerp(top,-reach,t);
+        const [x,width,depth,z]=sleeveSection(morph,side,y);
+        const ease=.012+(wide?.027:.008)*smooth(t,0,.33)+offset;
+        const flare=wide?.018*smooth(t,.62,1):0;
+        return [x+Math.sin(angle)*(width+ease+flare),y,z+Math.cos(angle)*(depth+ease+flare)];
       }
       fabric(arm,cloth,sleevePoint);
       for(const [t,tone,radius] of [[.935,tones.shade,.009],[.895,tones.seam,.003],[.967,tones.edge,.004]]){

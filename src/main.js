@@ -18,7 +18,7 @@ import './controller.css';
 import './christmas.css';
 import './online.css';
 import {createOnlineWorld,parseRoomCode} from './online.js';
-import {createPlayerMenu,onlinePanel} from './online-ui.js';
+import {createOnlineRequests,createPlayerMenu,onlinePanel} from './online-ui.js';
 import {onlineCompanionFrame} from './online-companions.js';
 import {bountyTitle,creditSharedBounty} from './combat.js';
 import {christmasDate,christmasPetDays,christmasTreats,claimChristmasGift} from './christmas.js';
@@ -334,13 +334,16 @@ const online=createOnlineWorld({
   },
   finishTrade:finishOnlineTrade,hasVisit,
   notice:(title,detail)=>ui.toast(title,detail,'compass'),
+  arrival:entry=>onlineRequests.arrival(entry),
   changed(){
+    onlineRequests.update(online.describe());
     if(playerMenu.selected()&&!online.peers().some(peer=>peer.id===playerMenu.selected()))playerMenu.close();
     if(ui.opened==='online')ui.refresh();
   }
 });
 
 const playerMenu=createPlayerMenu(app,choosePlayerAction);
+const onlineRequests=createOnlineRequests(app,items,action);
 
 function peerNearBattle(peer){
   if(scopeKey(peer)!==scopeKey(onlineFrame()))return false;
@@ -1313,7 +1316,7 @@ function action(type,id) {
     case 'online-follow':online.follow(id);menu(null);return;
     case 'online-trade-accept':online.approveTrade(true);return;
     case 'online-trade-decline':online.approveTrade(false);return;
-    case 'online-duel-accept':online.respondToDuel(true);menu(null);return;
+    case 'online-duel-accept':online.respondToDuel(true);if(ui.opened==='online')menu(null);return;
     case 'online-duel-decline':online.respondToDuel(false);return;
     case 'online-duel-stop':online.stopDuel();return;
     case 'southeast-play':case 'southeast-endgame':playSoutheast(id,type==='southeast-endgame');return;
@@ -1780,14 +1783,16 @@ function useOtherInput() {
 
 function openControllerTools() {
   padGuard(null);
+  const requests=onlineRequests.element;
+  const incoming=requests.hidden?[]:[['Incoming online request',()=>requests.querySelector('button')?.focus()]];
   if(dungeonInput) {
     const dungeon=dungeonInput;
     dungeon.drive(null,true);
-    controller.openTools(dungeon.tools(),()=>dungeon.drive(null));
+    controller.openTools([...incoming,...dungeon.tools()],()=>dungeon.drive(null));
     return;
   }
-  const tools=controllerTools.filter(([,id])=>id!=='build'||!world.inCombat())
-    .map(([label,id])=>[label,()=>action(id)]);
+  const tools=[...incoming,...controllerTools.filter(([,id])=>id!=='build'||!world.inCombat())
+    .map(([label,id])=>[label,()=>action(id)])];
   for(const button of document.querySelectorAll('#item-trail-status button,#build-tip .item-track')) {
     if(button.getClientRects().length) tools.push([button.getAttribute('aria-label')||button.textContent,()=>button.click()]);
   }
@@ -1815,6 +1820,14 @@ watchGamepad(input=>{
   if(!active) {
     if(pressed(padButton.circle)&&ui.closeTidesNews())return;
     controller.navigate(document.querySelector('#welcome'),input);return;
+  }
+
+  const requests=onlineRequests.element;
+  if(requests.contains(document.activeElement)){
+    world.setGamepad(null);dungeonInput?.drive(null);ui.driveProperty(null);padGuard(null);
+    if(pressed(padButton.circle))document.activeElement.blur();
+    else controller.navigate(requests,input);
+    return;
   }
 
   if(dungeonInput) {
@@ -1887,6 +1900,15 @@ ui.view.addEventListener('pointermove',event=>{if(event.movementX||event.movemen
 
 window.addEventListener('keydown',e=>{
   if(!active||dungeonLoading||e.ctrlKey||e.altKey||e.metaKey) return;
+  const requests=onlineRequests.element;
+  if(requests.contains(e.target)){
+    if(e.key==='Escape'){e.preventDefault();document.activeElement.blur();}
+    return;
+  }
+  if(e.shiftKey&&e.code==='KeyN'&&!requests.hidden&&!e.target.closest?.('input,textarea,select,[contenteditable]')){
+    e.preventDefault();world.clearKeys();requests.querySelector('button')?.focus();
+    return;
+  }
   if(dungeonCleanup&&!ui.opened)return;
   const key=e.key.toLowerCase();
   if(key==='escape') {

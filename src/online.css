@@ -17,6 +17,20 @@
 .online-entry .small-action,.online-panel>.small-action {justify-self:start}
 .online-trade-fields {display:grid;grid-template-columns:minmax(0,1fr) minmax(66px,5rem);gap:8px}
 .online-invade {color:#762f44}
+.online-request {position:fixed;z-index:90;top:max(5.5rem,calc(env(safe-area-inset-top) + 1rem));right:max(1rem,env(safe-area-inset-right));width:min(23rem,calc(100vw - 2rem));max-height:calc(100dvh - 7rem);overflow:auto;display:grid;gap:.45rem;padding:1rem 1.15rem;border:1px solid #759176;border-left:5px solid #547f62;border-radius:14px;background:#fff9ed;color:#273d32;box-shadow:0 10px 32px #26332c60}
+.online-request[hidden] {display:none}
+.online-request[data-request-kind=invasion] {border-left-color:#993e53}
+.online-request h2 {margin:0;font-size:1.35rem;line-height:1.1;overflow-wrap:anywhere}
+.online-request p {margin:0;font-size:.95rem;overflow-wrap:anywhere}
+.online-request small {font-weight:800;color:#526557}
+.online-request[data-request-kind=invasion] small:first-child {color:#862b43}
+.online-request small:empty {display:none}
+.online-request .online-actions {margin-top:.25rem;justify-content:flex-end}
+.online-request button {min-height:44px}
+.online-request-announcement {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-width:680px) {
+  .online-request {top:max(8rem,calc(env(safe-area-inset-top) + 1rem));right:max(.65rem,env(safe-area-inset-right));width:min(23rem,calc(100vw - 1.3rem));max-height:calc(100dvh - 9rem);padding:.8rem}
+}
 .online-player-menu {position:fixed;z-index:60;display:grid;min-width:172px;max-width:calc(100vw - 16px);padding:5px;border:1px solid #aeb99b;border-radius:10px;background:#fff9ed;color:#354b36;box-shadow:0 6px 20px #25342752}
 .online-player-menu[hidden] {display:none}
 .online-player-menu strong {padding:5px 9px;border-bottom:1px solid #d5c9b0;overflow-wrap:anywhere}

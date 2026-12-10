@@ -32,9 +32,15 @@ Look for a chess-piece marker over game hosts and an amber marker over the next 
 
 ## Play together
 
-Open **Online** and choose **Host my world**. Under **Your world code**, choose **Copy world code** so a friend can request to join, or **Copy invite link** to let one friend join directly. The host leads travel and runs shared fights. Open **Online** to follow a friend, offer an item trade nearby, or continue offline where you are. A visitor can return to their original world from the same panel.
+Open **Online → Host my world** to play with up to 12 travelers, including the host. Share the **world code** so a friend can select **Request to join**, or send a **one-use invite link** to let one friend join directly. Join requests appear on the host’s playfield with **Accept join** and **Decline join**.
 
-An invader who knows a live world code can enter without an approval prompt and challenge the party for a reward. Solo play stays available from the same browser save. Online rooms use WebRTC and public PeerJS Cloud connection signaling. World, encounter and save data are handled by players’ browsers.
+![Desktop playfield with a join request from Clover and two response buttons](docs/gameplay/online-join-request.webp)
+
+Travel and fight shared enemies with your companions. Right-click a player to follow them, join their nearby bandit battle, offer an item trade, or challenge them to a friendly duel. Trade offers show the exact items and quantities. Trade and duel popups let the receiver respond without opening **Online**. Press **Shift + N** to focus a popup with the keyboard, or open **Incoming online request** from the controller’s game tools.
+
+![Mobile playfield with a trade offer showing one Wood for one Sunberry](docs/gameplay/online-trade-offer.webp)
+
+Travelers who know a live world code can attempt an invasion. If they enter, the host sees a **World invaded** alert. **Online** also lets visitors continue offline at their current location or return to their original world. The game uses WebRTC and public PeerJS Cloud connection signaling. Worlds and saves are kept in players’ browsers.
 
 ## Santa’s Christmas Calendar
 
