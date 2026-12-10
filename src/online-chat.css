@@ -54,7 +54,7 @@
 #app.dungeon-mode>.roam-chat,.kart-shell .roam-chat {bottom:110px}
 #app:has(#hud.menu-open)>.roam-chat {visibility:hidden}
 @media (max-width:700px),(any-pointer:coarse) {
-  .roam-chat {bottom:auto;top:max(199px,calc(env(safe-area-inset-top) + 181px));width:min(292px,80vw)}
+  .roam-chat {bottom:auto;top:max(231px,calc(env(safe-area-inset-top) + 213px));width:min(292px,80vw)}
   .roam-chat-sheet button,.roam-chat-launch {min-height:35px}
   .roam-chat-history {max-height:clamp(65px,18dvh,128px)}
   .roam-chat-sheet:has(.roam-chat-sketch:not([hidden])) .roam-chat-history {max-height:52px}
